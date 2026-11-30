@@ -155,9 +155,12 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 .filter-chip[aria-pressed="true"] .filter-chip-count{color:inherit}
 .filter-chip:focus-visible,.jump-index button:focus-visible,.select-mode-button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:2px}
 #albums-page>.toolbar,#artists-page>.toolbar{align-items:center}
-#albums-page>.toolbar .browse-sort-buttons,#artists-page>.toolbar .browse-sort-buttons{flex:0 1 auto;order:2}
-#albums-page>.toolbar>.search,#artists-page>.toolbar>.search{flex:1 1 280px;max-width:420px}
-#albums-page>.toolbar .view-toggle{order:3;margin-left:auto}
+#artists-page>.toolbar .browse-sort-buttons{flex:0 1 auto;order:2}
+#artists-page>.toolbar>.search{flex:1 1 280px;max-width:420px}
+#albums-page>.toolbar>.search{flex:1 1 240px;min-width:0;max-width:420px}
+.album-toolbar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-inline-start:auto}
+.album-view-controls{display:flex;align-items:stretch;gap:8px}
+.album-view-controls .view-toggle button{min-height:34px}
 .results-line{margin:14px 0 14px}
 
 /* Section headers and the jump index */
@@ -176,9 +179,8 @@ main:has(.jump-index:not([hidden])) #albums{padding-right:18px}
 /* Selection mode */
 body:not(.selecting) #albums .album-select,body:not(.selecting) #albums .col-check,body:not(.selecting) .album-page-selection,body:not(.selecting) #selection-help{display:none}
 body.selecting #selection-help{display:none}
-.select-mode-button[aria-pressed="true"]{background:var(--palette-primary,var(--green));border-color:var(--palette-primary,var(--green));color:var(--palette-primary-ink,var(--white))}
+#select-mode[aria-pressed="true"]{background:var(--palette-tint,color-mix(in srgb,var(--green) 18%,var(--white)));border-color:var(--green);color:var(--ink)}
 .album-card.selected .cover{outline:3px solid var(--palette-primary,var(--green));outline-offset:3px}
-#albums-page .page-intro .page-head-actions{margin-left:auto;align-self:center}
 #selection-bar:not([hidden]){position:fixed;left:calc(50% + 128px);bottom:24px;transform:translateX(-50%);z-index:22;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 300px);margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:0 14px 40px #0006}
 body:has(#player:not([hidden])) #selection-bar:not([hidden]){bottom:112px}
 body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(100vw - 40px)}
@@ -216,11 +218,10 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 .artist-card strong{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .artist-card-count{font-size:12px}
 @media(max-width:760px){.jump-index{display:none}#selection-bar:not([hidden]){left:50%;max-width:calc(100vw - 24px);bottom:96px}.artists-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
-.cover-size{order:3;margin-left:auto;display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px}
+.cover-size{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px}
 .cover-size button{min-width:30px;min-height:30px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .cover-size button[aria-pressed="true"]{background:var(--palette-tint,color-mix(in srgb,var(--green) 18%,var(--white)));color:var(--ink)}
 .cover-size button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
-#albums-page>.toolbar .view-toggle{margin-left:0}
 
 @media(min-width:1101px){
   :root[data-cover-size="s"] #albums.album-grid,:root[data-cover-size="s"] #albums .album-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -230,10 +231,9 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 
 /* Phase 4: artist page. Hero with a round photo, actions and tabs; About and Similar sit in a
    side column next to the albums on wide windows. */
-body.artist-view #albums-page>.page-intro{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:28px;padding:8px 0 18px}
+body.artist-view #albums-page>.page-intro{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:28px;padding:8px 0 18px}
 body.artist-view #albums-page>.page-intro>div:first-child{grid-column:2;grid-row:1;min-width:0}
 body.artist-view #artist-panel{grid-column:1;grid-row:1}
-body.artist-view #albums-page .page-intro .page-head-actions{grid-column:3;grid-row:1;align-self:end}
 body.artist-view #artist-panel .artist-photo{width:168px;height:168px;border-radius:50%;font-size:56px}
 body.artist-view #artist-panel .artist-photo img{border-radius:50%}
 body.artist-view #page-eyebrow{display:block;margin-bottom:6px}
@@ -278,7 +278,7 @@ body[data-artist-tab="about"] .artist-biography-more{display:none}
 }
 @media(max-width:760px){
   body.artist-view #albums-page>.page-intro{grid-template-columns:1fr;row-gap:14px}
-  body.artist-view #artist-panel,body.artist-view #albums-page>.page-intro>div:first-child,body.artist-view #albums-page .page-intro .page-head-actions{grid-column:1;grid-row:auto}
+  body.artist-view #artist-panel,body.artist-view #albums-page>.page-intro>div:first-child{grid-column:1;grid-row:auto}
   body.artist-view #artist-panel .artist-photo{width:112px;height:112px}
   body.artist-view #page-title{font-size:30px}
   .artist-tabs{overflow-x:auto}
@@ -286,6 +286,8 @@ body[data-artist-tab="about"] .artist-biography-more{display:none}
 /* The artist's albums need only Sort and Select: search, smart filters and cover size stay on Albums. */
 body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-chips,body.artist-view #albums-page .cover-size,body.artist-view #albums-page>.results-line #results-count{display:none}
 body.artist-view #albums-page>.toolbar{margin-top:0}
+body.artist-view .album-toolbar-actions{margin-inline-start:0}
+body.artist-view #albums-sort-buttons{flex:1 1 auto}
 
 /* Phase 5: album page. 220 px cover, one action row with favourite and rating at its end, and a
    side column with About, Details and Album checks next to the tracks. */

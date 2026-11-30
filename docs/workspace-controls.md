@@ -22,6 +22,11 @@ Albums and Album artists have a second row beneath the search controls. It stays
 in the existing sticky toolbar during ordinary document scrolling. Very short
 windows retain the existing normal-scroll fallback.
 
+On Albums, cover size and grid/list stay together. Choose **Select** in the
+sticky toolbar, then tick an album to show the selection actions. **Done**
+clears the selection and returns to browsing. The artist's Albums tab uses
+the same Select control.
+
 Albums offers Artist, Title, Year, Added, Rating and Random. For the first five,
 clicking a new choice selects its initial direction; clicking it again reverses
 that direction. Artist and Title

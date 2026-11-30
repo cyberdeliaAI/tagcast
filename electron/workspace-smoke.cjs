@@ -62,6 +62,31 @@ async function checkWorkspace(window) {
       assert.equal(await run("$('[data-filter-chip=\"albums:genre\"]').getAttribute('aria-pressed')"), 'true');
       await click('[data-filter-chip="albums:all"]');
       assert.equal(await run("$('#filter').value"), 'all');
+      assert.equal(await run(`(() => {
+        const sizes = $('#albums-page .cover-size').getBoundingClientRect();
+        const views = $('#albums-page .view-toggle').getBoundingClientRect();
+        return sizes.width > 0 && views.left >= sizes.right && views.top === sizes.top && views.bottom === sizes.bottom;
+      })()`), true, 'Cover size and grid/list share one row and alignment');
+      if (width === 768) {
+        // Selection is available on demo artist pages without connecting a real account.
+        await run("setArtist(albumArtistEntries(state.albums[0])[0].name)");
+        assert.equal(await run("getComputedStyle($('#select-mode').closest('.toolbar')).position"), 'sticky');
+        await click('#albums-page > .toolbar #select-mode');
+        const contrast = await run(`(() => {
+          const button = $('#select-mode'), style = getComputedStyle(button);
+          const ctx = document.createElement('canvas').getContext('2d');
+          const hex = colour => {
+            ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
+            return '#' + Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3),
+              channel => channel.toString(16).padStart(2, '0')).join('');
+          };
+          return button.getAttribute('aria-pressed') === 'true'
+            && TagcastThemes.contrast(hex(style.color), hex(style.backgroundColor));
+        })()`);
+        assert.ok(contrast >= 4.5, `${appearance}: active Select text contrast ${contrast}`);
+        await click('#select-mode');
+        await run("setArtist(null)");
+      }
       await run("openAlbum('1')"); await frame();
       assert.equal(await run("document.querySelector('[data-play-album]').textContent.trim()"), '▶ Play');
       assert.equal(await run("document.querySelector('[data-shuffle-album]').getAttribute('aria-label')"), 'Shuffle album');
