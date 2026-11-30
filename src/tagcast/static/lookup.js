@@ -181,6 +181,7 @@ function settingsContentMarkup() {
     + (typeof visualizerSettings === "function" ? visualizerSettings() : "")
     + (typeof gaplessSettings === "function" ? gaplessSettings() : "")
     + themeEditorPanel()
+    + (typeof listDisplaySettingsPanel === "function" ? listDisplaySettingsPanel() : "")
     + sidebarSettingsPanel()
     + metadataExportPanel()
     + emptyTrashPanel()

@@ -142,3 +142,88 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 }
 @media(max-width:760px),(pointer:coarse){.nav{height:auto;min-height:44px}.sidebar-footer-actions .icon-button{width:44px;height:44px}}
 @media(forced-colors:active){.section-tab[aria-current="page"]{border-color:Highlight}.nav-warning{border:1px solid CanvasText}}
+
+/* Phase 3: lists. Chips replace the Filters menu, the Sort buttons stay, and page size moved to
+   Settings > Interface > Long lists. */
+#albums-browse-options,#artists-browse-options,#per-page,#artists-per-page,#browse-per-page,#favourites-per-page,#recently-played-per-page,#favourite-artists-per-page,#guide-per-page{display:none!important}
+.filter-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding:2px 2px 6px;margin:12px 0 0}
+.filter-chips:empty{display:none}
+.filter-chip{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 14px;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer}
+.filter-chip:hover{background:var(--palette-tint,#eef4e2)}
+.filter-chip-count{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.filter-chip[aria-pressed="true"]{background:var(--palette-tint,#e2edd4);border-color:var(--palette-primary,var(--green));color:var(--palette-link,var(--green))}
+.filter-chip[aria-pressed="true"] .filter-chip-count{color:inherit}
+.filter-chip:focus-visible,.jump-index button:focus-visible,.select-mode-button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:2px}
+#albums-page>.toolbar,#artists-page>.toolbar{align-items:center}
+#albums-page>.toolbar .browse-sort-buttons,#artists-page>.toolbar .browse-sort-buttons{flex:0 1 auto;order:2}
+#albums-page>.toolbar>.search,#artists-page>.toolbar>.search{flex:1 1 280px;max-width:420px}
+#albums-page>.toolbar .view-toggle{order:3;margin-left:auto}
+.results-line{margin:14px 0 14px}
+
+/* Section headers and the jump index */
+.library-section{grid-column:1/-1;display:flex;align-items:center;gap:16px;margin:10px 0 -8px;font-size:22px;font-weight:700;line-height:1.2;color:var(--ink);scroll-margin-top:16px}
+.library-section::after{content:"";flex:1;height:1px;background:var(--line)}
+.library-section:first-child{margin-top:0}
+.library-section-row th{padding:16px 10px 6px;text-align:left;font-size:16px;font-weight:700;color:var(--ink);border-bottom:1px solid var(--line);scroll-margin-top:16px}
+.jump-index{position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:1px;max-height:calc(100dvh - 200px);overflow:auto;scrollbar-width:none}
+.jump-index[hidden]{display:none}
+.jump-index button{min-width:24px;min-height:18px;padding:0 4px;border:0;border-radius:5px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:600;line-height:18px;cursor:pointer}
+.jump-index button:hover:not(:disabled){background:var(--palette-tint,#eef4e2);color:var(--ink)}
+.jump-index button:disabled{opacity:.35;cursor:default}
+body.now-playing-open .jump-index{right:366px}
+main:has(.jump-index:not([hidden])) #albums{padding-right:18px}
+
+/* Selection mode */
+body:not(.selecting) #albums .album-select,body:not(.selecting) #albums .col-check,body:not(.selecting) .album-page-selection,body:not(.selecting) #selection-help{display:none}
+body.selecting #selection-help{display:none}
+.select-mode-button[aria-pressed="true"]{background:var(--palette-primary,var(--green));border-color:var(--palette-primary,var(--green));color:var(--palette-primary-ink,#fff)}
+.album-card.selected .cover{outline:3px solid var(--palette-primary,var(--green));outline-offset:3px}
+#albums-page .page-intro .page-head-actions{margin-left:auto;align-self:center}
+#selection-bar:not([hidden]){position:fixed;left:calc(50% + 128px);bottom:24px;transform:translateX(-50%);z-index:22;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 300px);margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--palette-surface,#fff);box-shadow:0 14px 40px #0006}
+body:has(#player:not([hidden])) #selection-bar:not([hidden]){bottom:112px}
+body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(100vw - 40px)}
+#selection-bar .button{padding:8px 12px}
+#selection-bar strong{margin-right:4px}
+#select-matching{border:0;background:none;color:var(--palette-link,var(--green));font:inherit;font-size:12px;cursor:pointer;margin-right:auto}
+
+/* Album cards: two-line title, one meta line, play and queue on hover or focus */
+.album-card .album-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:10px;font-size:14px;line-height:1.35}
+.album-card .album-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#albums .album-card .card-meta{margin-top:0;padding-top:4px;font-size:12px}
+#albums .album-card-meta-text{min-width:0;min-height:0;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;line-height:1.4}
+#albums .album-card-meta-text>.pill{margin-top:0}
+.album-card-meta-text>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#albums .album-card{container-type:inline-size}
+#albums .album-card .card-meta{justify-content:flex-start}
+#albums .album-card .album-card-actions{position:absolute;right:10px;top:calc(100cqw - 54px);z-index:2;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+#albums .album-card:hover .album-card-actions,#albums .album-card:focus-within .album-card-actions{opacity:1}
+@media(hover:none){#albums .album-card .album-card-actions{opacity:1}}
+#albums .album-card .album-card-play{width:44px;height:44px;border-radius:50%;background:var(--palette-primary,var(--green));color:var(--palette-primary-ink,#fff);border:0;box-shadow:0 6px 16px #0005}
+#albums .album-card .album-card-play svg{width:16px;height:16px;fill:currentColor}
+
+/* List view: one line per album, about 48 px per row */
+.album-table td{height:48px;padding-top:4px;padding-bottom:4px}
+.album-table td:nth-last-child(4),.album-table td:nth-last-child(2){white-space:nowrap}
+.album-table td:nth-last-child(2){max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.album-table td .album-artist-links,.album-table td:nth-child(4){white-space:nowrap}
+
+/* Artists: round avatars in a denser grid */
+.artists-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 18px}
+.artists-grid .artist-card{padding:14px 10px;border-color:transparent;background:transparent}
+.artists-grid .artist-card:hover{background:var(--palette-tint,#eef4e2)}
+.artist-card .artist-card-photo{width:min(120px,100%);margin:0 auto 10px;border-radius:50%;aspect-ratio:1}
+.artist-card .artist-card-photo img{border-radius:50%}
+.artist-card strong{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist-card-count{font-size:12px}
+@media(max-width:760px){.jump-index{display:none}#selection-bar:not([hidden]){left:50%;max-width:calc(100vw - 24px);bottom:96px}.artists-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
+.cover-size{order:3;margin-left:auto;display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px}
+.cover-size button{min-width:30px;min-height:30px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.cover-size button[aria-pressed="true"]{background:var(--palette-tint,#e2edd4);color:var(--ink)}
+.cover-size button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
+#albums-page>.toolbar .view-toggle{margin-left:0}
+
+@media(min-width:1101px){
+  :root[data-cover-size="s"] #albums.album-grid,:root[data-cover-size="s"] #albums .album-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  :root[data-cover-size="m"] #albums.album-grid,:root[data-cover-size="m"] #albums .album-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+  :root[data-cover-size="l"] #albums.album-grid,:root[data-cover-size="l"] #albums .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

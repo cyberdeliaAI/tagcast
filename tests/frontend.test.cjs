@@ -15446,3 +15446,49 @@ test("shared formatting: sort keys, initials, durations, sizes, dates and chart 
   assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(175001))')), [0, 50000, 100000, 150000, 200000]);
   assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(7))')), [0, 2, 4, 6, 8]);
 });
+
+test('album lists: filter chips, sections with a jump index, selection mode and one Long lists setting', async () => {
+  const p = livePage(); await settle();
+  p.run('showScreen("albums"); render()');
+  const chips = p.nodes.get('#albums-chips').innerHTML;
+  assert.match(chips, /data-filter-chip="albums:all" aria-pressed="true"/);
+  assert.doesNotMatch(chips, /filter-chip-count">0</, 'Checks without matches have no chip');
+  const missing = p.run('Object.keys(FILTERS).find(key => key !== "all" && albumShelf().some(FILTERS[key][1]))');
+  await p.click({'[data-filter-chip]': {dataset: {filterChip: `albums:${missing}`}}});
+  assert.equal(p.nodes.get('#filter').value, missing);
+  assert.match(p.nodes.get('#albums-chips').innerHTML, new RegExp(`data-filter-chip="albums:${missing}" aria-pressed="true"`));
+  await p.click({'[data-filter-chip]': {dataset: {filterChip: 'albums:all'}}});
+
+  // Name sorts get letter sections; a year sort gets decades; Random has none.
+  assert.equal(p.run('albumSections.list.length > 0'), true);
+  assert.match(p.nodes.get('#albums').innerHTML, /<h3 class="library-section" data-section="[A-Z#]">/);
+  assert.match(p.nodes.get('#albums-jump').innerHTML, /data-jump="A"/);
+  p.run('$("#sort").value = "year"; render()');
+  assert.match(p.json('albumSections.list.map(s => s.label)').join(' '), /\d{4}s|No year/);
+  p.run('$("#sort").value = "random"; render()');
+  assert.equal(p.run('albumSections.list.length'), 0);
+  assert.equal(p.nodes.get('#albums-jump').hidden, true);
+  p.run('$("#sort").value = "artist"; render()');
+  assert.doesNotMatch(p.run('gridView(filteredAlbums())'), /library-section/, 'Other pages reusing cards get no headers');
+
+  // Selection mode: Select turns it on, shift selects a range, Esc leaves and clears.
+  await p.nodes.get('#select-mode').emit('click');
+  assert.equal(p.run('albumSelection.mode'), true);
+  assert.equal(p.nodes.get('#select-mode').getAttribute('aria-pressed'), 'true');
+  const ids = p.json('filteredAlbums().map(a => a.id)');
+  await p.change({matches: s => s === '[data-select]', dataset: {select: ids[0]}, checked: true});
+  p.run('albumSelection.shift = true');
+  await p.change({matches: s => s === '[data-select]', dataset: {select: ids[2]}, checked: true});
+  assert.equal(p.run('filteredAlbums().slice(0, 3).every(isSelected)'), true);
+  assert.match(p.nodes.get('#select-matching').textContent, /Select all \d+ matching/);
+  await p.keydown('Escape');
+  assert.equal(p.run('state.selected.size'), 0);
+  assert.equal(p.run('albumSelection.mode'), false);
+
+  // Long lists lives in Settings and drives the existing per-page controls.
+  assert.match(p.run('listDisplaySettingsPanel()'), /id="list-display"/);
+  const select = p.nodes.get('#per-page'); select.querySelectorAll = () => ['24', '50', '100', '200', 'continuous'].map(value => ({value}));
+  let changed = 0; select.dispatchEvent = () => { changed += 1; };
+  p.run('applyListDisplay("100")');
+  assert.equal(select.value, '100'); assert.equal(changed, 1);
+});
