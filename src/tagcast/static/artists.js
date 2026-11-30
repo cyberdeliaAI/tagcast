@@ -70,7 +70,8 @@ function renderArtistProfile(quiet = false) {
       && Date.now() - entry.checkedAt >= 60000) {
     entry.loading = true; loadArtistBiography(selection, key, entry);
   }
-  const opened = entry.open ?? (box.dataset.biographyKey === key && box.querySelector("details")?.open);
+  // The biography starts open but clamped to a few lines; "Read full biography" shows the rest.
+  const opened = entry.open ?? (box.dataset.biographyKey === key ? box.querySelector("details")?.open : true);
   const focused = document.activeElement;
   const focusSelector = focused?.matches?.("#artist-biography summary") ? "summary"
     : focused?.matches?.("#artist-biography [data-artist-biography-retry]") ? "[data-artist-biography-retry]" : "";
@@ -91,7 +92,7 @@ function renderArtistProfile(quiet = false) {
   if (data?.status === "ready" && data.biography) {
     const url = /^https:\/\/www\.theaudiodb\.com\/artist\/\d+$/.test(data.url || "") ? data.url : "https://www.theaudiodb.com/";
     const link = TagcastI18n.trusted(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">TheAudioDB ↗</a>`);
-    box.innerHTML = `<details ${opened ? "open" : ""}><summary>${TagcastI18n.html("artists.biography.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}</details>`;
+    box.innerHTML = `<details ${opened ? "open" : ""}><summary>${TagcastI18n.html("artists.biography.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${box.classList.contains("expanded")}">${TagcastI18n.html(box.classList.contains("expanded") ? "artists.biography.readLess" : "artists.biography.readFull")}</button><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}</details>`;
   } else {
     const missing = data?.reason === "missing_name" ? "artists.biography.missingName"
       : data?.status === "ambiguous" ? "artists.biography.ambiguous"
@@ -260,7 +261,7 @@ function filteredArtistGroups(all = artistGroups()) {
 function orderArtistGroups(groups, sort) {
   return groups.sort((a, b) => (sort === "rating_high" ? compareRating(a[1].rating, b[1].rating)
     : sort === "rating_low" ? compareRating(a[1].rating, b[1].rating, false) : 0)
-    || (sort === "za" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])));
+    || (sort === "za" ? compareLibraryNames(b[0], a[0]) : compareLibraryNames(a[0], b[0])));
 }
 
 function artistCard([name, group]) {
@@ -325,7 +326,7 @@ function renderArtistBrowse() {
   $("#artists-per-page").value = artistContinuous.enabled ? "continuous" : String(size);
   $("#artist-favourites-error").hidden = !state.artistFavouriteError;
   $("#artist-favourites-error").textContent = state.artistFavouriteError;
-  $("#artists-results").textContent = TagcastI18n.text("artists.count.albumArtists", {count: groups.length});
+  $("#artists-results").textContent = libraryCountsPending() ? "" : TagcastI18n.text("artists.count.albumArtists", {count: groups.length});
   const empty = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("artists.list.loading")}</div>` : `<div class="empty">${TagcastI18n.html("artists.list.empty")}</div>`;
   if (artistContinuous.enabled) {
     artistContinuous.update({items: groups, key: JSON.stringify([$("#artists-search").value, $("#artists-filter").value, $("#artists-sort").value]),

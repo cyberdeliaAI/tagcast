@@ -10,6 +10,7 @@ from tagcast.library import (
     LibraryError,
     decode_table,
     plan_save,
+    sort_key,
     verify,
     write_requests,
 )
@@ -805,3 +806,11 @@ class VerifyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SortKeyTests(unittest.TestCase):
+    def test_names_sort_like_the_frontend(self):
+        names = ["Zappa", '"Weird Al" Yankovic', "Album 10", "album 2", "(Hed) P.E.", "Ünloco", "?"]
+        self.assertEqual(sorted(names, key=sort_key),
+                         ["?", "album 2", "Album 10", "(Hed) P.E.", "Ünloco", '"Weird Al" Yankovic', "Zappa"])
+        self.assertEqual(sort_key("..."), "...")

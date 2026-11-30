@@ -14,8 +14,8 @@ const foldText = value => String(value || "").normalize("NFKD").replace(/\p{M}/g
 // The demo's search, in the server's order: album artist, album, disc, track number.
 function localTracks(query) {
   const words = foldText(query).split(" "), found = [];
-  const albums = [...state.details.values()].sort((a, b) => foldText(a.artist).localeCompare(foldText(b.artist))
-    || foldText(a.name).localeCompare(foldText(b.name)) || (a.disc || 0) - (b.disc || 0));
+  const albums = [...state.details.values()].sort((a, b) => compareLibraryNames(a.artist, b.artist)
+    || compareLibraryNames(a.name, b.name) || (a.disc || 0) - (b.disc || 0));
   for (const album of albums) {
     for (const t of [...album.tracks].sort((a, b) => (a.track || 9999) - (b.track || 9999))) {
       const text = foldText([t.title, t.artist, ...(t.performers || []).map(p => p.name), album.name, album.artist, ...(t.composers || [])].join(" "));
@@ -55,12 +55,18 @@ async function runTrackSearch() {
   renderTrackSearch();
 }
 
+// Composers that are not already named as the track's artist: "Masayoshi Takanaka" once, not twice.
+function extraComposers(t) {
+  const named = new Set([t.artist, ...(t.performers || []).map(p => p.name)].filter(Boolean).map(name => foldText(name)));
+  return (t.composers || []).filter(name => !named.has(foldText(name)));
+}
+
 function foundTrackRow(t, options = {}) {
   const id = escapeHtml(t.id), album = escapeHtml(t.album_id), canPlay = live();
   const where = [shelfIds(t.album_id).length > 1 || t.disc > 1 ? TagcastI18n.html("common.disc", {disc: t.disc || "?"}) : "",
     t.track ? TagcastI18n.html("tracks.row.track", {track: t.track}) : ""].filter(Boolean).join(" · ");
   return `<tr data-row="${id}"><td class="track-number"><button class="album-track-play" data-track-play="${id}" data-track-album="${album}" aria-label="${TagcastI18n.html("tracks.row.play", {title: t.title})}" ${canPlay ? "" : "disabled"}>▶</button></td>
-    <td><button class="track-open" data-track-open="${id}" data-track-album="${album}"><strong>${escapeHtml(t.title)}</strong></button><small>${performerLinks(t)}${t.composers?.length ? ` · ${escapeHtml(t.composers.join(", "))}` : ""}</small></td>
+    <td><button class="track-open" data-track-open="${id}" data-track-album="${album}"><strong>${escapeHtml(t.title)}</strong></button><small>${performerLinks(t)}${extraComposers(t).length ? ` · ${escapeHtml(extraComposers(t).join(", "))}` : ""}</small></td>
     <td><button class="track-open" data-track-open="${id}" data-track-album="${album}">${escapeHtml(t.album)}</button>${where ? `<small>${where}</small>` : ""}${options.uploadDate ? `<small class="upload-track-date">${t.uploaded_at ? TagcastI18n.html("tracks.row.uploaded", {date: t.uploaded_at.replace("T", " · ")}) : TagcastI18n.html("tracks.row.uploadedUnknown")}</small>` : ""}</td>
     <td class="track-year">${t.year || "–"}</td><td class="track-time">${trackDuration(t.length)}${trackFormatLabel(t)}</td><td class="track-heart">${queueButton(t.album_id, t)}${heartButton(t)}</td></tr>`;
 }

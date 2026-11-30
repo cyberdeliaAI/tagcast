@@ -180,7 +180,9 @@ function settingsContentMarkup() {
     + (typeof playbackLyricsSettings === "function" ? playbackLyricsSettings() : "")
     + (typeof visualizerSettings === "function" ? visualizerSettings() : "")
     + (typeof gaplessSettings === "function" ? gaplessSettings() : "")
+    + (typeof themeTilesPanel === "function" ? themeTilesPanel() : "")
     + themeEditorPanel()
+    + (typeof listDisplaySettingsPanel === "function" ? listDisplaySettingsPanel() : "")
     + sidebarSettingsPanel()
     + metadataExportPanel()
     + emptyTrashPanel()
@@ -188,6 +190,7 @@ function settingsContentMarkup() {
     <p class="muted">${TagcastI18n.html("settings.history.note")}</p>
     <button type="button" class="button small" id="export-button" ${state.history.length ? "" : "disabled"}>${TagcastI18n.html("settings.history.export")}</button></section>`
     + `<section class="history-settings" data-settings-category="about"><h3>${TagcastI18n.html("settings.community.heading")}</h3>
+    <p class="settings-motto"><strong>${TagcastI18n.html("page.footer.motto")}</strong> ${TagcastI18n.html("page.footer.sources")}</p>
     <p class="muted">${TagcastI18n.html("settings.community.note")}</p>
     <a class="button small" href="https://tagcast.app/" target="_blank" rel="noopener noreferrer">${TagcastI18n.html("settings.community.website")}</a>
     <a class="button small" href="https://www.reddit.com/r/Tagcast/" target="_blank" rel="noopener noreferrer">${TagcastI18n.html("settings.community.reddit")}</a></section>`

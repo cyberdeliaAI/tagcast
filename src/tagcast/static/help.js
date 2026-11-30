@@ -289,7 +289,7 @@ function openHelp(topic = currentHelpContext(), trigger = document.activeElement
     helpTour.pageScroll = [window.scrollX || 0, window.scrollY || 0];
     helpTour.scroll = [...document.querySelectorAll("dialog[open], .workspace-nav, .now-playing-scroll")]
       .map(node => [node, node.scrollTop, node.scrollLeft]);
-    cancelCoverClick(); closeQueueActions(); setThemeMenu(false);
+    cancelCoverClick(); closeQueueActions(); closePageMenus();
     document.body.classList.add("help-open");
     $("#help-dialog").showModal();
   }

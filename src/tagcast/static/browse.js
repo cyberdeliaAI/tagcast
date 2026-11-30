@@ -19,6 +19,11 @@ const browseKinds = Object.fromEntries(Object.entries({
 
 const uploadBrowseKind = () => ["upload-folders", "uploaded"].includes(browseView.kind);
 
+// The open group's name, as its page title and the end of the breadcrumb.
+function browseGroupTitle() {
+  return (uploadBrowseKind() ? uploadBrowseTitle() : browseView.label) || TagcastI18n.text("nav.sidebar.albums");
+}
+
 function uploadBrowseTitle() {
   return browseView.kind === "upload-folders" && browseView.key !== "unknown"
     ? browseView.label.split(/[\\/]/).filter(Boolean).at(-1) || browseView.label : browseView.label;
@@ -80,8 +85,8 @@ function resetBrowse() {
 function localBrowse() {
   const groups = new Map(), kind = browseView.kind, paths = new Map();
   const shelf = new Map(albumShelf().flatMap(a => itemIds(a).map(id => [id, String(a.id)])));
-  const albums = [...state.details.values()].sort((a, b) => foldText(a.artist).localeCompare(foldText(b.artist))
-    || foldText(a.name).localeCompare(foldText(b.name)) || (a.disc || 0) - (b.disc || 0));
+  const albums = [...state.details.values()].sort((a, b) => compareLibraryNames(a.artist, b.artist)
+    || compareLibraryNames(a.name, b.name) || (a.disc || 0) - (b.disc || 0));
   for (const a of albums) for (const t of [...a.tracks].sort((a, b) => (a.track || 9999) - (b.track || 9999))) {
     let entries;
     if (kind === "track-artists") entries = t.performers?.length ? t.performers.map(p => [String(p.id), p.name]) : [[String(t.artist_id ?? `name:${t.artist}`), t.artist]];
@@ -132,9 +137,9 @@ function localBrowse() {
   } else {
     rows = [...groups.values()].filter(g => matches(g.label)).map(g => ({key: g.key, label: g.label, image: g.image,
       tracks: g.rows.length, albums: new Set(g.rows.map(t => shelf.get(t.album_id) || t.album_id)).size}));
-    rows.sort((a, b) => browseView.sort === "count" ? b.tracks - a.tracks || foldText(a.label).localeCompare(foldText(b.label))
+    rows.sort((a, b) => browseView.sort === "count" ? b.tracks - a.tracks || compareLibraryNames(a.label, b.label)
       : ["years", "decades"].includes(kind) ? (a.key === "0") - (b.key === "0") || (Number(a.key) - Number(b.key)) * (browseView.sort === "za" ? -1 : 1)
-      : foldText(a.label).localeCompare(foldText(b.label)) * (browseView.sort === "za" ? -1 : 1));
+      : compareLibraryNames(a.label, b.label) * (browseView.sort === "za" ? -1 : 1));
     if (uploadBrowseKind()) rows.sort((a, b) => Number(a.key === "unknown") - Number(b.key === "unknown"));
   }
   browseView.total = rows.length;
@@ -219,14 +224,39 @@ async function loadMoreBrowseGroups() {
   }
 }
 
+// One card for genres, tags, years and decades: the name on its own line and one meta line.
+// Track artists and composers keep their photo cards.
 function browseCard(g) {
   const people = ["track-artists", "composers"].includes(browseView.kind);
   const albums = g.albums == null ? "" : TagcastI18n.html("browse.count.albums", {count: g.albums});
   const tracks = TagcastI18n.html("browse.count.tracks", {count: g.tracks});
   const image = g.image ? `<img src="${escapeHtml(g.image.replace(/-150$/, "-300"))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
-  return `<button class="artist-card ${people ? "" : "browse-label-card"}" data-browse-key="${escapeHtml(g.key)}" data-browse-label="${escapeHtml(g.label)}" aria-label="${TagcastI18n.html("browse.card.open", {label: g.label})}">
-    ${people ? `<span class="artist-card-photo">${image}<span>${escapeHtml(initials(g.label))}</span></span>` : ""}
+  const open = `class="artist-card ${people ? "" : "browse-label-card"}" data-browse-key="${escapeHtml(g.key)}" data-browse-label="${escapeHtml(g.label)}" aria-label="${TagcastI18n.html("browse.card.open", {label: g.label})}"`;
+  if (!people) return `<button ${open}><strong>${escapeHtml(g.label)}</strong>${g.archived ? `<small class="muted">${TagcastI18n.html("browse.card.archived")}</small>` : ""}<span class="browse-card-meta">${albums ? `${albums} · ${tracks}` : tracks}</span></button>`;
+  return `<button ${open}>
+    <span class="artist-card-photo">${image}<span>${escapeHtml(initials(g.label))}</span></span>
     <strong>${escapeHtml(g.label)}</strong>${g.archived ? `<small class="muted">${TagcastI18n.html("browse.card.archived")}</small>` : ""}<span class="artist-card-count">${albums || tracks}</span>${albums ? `<small class="artist-card-tracks">${tracks}</small>` : ""}</button>`;
+}
+
+// Years carry decade sections when sorted by year. A section opens the decade page, which keeps
+// its introduction, Surprise me again and Play random album.
+function browseYearDecade(row) {
+  const year = Number(row?.key);
+  return year > 0 ? String(Math.floor(year / 10) * 10) : "";
+}
+function browseYearSection(row, previous) {
+  if (browseView.kind !== "years" || browseView.key !== null || browseView.sort === "count") return "";
+  const decade = browseYearDecade(row);
+  if (previous && browseYearDecade(previous) === decade) return "";
+  if (!decade) return `<h3 class="library-section browse-decade-section">${TagcastI18n.html("library.section.noYear")}</h3>`;
+  const label = TagcastI18n.text("library.section.decade", {decade});
+  return `<h3 class="library-section browse-decade-section" data-section="${escapeHtml(label)}"><span>${escapeHtml(label)}</span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="${decade}" data-browse-label="${escapeHtml(label)}">${TagcastI18n.html("browse.section.openDecade", {decade: label})}</button></h3>`;
+}
+function browseGroupCards(items) {
+  return items.map(row => {
+    const index = browseView.rows.indexOf(row);
+    return browseYearSection(row, index > 0 ? browseView.rows[index - 1] : null) + browseCard(row);
+  }).join("");
 }
 
 function browseAlbumCard(a) {
@@ -263,9 +293,9 @@ function renderBrowse() {
   $("#browse-tag-rename").hidden = !detail;
   $("#browse-tag-delete").hidden = !detail;
   const decades = browseView.kind === "decades", surprise = detail && decades;
-  const groupTitle = (uploads ? uploadBrowseTitle() : browseView.label) || TagcastI18n.text("nav.sidebar.albums");
+  const groupTitle = browseGroupTitle();
   $("#browse-title").textContent = detail ? groupTitle : TagcastI18n.text("browse.overview.title", {label: config.label});
-  $("#breadcrumb").innerHTML = detail ? `${escapeHtml(config.label)}<span class="slash" aria-hidden="true">/</span><span aria-current="page">${escapeHtml(groupTitle)}</span>` : escapeHtml(config.label);
+  setBreadcrumb(screenTrail("browse"));
   $("#browse-eyebrow").textContent = detail ? config.label.toLocaleUpperCase() : TagcastI18n.text("browse.eyebrow");
   $("#browse-subtitle").textContent = uploadDetail ? TagcastI18n.text("browse.detail.uploadSubtitle")
     : surprise ? TagcastI18n.text("browse.detail.decadeSubtitle") : detail ? TagcastI18n.text("browse.detail.subtitle") : config.subtitle;
@@ -318,7 +348,7 @@ function renderBrowse() {
     controller.update({items: rows, key: `${browseView.kind}:${browseView.key}:${browseView.query}:${browseView.sort}`,
       scope: state.details, host: list, footer: $("#browse-pagination"),
       layout: detail ? "album-grid" : uploads ? "upload-group-list" : "artists-grid",
-      render: items => items.map(detail ? browseAlbumCard : browseCard).join(""),
+      render: items => detail ? items.map(browseAlbumCard).join("") : browseGroupCards(items),
       empty: `<div class="empty">${TagcastI18n.html("browse.list.empty")}</div>`, changed: renderBrowse,
       total: browseView.total, loadMore: !detail && live() ? loadMoreBrowseGroups : null,
       auto: !browseView.moreLoading && !browseView.moreError,
@@ -332,7 +362,7 @@ function renderBrowse() {
   list.innerHTML = state.loading || browseView.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("browse.list.loading")}</div>`
     : browseView.error ? `<p class="error-box" role="alert">${escapeHtml(TagcastI18n.errorText(browseView.error))}</p>`
     : !rows.length ? `<div class="empty">${TagcastI18n.html("browse.list.empty")}</div>`
-    : detail ? rows.map(browseAlbumCard).join("") : rows.map(browseCard).join("");
+    : detail ? rows.map(browseAlbumCard).join("") : browseGroupCards(rows);
   const max = Math.max(0, Math.ceil(browseView.total / browseView.pageSize) - 1);
   $("#browse-pagination").innerHTML = !surprise && !state.loading && !browseView.loading && max > 0 ? `<button class="button small" data-browse-page="-1" ${browseView.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: browseView.page + 1, pages: max + 1})}</span><button class="button small" data-browse-page="1" ${browseView.page === max ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
   updateFavouriteControls();
@@ -340,8 +370,47 @@ function renderBrowse() {
   if (typeof syncHistory === "function") syncHistory();
 }
 
+// Browse tabs and the Artists role switch group existing pages under one sidebar item each.
+// They only navigate; every page keeps its own address, history entry and remembered view.
+// Decades live inside Years as sections; the decade pages themselves stay.
+const BROWSE_TABS = ["genres", "tags", "years", "upload-folders", "uploaded", "album-guide"];
+const ARTIST_ROLE_TABS = [["artists", "nav.sidebar.albumArtists"], ["track-artists", "nav.sidebar.trackArtists"], ["composers", "nav.sidebar.composers"]];
+let browseHome = "genres";
+function browseHomeKind() { return browseHome; }
+
+function sectionTabs(current) {
+  const role = current === "artists" || ARTIST_ROLE_KINDS.includes(current);
+  const tabs = role ? ARTIST_ROLE_TABS : BROWSE_TABS.filter(kind => kind !== "album-guide" || albumGuide.enabled)
+    .map(kind => [kind, kind === "album-guide" ? null : browseKinds[kind].keys.label]);
+  const label = TagcastI18n.html(role ? "sections.artistRoles" : "sections.browse");
+  return `<div class="section-tabs${role ? " role-switch" : ""}" role="group" aria-label="${label}">${tabs.map(([kind, key]) =>
+    `<button type="button" class="section-tab" data-section-tab="${kind}" ${kind === current || kind === "years" && current === "decades" ? 'aria-current="page"' : ""}>${key ? TagcastI18n.html(key) : "1001 Albums"}</button>`).join("")}</div>`;
+}
+
+// Fill the tab row of the visible section page; detail pages show their breadcrumb instead.
+function renderSectionTabs() {
+  const screen = state.screen;
+  const current = screen === "artists" ? "artists" : screen === "album-guide" ? "album-guide" : screen === "browse" && browseView.key === null ? browseView.kind : null;
+  for (const [host, kinds] of [["#artists-tabs", ["artists"]], ["#browse-tabs", Object.keys(browseKinds)], ["#guide-tabs", ["album-guide"]]]) {
+    const node = $(host);
+    if (!node) continue;
+    node.hidden = !current || !kinds.includes(current);
+    node.innerHTML = node.hidden ? "" : sectionTabs(current);
+  }
+}
+document.addEventListener("click", event => {
+  const tab = event.target.closest?.("[data-section-tab]");
+  if (!tab || tab.getAttribute("aria-current") === "page" && !(state.screen === "browse" && browseView.kind === "decades")) return;
+  const kind = tab.dataset.sectionTab;
+  if (kind === "artists") showArtistBrowse();
+  else if (kind === "album-guide") showAlbumGuide();
+  else showBrowse(kind);
+});
+$("#show-browse").addEventListener("click", () => browseHome === "album-guide" && albumGuide.enabled ? showAlbumGuide() : showBrowse(browseHome === "album-guide" ? "genres" : browseHome));
+
 function showBrowse(kind, key = null, saved = {}) {
   if (!browseKinds[kind]) return;
+  if (!ARTIST_ROLE_KINDS.includes(kind)) browseHome = kind;
   clearTimeout(browseTimer);
   const uploads = ["upload-folders", "uploaded"].includes(kind);
   if (!saved.sort && typeof rememberedBrowseSort === "function") saved = {...saved, sort: rememberedBrowseSort(browseGroupSortKey(kind, key !== null), key === null ? ["az", "za", "count"] : Object.keys(SORTS), "")};

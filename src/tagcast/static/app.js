@@ -302,7 +302,7 @@ function coverPreviewAttrs(album) {
 }
 
 function cover(album, small = false, enlarge = false) {
-  const initials = album.artist.split(/\s+/).map(s => s[0]).slice(0, 2).join("");
+  const initials = nameInitials(album.artist);
   const art = album.artwork ? `<img src="${escapeHtml(album.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="album">` : "";
   return `<div class="cover ${art ? "has-art" : ""}" ${!small && enlarge ? coverPreviewAttrs(album) : ""} style="--cover-color:${album.color}">${art}<span class="cover-letter">${escapeHtml(initials)}</span>${small || art ? "" : `<span class="cover-caption">${TagcastI18n.html("library.cover.placeholder")}</span>`}</div>`;
 }
@@ -332,12 +332,12 @@ function compareUpload(a, b, descending = true) {
 }
 
 const SORTS = {
-  artist: (a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name),
-  artist_za: (a, b) => b.artist.localeCompare(a.artist) || a.name.localeCompare(b.name),
-  title: (a, b) => a.name.localeCompare(b.name),
-  title_za: (a, b) => b.name.localeCompare(a.name),
-  year: (a, b) => (a.year || 9999) - (b.year || 9999) || a.name.localeCompare(b.name),
-  newest: (a, b) => b.year - a.year || a.name.localeCompare(b.name),
+  artist: (a, b) => compareLibraryNames(a.artist, b.artist) || compareLibraryNames(a.name, b.name),
+  artist_za: (a, b) => compareLibraryNames(b.artist, a.artist) || compareLibraryNames(a.name, b.name),
+  title: (a, b) => compareLibraryNames(a.name, b.name),
+  title_za: (a, b) => compareLibraryNames(b.name, a.name),
+  year: (a, b) => (a.year || 9999) - (b.year || 9999) || compareLibraryNames(a.name, b.name),
+  newest: (a, b) => b.year - a.year || compareLibraryNames(a.name, b.name),
   rating_high: (a, b) => compareRating(a.rating || 0, b.rating || 0) || SORTS.artist(a, b),
   rating_low: (a, b) => compareRating(a.rating || 0, b.rating || 0, false) || SORTS.artist(a, b),
   uploaded_newest: (a, b) => compareUpload(a, b) || SORTS.artist(a, b),
@@ -384,6 +384,7 @@ function syncBrowseChoices(kind, filters, sorts, defaultSort) {
       selected: option.value === inputs.filter.value, disabled: Boolean(option.disabled)})),
   ];
   browseChoices.views.set(kind, options);
+  if (typeof renderFilterChips === "function") renderFilterChips(kind, filters, inputs.filter.value);
   const trigger = $(`#${kind}-browse-options`);
   const label = `<span><strong>${TagcastI18n.html("workspace.filters")}</strong><small>${escapeHtml(filter.label)}</small></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
   if (trigger.innerHTML !== label) trigger.innerHTML = label;
@@ -416,7 +417,6 @@ function openBrowseOptions(trigger, last = false) {
   const kind = trigger.dataset.browseOptions, same = browseChoices.trigger === trigger;
   closeBrowseOptions();
   if (same || !["albums", "artists"].includes(kind) || state.screen !== kind) return;
-  setThemeMenu(false);
   if (typeof closeQueueActions === "function") closeQueueActions();
   if (typeof closeAlbumActions === "function") closeAlbumActions();
   browseChoices.kind = kind; browseChoices.trigger = trigger; browseChoices.details = state.details;
@@ -473,7 +473,7 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("resize", () => closeBrowseOptions(true));
 window.addEventListener("scroll", event => { if (!event.target.closest?.("#browse-options-menu")) closeBrowseOptions(); }, true);
-const initials = name => name.split(/\s+/).map(s => s[0]).slice(0, 2).join("");
+const initials = nameInitials;
 const pageSize = () => state.perPage || (state.view === "list" ? 100 : 24);
 
 // Discs of one set (matching title, artist, year and upload dates) are separate albums in iBroadcast
@@ -651,14 +651,15 @@ function selectBox(a) {
 }
 
 function gridView(items) {
-  return items.map(a => `<article class="album-card ${isSelected(a) ? "selected" : ""}">${selectBox(a)}<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${cover(a)}<span class="album-name">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
+  const header = typeof albumSectionHeader === "function" ? albumSectionHeader : () => "";
+  return items.map(a => `${header(a)}<article class="album-card ${isSelected(a) ? "selected" : ""}">${selectBox(a)}<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${cover(a)}<span class="album-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
 }
 
 function listView(items) {
   const genre = a => a.genres.length ? escapeHtml(a.genres.slice(0, 3).join(", ") + (a.genres.length > 3 ? " …" : "")) : "";
   const missing = a => a.no_genre ? `<span class="pill missing">${a.no_genre === a.track_count ? TagcastI18n.html("library.list.genreNone") : TagcastI18n.html("library.list.genreMissing", {count: a.no_genre})}</span>` : "";
   const selectable = state.artist || live();
-  return `<table class="album-table"><thead><tr>${selectable ? `<th class="col-check" aria-label="${TagcastI18n.html("library.list.selectAlbums")}"></th>` : ""}<th class="col-thumb"></th><th>${TagcastI18n.html("library.list.album")}</th><th>${TagcastI18n.html("library.list.albumArtist")}</th><th class="col-num">${TagcastI18n.html("library.list.year")}</th><th class="col-num">${TagcastI18n.html("library.list.tracks")}</th><th>${TagcastI18n.html("library.list.genre")}</th><th aria-label="${TagcastI18n.html("library.list.playOrQueue")}"></th></tr></thead><tbody>${items.map(a => `<tr class="${isSelected(a) ? "selected" : ""}">${selectable ? `<td class="col-check">${selectBox(a)}</td>` : ""}<td class="col-thumb"><button class="row-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${thumb(a)}</button></td><td><button class="row-open row-title" data-album="${escapeHtml(a.id)}">${escapeHtml(a.name)}</button> ${duplicateAlbumBadge(a)}${discNote(a) ? ` <span class="muted">· ${discNote(a)}</span>` : ""}</td><td>${albumArtistLinks(a)}</td><td class="col-num">${a.year || '<span class="pill missing">—</span>'}</td><td class="col-num">${a.track_count}</td><td>${genre(a)} ${missing(a)}</td><td>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</td></tr>`).join("")}</tbody></table>`;
+  return `<table class="album-table"><thead><tr>${selectable ? `<th class="col-check" aria-label="${TagcastI18n.html("library.list.selectAlbums")}"></th>` : ""}<th class="col-thumb"></th><th>${TagcastI18n.html("library.list.album")}</th><th>${TagcastI18n.html("library.list.albumArtist")}</th><th class="col-num">${TagcastI18n.html("library.list.year")}</th><th class="col-num">${TagcastI18n.html("library.list.tracks")}</th><th>${TagcastI18n.html("library.list.genre")}</th><th aria-label="${TagcastI18n.html("library.list.playOrQueue")}"></th></tr></thead><tbody>${items.map(a => `${typeof albumSectionHeader === "function" ? albumSectionHeader(a, selectable ? 8 : 7) : ""}<tr class="${isSelected(a) ? "selected" : ""}">${selectable ? `<td class="col-check">${selectBox(a)}</td>` : ""}<td class="col-thumb"><button class="row-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${thumb(a)}</button></td><td><button class="row-open row-title" data-album="${escapeHtml(a.id)}">${escapeHtml(a.name)}</button> ${duplicateAlbumBadge(a)}${discNote(a) ? ` <span class="muted">· ${discNote(a)}</span>` : ""}</td><td>${albumArtistLinks(a)}</td><td class="col-num">${a.year || '<span class="pill missing">—</span>'}</td><td class="col-num">${a.track_count}</td><td>${genre(a)} ${missing(a)}</td><td>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function render() {
@@ -679,7 +680,11 @@ function render() {
   if (typeof updateFavouriteControls === "function") updateFavouriteControls();
   if (typeof syncHistory === "function") syncHistory();
   if (typeof syncAudioDownloadsPage === "function") syncAudioDownloadsPage();
+  if (typeof renderArtistPage === "function") renderArtistPage();
+  if (typeof renderGlobalSearch === "function") renderGlobalSearch();
 }
+
+function libraryCountsPending() { return Boolean(state.loading && !state.albums.length); }
 
 // The album shelf with its header, counts, selection and pagination, from memory only.
 // A language change repaints just this part (relabel keeps an artist page title, which
@@ -689,35 +694,43 @@ function renderLibrary(relabel = false) {
   syncBrowseChoices("albums", Object.entries(FILTERS).map(([value, [label, keep]]) => ({value, label: TagcastI18n.text(label), count: scope.filter(keep).length})), albumSortLabels, "artist");
   $("#cleanup-filter").hidden = !live() || $("#filter").value !== "combined";
   $("#duplicate-cleanup-open").hidden = !live() || $("#filter").value !== "duplicates";
-  $("#browse-artist-count").textContent = TagcastI18n.number(artistGroups().length);
-  $("#total-albums").textContent = $("#album-count").textContent = TagcastI18n.number(albumShelf().length);
+  // While the first copy of a library loads there is nothing to count yet: show a dash, not 0.
+  const pending = libraryCountsPending(), count = value => pending ? "–" : TagcastI18n.number(value);
+  $("#browse-artist-count").textContent = count(artistGroups().length);
+  $("#total-albums").textContent = $("#album-count").textContent = count(albumShelf().length);
+  $("#total-albums-label").textContent = TagcastI18n.text("library.total.albumWord", {count: pending ? 0 : albumShelf().length});
   const trackCount = state.albums.reduce((sum, a) => sum + a.track_count, 0);
-  $("#track-count").textContent = TagcastI18n.number(trackCount);
-  $("#total-tracks").textContent = TagcastI18n.text("library.total.tracks", {count: trackCount});
+  $("#track-count").textContent = count(trackCount);
+  $("#total-tracks").textContent = pending ? "" : TagcastI18n.text("library.total.tracks", {count: trackCount});
   $("#history-count").textContent = state.history.length;
-  if (!state.screen || state.screen === "albums") $("#breadcrumb").textContent = state.artist || TagcastI18n.text("library.page.breadcrumb");
+  if (typeof updateHealthBadge === "function") updateHealthBadge();
+  if ((!state.screen || state.screen === "albums") && typeof screenTrail === "function") setBreadcrumb(screenTrail("albums"));
   if (!relabel || !state.artist) $("#page-title").textContent = state.artist || TagcastI18n.text("library.page.title");
   $("#page-eyebrow").textContent = TagcastI18n.text(state.artist ? "library.page.eyebrowArtist" : "library.page.eyebrow");
   renderArtistPanel();
-  $("#page-subtitle").textContent = TagcastI18n.text($("#filter").value === "duplicates" ? "library.page.subtitleDuplicates"
-    : state.artist ? "library.page.subtitleArtist" : live() ? "library.page.subtitleLive" : "library.page.subtitleDemo");
+  $("#page-subtitle").textContent = state.artist && typeof artistStatsText === "function" ? artistStatsText()
+    : TagcastI18n.text($("#filter").value === "duplicates" ? "library.page.subtitleDuplicates" : live() ? "library.page.subtitleLive" : "library.page.subtitleDemo");
+  document.body.classList.toggle("artist-view", Boolean(state.artist));
+  if (typeof renderArtistPage === "function") renderArtistPage();
   $("#selection-help").textContent = TagcastI18n.text(state.artist ? "library.selection.helpArtist" : live() ? "library.selection.helpLive" : "library.selection.helpDemo");
   $("#all-albums").classList.toggle("active", !state.artist && (!state.screen || state.screen === "albums"));
   for (const button of document.querySelectorAll("[data-view]")) button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
   const items = filteredAlbums(), size = pageSize(), maxPage = Math.max(0, Math.ceil(items.length / size) - 1);
   $("#per-page").value = albumContinuous.enabled ? "continuous" : String(size);
   state.page = Math.min(state.page, maxPage);
-  $("#results-count").textContent = state.artist ? TagcastI18n.text("library.results.byArtist", {count: items.length, artist: state.artist})
+  $("#results-count").textContent = pending ? "" : state.artist ? TagcastI18n.text("library.results.byArtist", {count: items.length, artist: state.artist})
     : TagcastI18n.text("library.results.collection", {count: items.length});
+  if (typeof planAlbumSections === "function") planAlbumSections(items, $("#sort").value);
+  const sectioned = view => typeof sectionedAlbumView === "function" ? sectionedAlbumView(view) : view;
   const empty = state.loading ? `<div class="empty"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>` : `<div class="empty">${TagcastI18n.html("library.empty.noMatch")}</div>`;
   if (albumContinuous.enabled) {
     albumContinuous.update({items, key: JSON.stringify([state.artist, state.view, $("#search").value, $("#filter").value, $("#sort").value]),
       scope: state.details, host: $("#albums"), footer: $("#pagination"), layout: state.view === "list" ? "album-list" : "album-grid",
-      render: state.view === "list" ? listView : gridView, empty, changed: render});
+      render: sectioned(state.view === "list" ? listView : gridView), empty, changed: render});
   } else {
     $("#albums").className = state.view === "list" ? "album-list" : "album-grid";
     const page = items.slice(state.page * size, (state.page + 1) * size);
-    $("#albums").innerHTML = (page.length ? (state.view === "list" ? listView(page) : gridView(page)) : "") || empty;
+    $("#albums").innerHTML = (page.length ? sectioned(state.view === "list" ? listView : gridView)(page) : "") || empty;
   }
   const page = albumContinuous.enabled ? albumContinuous.selection(items) : items.slice(state.page * size, (state.page + 1) * size);
   $("#select-page").checked = page.length > 0 && page.every(isSelected);
@@ -736,6 +749,7 @@ function renderLibrary(relabel = false) {
   const visible = new Set(items), outside = chosen.filter(a => !visible.has(a)).length;
   $("#selection-count").textContent = [TagcastI18n.text("library.selection.count", {count: chosen.length}), state.artist,
     outside ? TagcastI18n.text("library.selection.outside", {count: outside}) : ""].filter(Boolean).join(" · ");
+  if (typeof renderAlbumJumpIndex === "function") { renderAlbumJumpIndex(); syncAlbumSelectionMode(); }
   if (!albumContinuous.enabled) $("#pagination").innerHTML = maxPage > 0 ? `<button class="button small" data-page="-1" ${state.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: state.page + 1, pages: maxPage + 1})}</span><button class="button small" data-page="1" ${state.page === maxPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
 }
 
@@ -1417,6 +1431,7 @@ document.addEventListener("change", event => {
     render();
   }
   if (event.target.matches("[data-select]")) {
+    if (typeof selectAlbumRange === "function" && selectAlbumRange(event.target.dataset.select, event.target.checked)) { render(); return; }
     for (const id of shelfIds(event.target.dataset.select)) {
       if (event.target.checked) state.selected.add(id); else state.selected.delete(id);
     }
@@ -1588,10 +1603,11 @@ function paintChrome() {
   badge.classList.add("operation-status");
   badge.setAttribute("data-working", String(checking > 0 && !state.loading && live() && c.connected));
   badge.classList.toggle("live", live());
-  badge.textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
+  // The status line in the sidebar footer: "Live · Cyberdelia · iBroadcast". It opens the connection menu.
+  $("#mode-badge-label").textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
   badge.title = !c.connected ? TagcastI18n.text("connection.badge.connect")
     : c.account ? TagcastI18n.text("connection.badge.as", {account: c.account}) : TagcastI18n.text("connection.badge.asYourAccount");
-  badge.setAttribute("aria-label", `${badge.textContent}. ${badge.title}`);
+  badge.setAttribute("aria-label", `${$("#mode-badge-label").textContent} · ${$("#connection-title").textContent}. ${badge.title}`);
   $("#data-notice").textContent = TagcastI18n.text(live() ? "connection.notice.live" : "connection.notice.demo");
   $("#library-notice").hidden = !libraryNotice.visible;
   updateCombinedNotice();
@@ -2100,7 +2116,30 @@ document.addEventListener("click", event => {
   if (target) connectAction(target);
 });
 $("#connect-button").addEventListener("click", openConnect);
-$("#mode-badge").addEventListener("click", openConnect);
+// The connection menu on the sidebar status line: connection details, Disconnect, appearance
+// and language. It is a disclosure: Escape and an outside click close it and return focus.
+let connectionMenuOpen = false;
+function setConnectionMenu(open, restoreFocus = false) {
+  const menu = $("#connection-menu"), button = $("#mode-badge");
+  if (connectionMenuOpen === open) return;
+  connectionMenuOpen = open; menu.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+  if (!open) {
+    if (typeof setHeaderLanguageMenu === "function") setHeaderLanguageMenu(false);
+    if (restoreFocus) button.focus();
+  } else (menu.querySelector("button:not([hidden]):not(:disabled)") || button).focus?.({preventScroll: true});
+}
+$("#mode-badge").addEventListener("click", () => setConnectionMenu(!connectionMenuOpen));
+$("#connection-details").addEventListener("click", () => { setConnectionMenu(false); openConnect(); });
+document.addEventListener("click", event => {
+  if (connectionMenuOpen && !event.target.closest?.(".connection-controls")) setConnectionMenu(false);
+});
+document.addEventListener("keydown", event => {
+  // An open language list inside the menu closes first, on its own Escape.
+  if (event.key !== "Escape" || !connectionMenuOpen || event.defaultPrevented
+    || $("#language-panel")?.hidden === false) return;
+  event.preventDefault(); setConnectionMenu(false, true);
+});
 
 function flushPendingAlbums() {
   if (!pendingAlbums || $("#editor").open || $("#review").open || (typeof settingsView !== "undefined" && settingsView.editor)) return;
@@ -2152,50 +2191,55 @@ document.addEventListener("click", event => {
   openEditor(set.map(a => String(a.id)));
 });
 
-// Appearance and colour palette are independent, local-only preferences.
+// Appearance and colour palette are independent, local-only preferences. The connection menu
+// holds the Light/Dark/Auto switch; colours are tiles in Settings > Appearance.
+const THEME_PALETTE_LABELS = {forest: "app.theme.forest", ocean: "app.theme.ocean", warm: "app.theme.warm", ibroadcast: "app.theme.ibroadcast", apple: "app.theme.apple", amber: "app.theme.amber"};
 function showTheme() {
   TagcastThemes.apply();
   const theme = document.documentElement.dataset.theme || "auto";
   const palette = document.documentElement.dataset.palette || "forest";
   const label = TagcastI18n.text({auto: "app.theme.auto", light: "app.theme.light", dark: "app.theme.dark"}[theme]);
-  const palettes = {forest: "app.theme.forest", ocean: "app.theme.ocean", warm: "app.theme.warm", ibroadcast: "app.theme.ibroadcast", apple: "app.theme.apple", amber: "app.theme.amber"};
   // A custom theme's name is the user's own text; built-in palette names follow the interface language.
-  const colour = TagcastThemes.active()?.name || (Object.hasOwn(palettes, palette) ? TagcastI18n.text(palettes[palette]) : undefined);
-  $("#theme-button").textContent = TagcastI18n.text("app.theme.button", {icon: {auto: "◐", light: "☀", dark: "☾"}[theme]});
-  $("#theme-button").title = TagcastI18n.text("app.theme.buttonTitle", {colour, appearance: label});
+  const colour = TagcastThemes.active()?.name || (Object.hasOwn(THEME_PALETTE_LABELS, palette) ? TagcastI18n.text(THEME_PALETTE_LABELS[palette]) : undefined);
+  $("#theme-menu").title = TagcastI18n.text("app.theme.buttonTitle", {colour, appearance: label});
   for (const value of ["auto", "light", "dark"]) $("#appearance-" + value).checked = theme === value;
-  for (const value of TagcastThemes.builtins) $("#palette-" + value).checked = !TagcastThemes.active() && palette === value;
-  const customFocus = document.activeElement?.dataset?.customThemeChoice !== undefined ? document.activeElement.value : null;
-  const custom = $("#theme-custom-list"), themes = TagcastThemes.snapshot().themes;
-  if (custom) custom.innerHTML = themes.length ? `<fieldset><legend>${TagcastI18n.html("app.theme.mine")}</legend>${themes.map(item => `<label><input type="radio" name="palette" value="${item.id}" data-custom-theme-choice ${item.id === TagcastThemes.active()?.id ? "checked" : ""}> ${escapeHtml(item.name)}</label>`).join("")}</fieldset>` : "";
-  if (customFocus) custom?.querySelector(`[value="${customFocus}"]`)?.focus({preventScroll: true});
+  renderThemeTiles();
 }
 
-function setThemeMenu(open, restoreFocus = false) {
-  $("#theme-menu").hidden = !open;
-  $("#theme-button").setAttribute("aria-expanded", String(open));
-  if (open) $("#appearance-" + (document.documentElement.dataset.theme || "auto")).focus();
-  else if (restoreFocus) $("#theme-button").focus();
+function themeTile(value, name, theme, checked, custom = false) {
+  const colours = TagcastThemes.colours(theme, TagcastThemes.mode());
+  const style = `--tile-sidebar:${colours.sidebar};--tile-paper:${colours.paper};--tile-surface:${colours.surface};--tile-primary:${colours.primary};--tile-accent:${colours.accent};--tile-ink:${colours.ink}`;
+  return `<label class="theme-tile"><input type="radio" name="palette" value="${escapeHtml(value)}" ${custom ? "data-custom-theme-choice" : `id="palette-${escapeHtml(value)}" data-palette-choice`} ${checked ? "checked" : ""}><span class="theme-tile-preview" aria-hidden="true" style="${style}"><i></i><b></b><b></b></span><span class="theme-tile-name">${escapeHtml(name)}</span></label>`;
 }
-$("#theme-button").addEventListener("click", () => setThemeMenu($("#theme-menu").hidden));
-document.addEventListener("click", event => { if (event.target.closest?.("[data-open-theme-editor]")) { setThemeMenu(false); showSettings("appearance"); } });
-$("#theme-menu").addEventListener("change", event => {
-  if (event.target.dataset.customThemeChoice !== undefined) {
-    try { TagcastThemes.activate(event.target.value); showTheme(); } catch { showTheme(); toast(TagcastI18n.text("app.theme.applyFailed")); }
-  } else if (event.target.dataset.appearanceChoice !== undefined) {
-    setColourAppearance(event.target.value);
-  } else if (event.target.dataset.paletteChoice !== undefined) {
-    const palette = setColourPalette(event.target.value);
+function themeTilesHtml() {
+  const active = TagcastThemes.active(), palette = document.documentElement.dataset.palette || "forest", themes = TagcastThemes.snapshot().themes;
+  return `<div class="theme-tiles">${TagcastThemes.builtins.map(base => themeTile(base, TagcastI18n.text(THEME_PALETTE_LABELS[base]), {base, light: {}, dark: {}}, !active && palette === base)).join("")}</div>`
+    + (themes.length ? `<h4>${TagcastI18n.html("app.theme.mine")}</h4><div class="theme-tiles" id="theme-custom-list">${themes.map(item => themeTile(item.id, item.name, item, item.id === active?.id, true)).join("")}</div>` : "");
+}
+function themeTilesPanel() {
+  return `<section class="theme-tiles-section" data-settings-category="appearance"><h3>${TagcastI18n.html("page.theme.appearance")}</h3><div class="appearance-switch" role="radiogroup" aria-label="${TagcastI18n.html("page.theme.appearance")}">${["auto", "light", "dark"].map(value => `<label><input type="radio" name="settings-appearance" value="${value}" data-appearance-choice ${(document.documentElement.dataset.theme || "auto") === value ? "checked" : ""}> <span>${TagcastI18n.html(`app.theme.${value}`)}</span></label>`).join("")}</div><h3>${TagcastI18n.html("page.theme.colour")}</h3><div id="theme-tiles" role="radiogroup" aria-label="${TagcastI18n.html("page.theme.colour")}">${themeTilesHtml()}</div></section>`;
+}
+function renderThemeTiles() {
+  const host = document.querySelector("#theme-tiles");
+  if (!host) return;
+  const focused = document.activeElement?.closest?.("#theme-tiles") ? document.activeElement.value : null;
+  host.innerHTML = themeTilesHtml();
+  if (focused) host.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  const theme = document.documentElement.dataset.theme || "auto";
+  for (const input of document.querySelectorAll("[data-appearance-choice]")) input.checked = input.value === theme;
+}
+
+document.addEventListener("click", event => { if (event.target.closest?.("[data-open-theme-editor]")) { setConnectionMenu(false); showSettings("appearance"); } });
+document.addEventListener("change", event => {
+  const target = event.target;
+  if (!target?.dataset) return;
+  if (target.dataset.customThemeChoice !== undefined) {
+    try { TagcastThemes.activate(target.value); showTheme(); } catch { showTheme(); toast(TagcastI18n.text("app.theme.applyFailed")); }
+  } else if (target.dataset.appearanceChoice !== undefined) {
+    setColourAppearance(target.value);
+  } else if (target.dataset.paletteChoice !== undefined) {
+    const palette = setColourPalette(target.value);
     try { localStorage.setItem("tagcast-palette", palette); } catch { /* private window */ }
-  }
-});
-document.addEventListener("click", event => {
-  if (!event.target.closest(".appearance-controls")) setThemeMenu(false);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !$("#theme-menu").hidden) {
-    event.preventDefault();
-    setThemeMenu(false, true);
   }
 });
 
@@ -2213,7 +2257,6 @@ function setColourPalette(value) {
   return palette;
 }
 TagcastThemes.apply(); showTheme();
-setThemeMenu(false);
 
 // Image errors do not bubble. Capture them without weakening the desktop CSP.
 document.addEventListener("error", event => {

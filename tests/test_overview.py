@@ -61,6 +61,22 @@ class StatsTests(unittest.TestCase):
             "playlists": {"map": {}, "1": [], "2": []},
         }})
 
+    def test_albums_count_merged_sets_and_playlists_count_user_lists(self):
+        tmap = {"title": 0, "album_id": 1, "artist_id": 2, "uploaded_on": 3}
+        library = Library({"library": {
+            "artists": {"map": {"name": 0}, "4": ["A"]},
+            "albums": {"map": {"name": 0, "artist_id": 1, "tracks": 2, "year": 3, "disc": 4},
+                       "10": ["Set", 4, [100], 1990, 1], "11": ["Set", 4, [101], 1990, 2],
+                       "12": ["Other", 4, [102], 1991, 1]},
+            "tracks": {"map": tmap, "100": ["a", 10, 4, "2022-01-02"], "101": ["b", 11, 4, "2022-01-02"],
+                       "102": ["c", 12, 4, "2022-01-02"]},
+            "playlists": {"map": {"name": 0, "type": 1, "system_created": 2},
+                          "1": ["Mine", "playlist", False], "2": ["Folder", "folder", False],
+                          "3": ["Recently played", "recently-played", True]},
+        }})
+        s = library.stats()
+        self.assertEqual((s["albums"], s["album_discs"], s["playlists"]), (2, 3, 1))
+
     def test_counts_sizes_and_health_skip_the_trash(self):
         s = self.library().stats()
         self.assertEqual((s["tracks"], s["albums"], s["playlists"], s["size"], s["length"]), (3, 2, 2, 2500, 150))

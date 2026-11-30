@@ -13,10 +13,10 @@ function transportDraftCurrent(draft) {
   const current = transportSelection();
   return Boolean(draft && draft.engine === current.engine && draft.segment === current.segment && draft.epoch === current.epoch);
 }
-function gaplessClock(seconds) {
-  const n = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
-  const hours = Math.floor(n / 3600), minutes = Math.floor(n / 60) % 60;
-  return `${hours ? `${hours}:${String(minutes).padStart(2, "0")}` : Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+// The player's clock: elapsed time counts whole seconds, the length rounds like every other
+// duration in Tagcast, so a 157.9 s track reads 2:38 here and in the album table.
+function gaplessClock(seconds, total = false) {
+  return clockTime(Number.isFinite(seconds) ? Math.max(0, seconds) : 0, {elapsed: !total});
 }
 function gaplessRenderTransport() {
   const transport = $("#gapless-transport"), g = gaplessTrial.active;
@@ -40,14 +40,14 @@ function gaplessRenderTransport() {
   const position = Math.max(0, Math.min(duration, preview ? draft.position : ready || directMp3 ? playerTrackPosition() : 0));
   const waiting = Boolean(recovery && recovery === audioRecovery.pending) || !player.resumePending && !failed && (g ? g.ready === false || Boolean(g.seekIntent) : !ready && !directMp3);
   transport.setAttribute("aria-busy", String(waiting));
-  $("#gapless-time").textContent = waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : `${gaplessClock(position)} / ${gaplessClock(duration)}`;
+  $("#gapless-time").textContent = waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : `${gaplessClock(position)} / ${gaplessClock(duration, true)}`;
   $("#gapless-time").title = waiting && g ? gaplessTrial.message : "";
   $("#transport-current").textContent = failed ? "—" : waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : gaplessClock(position);
   $(".transport-timeline").title = failed ? TagcastI18n.text("player.error.trackStatus") : "";
-  $("#transport-total").textContent = gaplessClock(duration);
+  $("#transport-total").textContent = gaplessClock(duration, true);
   const slider = $("#gapless-position"); slider.max = String(duration); slider.value = String(position);
   slider.disabled = !ready || Boolean(recovery?.restoring) || !Number.isFinite(duration) || duration <= 0;
-  const title = player.queue[player.index]?.title, times = {position: gaplessClock(position), duration: gaplessClock(duration)};
+  const title = player.queue[player.index]?.title, times = {position: gaplessClock(position), duration: gaplessClock(duration, true)};
   slider.setAttribute("aria-label", title ? TagcastI18n.text("gaplessSettings.transport.seekIn", {title}) : TagcastI18n.text("gaplessSettings.transport.seekCurrent"));
   slider.setAttribute("aria-valuetext", TagcastI18n.text(waiting ? "gaplessSettings.transport.preparingAt" : "gaplessSettings.transport.position", times));
   const button = $("#gapless-play"), paused = audioRecoveryPaused();

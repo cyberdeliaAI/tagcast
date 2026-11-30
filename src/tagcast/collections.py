@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass
 from sys import getsizeof
 
-from .library import ConflictError, LibraryError, fold, number, text
+from .library import ConflictError, LibraryError, fold, number, sort_key, text
 
 # One detail view per immutable Library. Very large lists stay browseable
 # without retaining their position mapping or a library-sized text index.
@@ -408,7 +408,7 @@ class Collections:
                  **self.playlist_image(library, p)}
                 for i, p in library.playlists.items() if self.editable(p)
                 and all(w in fold(text(p.get("name"))) for w in words)]
-        rows.sort(key=lambda p: fold(p["name"]))
+        rows.sort(key=lambda p: sort_key(p["name"]))
         return {**counts, "playlists": rows[offset:offset + 100], "total": len(rows), "offset": offset}
 
     @staticmethod
@@ -461,7 +461,7 @@ class Collections:
             eligible = roots | (eligible - reached)
         words = fold(query).split()
         ids = [i for i in eligible if all(w in fold(library.playlists[i].get("name")) for w in words)]
-        ids.sort(key=lambda i: (not self.folder(library.playlists[i]), fold(library.playlists[i].get("name")), i))
+        ids.sort(key=lambda i: (not self.folder(library.playlists[i]), sort_key(library.playlists[i].get("name")), i))
         return {"playlists": [self.playlist_summary(library, i) for i in ids[offset:offset + 100]],
                 "total": len(ids), "offset": offset, "search_all": bool(query)}
 
@@ -488,7 +488,7 @@ class Collections:
         words = fold(query).split()
         ids = [i for i, row in library.playlists.items() if (self.editable(row) or self.folder(row))
                and all(w in fold(row.get("name")) for w in words)]
-        ids.sort(key=lambda i: (fold(library.playlists[i].get("name")), i))
+        ids.sort(key=lambda i: (sort_key(library.playlists[i].get("name")), i))
         return {"playlists": [self.playlist_summary(library, i) for i in ids[offset:offset + 100]],
                 "total": len(ids), "offset": offset}
 

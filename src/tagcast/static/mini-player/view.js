@@ -18,8 +18,9 @@ function applyLabels() {
     nodes[id].setAttribute("aria-label", label(name, fallback)); nodes[id].title = label(name, fallback);
   }
 }
-function clock(value) {
-  const n = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+// Same rule as the main window's clockTime: lengths round, elapsed time counts whole seconds.
+function clock(value, total = false) {
+  const n = Number.isFinite(value) ? Math.max(0, total ? Math.round(value) : Math.floor(value)) : 0;
   return `${n >= 3600 ? `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,"0")}` : Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`;
 }
 function miniText(node, value) { if (node.textContent !== value) node.textContent = value; }
@@ -41,8 +42,8 @@ function render() {
   miniDisabled(nodes.position, !s?.seekable);
   const preview = draft?.identity === identity(s) ? draft.position : s?.position || 0;
   nodes.position.max = String(s?.duration || 0); nodes.position.value = String(preview);
-  nodes.position.setAttribute("aria-valuetext", fill(label("position", "{{elapsed}} of {{duration}}"), {elapsed: clock(preview), duration: clock(s?.duration)}));
-  miniText(nodes.elapsed, clock(preview)); miniText(nodes.duration, clock(s?.duration));
+  nodes.position.setAttribute("aria-valuetext", fill(label("position", "{{elapsed}} of {{duration}}"), {elapsed: clock(preview), duration: clock(s?.duration, true)}));
+  miniText(nodes.elapsed, clock(preview)); miniText(nodes.duration, clock(s?.duration, true));
   nodes.position.style.setProperty("--mini-progress", `${s?.duration > 0 ? Math.max(0, Math.min(100, preview / s.duration * 100)) : 0}%`);
   nodes.position.setAttribute("aria-label", s?.title && !s.idle ? fill(label("seekIn", "Seek in {{title}}"), {title: s.title}) : label("seekCurrentTrack", "Seek in current track"));
   // Do not repeatedly announce an unchanged status on every progress snapshot.

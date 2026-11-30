@@ -76,7 +76,7 @@ function renderAlbumInformation(restoreFocus = "", quiet = false) {
   if (data?.status === "ready" && data.description) {
     const url = /^https:\/\/www\.theaudiodb\.com\/album\/[0-9]{1,20}$/.test(data.url || "") ? data.url : "https://www.theaudiodb.com/";
     const link = TagcastI18n.trusted(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">TheAudioDB ↗</a>`);
-    box.innerHTML = `<details ${entry.open ? "open" : ""}><summary>${TagcastI18n.html("albumInfo.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.description).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><p class="artist-biography-source">${TagcastI18n.html("albumInfo.source", {source: link})}</p>${note}</details>`;
+    box.innerHTML = `<details ${entry.open !== false ? "open" : ""}><summary>${TagcastI18n.html("albumInfo.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.description).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${box.classList.contains("expanded")}">${TagcastI18n.html(box.classList.contains("expanded") ? "artists.biography.readLess" : "albumInfo.readFull")}</button><p class="artist-biography-source">${TagcastI18n.html("albumInfo.source", {source: link})}</p>${note}</details>`;
   } else {
     const missing = data?.reason === "missing_identity" ? "albumInfo.missingIdentity"
       : data?.status === "ambiguous" ? "albumInfo.ambiguous"

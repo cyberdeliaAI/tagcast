@@ -23,7 +23,6 @@
 :root[data-theme="dark"] .pill.missing{background:#332e29;border-color:#4c4233;color:#c69c63}
 :root[data-theme="dark"] .album-select{background:#1f1f1ff0;box-shadow:0 1px 6px #0002}
 :root[data-theme="dark"] .selection-bar{background:var(--palette-tint,#33362d)}
-:root[data-theme="dark"] .main-footer{color:var(--palette-muted,#8c9684)}
 :root[data-theme="dark"] dialog{box-shadow:0 24px 100px #0a1c2440}
 :root[data-theme="dark"] dialog::backdrop{background:#d7efe088}
 :root[data-theme="dark"] .close{background:var(--palette-surface,#1b2520);color:var(--palette-link,#a0af97)}
@@ -231,7 +230,6 @@
 :root:not([data-theme="light"]) .pill.missing{background:#332e29;border-color:#4c4233;color:#c69c63}
 :root:not([data-theme="light"]) .album-select{background:#1f1f1ff0;box-shadow:0 1px 6px #0002}
 :root:not([data-theme="light"]) .selection-bar{background:var(--palette-tint,#33362d)}
-:root:not([data-theme="light"]) .main-footer{color:var(--palette-muted,#8c9684)}
 :root:not([data-theme="light"]) dialog{box-shadow:0 24px 100px #0a1c2440}
 :root:not([data-theme="light"]) dialog::backdrop{background:#d7efe088}
 :root:not([data-theme="light"]) .close{background:var(--palette-surface,#1b2520);color:var(--palette-link,#a0af97)}

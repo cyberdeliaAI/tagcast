@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tagcast, albums</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9adaf8}a:hover{color:#c4ebfc}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #9adaf8;outline-offset:2px}
+.nav{display:flex;align-items:center;gap:11px;width:100%;height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#c9d2de;font-size:14px;text-align:left}
+.nav:hover{background:#1c2c42}
+.cnt{margin-left:auto;font-size:12px;color:#8d9bb0;font-variant-numeric:tabular-nums}
+.grp{margin:0 0 4px 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8d9bb0}
+.ib{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:8px;background:transparent;color:#b0bdcd}
+.ib:hover{background:#1e2d43;color:#eceef2}
+.ctl{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #2d405b;border-radius:8px;background:#1e2d43;color:#d6dde7;font-size:13px}
+.t1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bb{height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#eceef2;font-size:13px;font-weight:600}
+.bb:hover{background:rgba(255,255,255,.08)}
+</style>
+</helmet>
+<div style="height:100vh;min-height:760px;display:flex;flex-direction:column;background:#0d1828;color:#eceef2;font-family:Inter, system-ui, sans-serif;overflow:hidden">
+<div style="flex:1;min-height:0;display:flex">
+
+<nav aria-label="Workspace" style="width:248px;flex:none;box-sizing:border-box;background:#152234;display:flex;flex-direction:column;gap:14px;padding:14px 12px 12px;overflow-y:auto">
+<div aria-hidden="true" style="display:flex;gap:8px;padding:2px 6px"><span style="width:12px;height:12px;border-radius:50%;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:50%;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:50%;background:#28c840"></span></div>
+<div style="display:flex;align-items:center;gap:10px;padding:0 6px">
+<div aria-hidden="true" style="width:36px;height:36px;border-radius:9px;background:#1d559b;display:grid;place-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="12" r="1.8"/><circle cx="15.5" cy="12" r="1.8"/></svg></div>
+<div style="display:flex;flex-direction:column"><span style="font-size:17px;font-weight:700;letter-spacing:-0.01em">Tagcast<span style="color:#9adaf8">.</span></span><span style="font-size:11px;color:#b0bdcd">Metadata editor &amp; player</span></div>
+</div>
+<label style="display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:9px;background:#1e2d43;color:#8d9bb0">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search everything</span>
+<input placeholder="Search everything" style="flex:1;min-width:0;border:0;background:transparent;color:#eceef2;font:inherit;font-size:13px">
+<span style="font-size:11px;color:#8d9bb0;border:1px solid #2d405b;border-radius:5px;padding:1px 5px">⌘K</span>
+</label>
+<div>
+<p class="grp">Listen</p>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/></svg>Now playing<svg style="margin-left:auto" width="14" height="14" viewBox="0 0 24 24" aria-label="Playing" role="img"><rect x="4" y="9" width="3.5" height="11" rx="1" fill="#9adaf8"/><rect x="10.25" y="4" width="3.5" height="16" rx="1" fill="#9adaf8"/><rect x="16.5" y="12" width="3.5" height="8" rx="1" fill="#9adaf8"/></svg></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Favourites</button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Recently played</button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7M17 14v6l4-3z"/></svg>Playlists<span class="cnt">11</span></button>
+</div>
+<div>
+<p class="grp">Library</p>
+<button type="button" class="nav" aria-current="page" style="background:#184e8e;color:#ffffff;font-weight:600"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>Albums<span class="cnt" style="color:#d7e6f7">19,587</span></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Artists<span class="cnt">2,619</span></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Tracks<span class="cnt">300,528</span></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>Browse</button>
+</div>
+<div>
+<p class="grp">Manage</p>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Health<span style="margin-left:auto;padding:1px 7px;border-radius:999px;background:#3a2f17;color:#f2c76b;font-size:11px;font-weight:600">6</span></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Overview</button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg>Change history<span class="cnt">300</span></button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Uploads</button>
+<button type="button" class="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Downloads</button>
+</div>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid #22344d">
+<div style="display:flex;align-items:center;gap:8px;padding:0 6px;font-size:12px;color:#c9d2de"><span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:#60ba73"></span>Live · Cyberdelia · iBroadcast</div>
+<div style="display:flex;align-items:center;gap:4px">
+<button type="button" class="bb" style="font-weight:500;color:#9adaf8;padding:0 8px">Reload library</button>
+<span style="flex:1"></span>
+<button type="button" class="ib" aria-label="Help"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/></svg></button>
+<button type="button" class="ib" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
+</div>
+</div>
+</nav>
+
+<main style="flex:1;min-width:0;display:flex;flex-direction:column;position:relative">
+<div style="padding:18px 32px 14px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center;gap:12px">
+<button type="button" class="ib" aria-label="Toggle sidebar" style="margin-left:-8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+<h1 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-0.02em">Albums<span style="color:#9adaf8">.</span></h1>
+<span style="font-size:14px;color:#b0bdcd;margin-top:6px">19,587 albums · 300,528 tracks</span>
+<span style="flex:1"></span>
+<button type="button" onClick="{{toggleSelect}}" aria-pressed="{{selPressed}}" class="ctl" style="background:{{selBg}};border-color:{{selBorder}};color:{{selFg}};font-weight:600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Select</button>
+<button type="button" class="ib" aria-label="Details panel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<label class="ctl" style="width:300px;box-sizing:border-box;color:#8d9bb0">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Filter albums</span>
+<input placeholder="Filter albums, artists or genres" style="flex:1;min-width:0;border:0;background:transparent;color:#eceef2;font:inherit;font-size:13px">
+</label>
+<button type="button" class="ctl">Sort: <span style="font-weight:600;color:#ffffff">Artist</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<button type="button" class="ctl"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9adaf8" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>A to Z</button>
+<span style="flex:1"></span>
+<div role="group" aria-label="Cover size" style="display:flex;gap:2px;padding:3px;border:1px solid #2d405b;border-radius:9px;background:#1e2d43">
+<sc-for list="{{sizes}}" as="d" hint-placeholder-count="3"><button type="button" onClick="{{d.pick}}" aria-pressed="{{d.pressed}}" style="height:28px;min-width:30px;padding:0 8px;border:0;border-radius:6px;font-size:12px;font-weight:600;background:{{d.bg}};color:{{d.fg}}">{{d.label}}</button></sc-for>
+</div>
+<div role="group" aria-label="View" style="display:flex;gap:2px">
+<button type="button" class="ib" aria-label="Grid view" aria-pressed="true" style="background:#223d61;color:#9adaf8"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
+<button type="button" class="ib" aria-label="List view" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+</div>
+</div>
+<div role="group" aria-label="Smart filters" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="8"><button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid {{f.border}};border-radius:999px;background:{{f.bg}};color:{{f.fg}};font-size:12px;font-weight:600;white-space:nowrap">{{f.label}}<span style="font-weight:500;color:{{f.cfg}};font-variant-numeric:tabular-nums">{{f.count}}</span></button></sc-for>
+</div>
+</div>
+
+<div style="flex:1;min-height:0;display:flex">
+<div style="flex:1;min-width:0;overflow-y:auto;padding:0 12px 96px 32px">
+<div style="position:sticky;top:0;z-index:1;background:#0d1828;display:flex;align-items:center;gap:14px;padding:8px 0">
+<h2 style="margin:0;font-size:20px;font-weight:700">W</h2>
+<span aria-hidden="true" style="flex:1;height:1px;background:#22344d"></span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill, minmax({{coverMin}}px, 1fr));gap:22px 18px;padding:10px 0 24px">
+<sc-for list="{{albums}}" as="a" hint-placeholder-count="9">
+<div style="display:flex;flex-direction:column;gap:7px;min-width:0">
+<div style="position:relative;aspect-ratio:1;border-radius:6px;background:{{a.bg}};box-shadow:0 0 0 {{a.ring}} #9adaf8">
+<sc-if value="{{selecting}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{a.toggle}}" role="checkbox" aria-checked="{{a.checked}}" aria-label="Select {{a.title}}" style="position:absolute;top:8px;left:8px;width:24px;height:24px;padding:0;border-radius:6px;border:1.5px solid {{a.boxBorder}};background:{{a.boxBg}};display:grid;place-items:center"><sc-if value="{{a.selected}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d1828" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></sc-if></button></sc-if>
+<sc-if value="{{a.hover}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Play {{a.title}}" style="position:absolute;right:10px;bottom:10px;width:40px;height:40px;border:0;border-radius:50%;background:#1d559b;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.4)"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="#ffffff"/></svg></button></sc-if>
+</div>
+<span class="t2" title="{{a.title}}" style="font-size:13px;font-weight:600;line-height:1.3">{{a.title}}</span>
+<span class="t1" style="font-size:12px;color:#b0bdcd">{{a.meta}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+<div role="group" aria-label="Jump to letter" style="width:40px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0">
+<sc-for list="{{letters}}" as="l" hint-placeholder-count="27"><button type="button" style="border:0;background:{{l.bg}};color:{{l.fg}};font-size:10.5px;font-weight:600;width:22px;height:19px;padding:0;border-radius:4px">{{l.c}}</button></sc-for>
+</div>
+</div>
+
+<sc-if value="{{showBulk}}" hint-placeholder-val="{{ true }}">
+<div role="toolbar" aria-label="Selection actions" style="position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px 6px 6px 16px;border:1px solid #2d405b;border-radius:12px;background:#1b3a63;box-shadow:0 14px 40px rgba(0,0,0,.5);white-space:nowrap">
+<span style="font-size:13px;font-weight:600;margin-right:8px">{{selCount}} selected</span>
+<button type="button" class="bb">Tag…</button>
+<button type="button" class="bb">Edit…</button>
+<button type="button" class="bb">Merge…</button>
+<button type="button" class="bb">Add to playlist…</button>
+<button type="button" class="bb">Download…</button>
+<button type="button" class="bb" style="color:#ffb4ab">Move to trash…</button>
+<span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 4px"></span>
+<button type="button" class="ib" aria-label="Clear selection" onClick="{{clearSel}}" style="width:34px;height:34px;color:#d6dde7"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+</sc-if>
+</main>
+</div>
+
+<footer style="height:84px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:20px;padding:0 20px;background:#0d131a;border-top:1px solid #1a2636">
+<div style="width:320px;flex:none;display:flex;align-items:center;gap:12px;min-width:0">
+<button type="button" aria-label="Open now playing" style="width:52px;height:52px;flex:none;padding:0;border:0;border-radius:6px;background:#b5893d"></button>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+<span class="t1" style="font-size:14px;font-weight:600">Ricky</span>
+<span class="t1" style="font-size:12px"><a href="#" style="text-decoration:none">"Weird Al" Yankovic</a><span style="color:#8d9bb0"> · </span><a href="#" style="color:#b0bdcd;text-decoration:none">"Weird Al" Yankovic</a></span>
+</div>
+<button type="button" class="ib" aria-label="Favourite"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button>
+<button type="button" class="ib" aria-label="Dislike"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 15v4a2 2 0 0 0 2 2l3-7V4H6.6a2 2 0 0 0-2 1.7l-1.2 7A2 2 0 0 0 5.4 15z M15 4h3v10h-3"/></svg></button>
+</div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px">
+<div style="display:flex;align-items:center;gap:10px">
+<button type="button" class="ib" aria-label="Shuffle"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+<button type="button" class="ib" aria-label="Previous" style="color:#eceef2"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5 9 12l10 7z" fill="currentColor"/></svg></button>
+<button type="button" aria-label="Pause" style="width:42px;height:42px;border:0;border-radius:50%;background:#ffffff;display:grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="4.5" height="16" rx="1" fill="#0d1828"/><rect x="14.5" y="4" width="4.5" height="16" rx="1" fill="#0d1828"/></svg></button>
+<button type="button" class="ib" aria-label="Next" style="color:#eceef2"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5l10 7-10 7z" fill="currentColor"/></svg></button>
+<button type="button" class="ib" aria-label="Repeat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+</div>
+<div style="width:100%;max-width:620px;display:flex;align-items:center;gap:10px;font-size:12px;color:#b0bdcd;font-variant-numeric:tabular-nums">
+<span>0:33</span><div role="img" aria-label="Progress 0:33 of 2:38" style="flex:1;height:4px;border-radius:2px;background:#22344d"><div style="width:21%;height:4px;border-radius:2px;background:#9adaf8"></div></div><span>2:38</span>
+</div>
+</div>
+<div style="width:320px;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:2px">
+<button type="button" title="File FLAC, streaming Original" style="height:26px;padding:0 10px;margin-right:6px;border:1px solid #2d405b;border-radius:999px;background:transparent;color:#d6dde7;font-size:11px;font-weight:600;white-space:nowrap">FLAC · Original</button>
+<button type="button" class="ib" aria-label="Lyrics"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
+<button type="button" class="ib" aria-label="Up next"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7M17 14v6l4-3z"/></svg></button>
+<button type="button" class="ib" aria-label="Output device"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3"/><path d="M12 7h.01"/></svg></button>
+<button type="button" class="ib" aria-label="Volume"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+<div role="img" aria-label="Volume 80%" style="width:72px;height:4px;border-radius:2px;background:#22344d"><div style="width:80%;height:4px;border-radius:2px;background:#d6dde7"></div></div>
+<button type="button" class="ib" aria-label="Full screen player"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"density":{"editor":"enum","options":["S","M","L"],"default":"M","section":"View"},"selecting":{"editor":"boolean","default":true,"section":"View"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const density = st.density ?? this.props.density ?? 'M';
+    const selecting = st.selecting ?? this.props.selecting ?? true;
+    const sel = st.sel ?? { 1: true, 7: true };
+    const filter = st.filter ?? 'All albums';
+    const pal = ['#c9a24a', '#1f1f1f', '#b5482a', '#d8d3cc', '#c4352f', '#e9e4dc', '#3f6fb0', '#d98d2b', '#e2c43a', '#a7652f'];
+    const raw = [
+      ['"Weird Al" Yankovic', '1983 · 12 tracks'], ['In 3-D', '1984'], ['Dare To Be Stupid', '1985 · 11 tracks'],
+      ['Even Worse', '1988'], ['Greatest Hits', '1988'], ['Alapalooza', '1993 · 12 tracks'], ['Greatest Hits, Vol. 2', '1994'],
+      ['Bad Hair Day', '1996 · 12 tracks'], ['Alpocalypse', '2011 · 12 tracks']
+    ];
+    const albums = raw.map(([title, meta], i) => {
+      const on = !!sel[i];
+      return {
+        title, meta, bg: pal[i % pal.length], selected: on, checked: on ? 'true' : 'false',
+        boxBg: on ? '#9adaf8' : 'rgba(13,24,40,.55)', boxBorder: on ? '#9adaf8' : 'rgba(255,255,255,.85)',
+        ring: on && selecting ? '3px' : '0px', hover: !selecting && i === 2,
+        toggle: () => { const n = Object.assign({}, sel); if (n[i]) delete n[i]; else n[i] = true; this.setState({ sel: n }); }
+      };
+    });
+    const count = selecting ? Object.keys(sel).length : 0;
+    const sizes = ['S', 'M', 'L'].map((k) => ({ label: k, pressed: density === k ? 'true' : 'false', bg: density === k ? '#223d61' : 'transparent', fg: density === k ? '#9adaf8' : '#b0bdcd', pick: () => this.setState({ density: k }) }));
+    const fl = [['All albums', '19,587'], ['Missing genre', '1,879'], ['Artist without image', '892'], ['Missing composer', '17,502'], ['1–2 tracks', '289'], ['Possibly incomplete', '464'], ['Duplicate tracks', '192'], ['Named editions', '3,190']];
+    const filters = fl.map(([label, c]) => ({
+      label, count: c, pressed: filter === label ? 'true' : 'false',
+      bg: filter === label ? '#223d61' : 'transparent', border: filter === label ? '#3f6fa3' : '#2d405b',
+      fg: filter === label ? '#9adaf8' : '#d6dde7', cfg: filter === label ? '#c4ebfc' : '#8d9bb0',
+      pick: () => this.setState({ filter: label })
+    }));
+    const letters = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => ({ c, bg: c === 'W' ? '#223d61' : 'transparent', fg: c === 'W' ? '#9adaf8' : '#8d9bb0' }));
+    return {
+      albums, sizes, filters, letters, selecting,
+      coverMin: { S: 120, M: 150, L: 200 }[density] || 150,
+      showBulk: selecting && count > 0, selCount: count === 1 ? '1 album' : count + ' albums',
+      selPressed: selecting ? 'true' : 'false', selBg: selecting ? '#223d61' : '#1e2d43', selBorder: selecting ? '#3f6fa3' : '#2d405b', selFg: selecting ? '#9adaf8' : '#d6dde7',
+      toggleSelect: () => this.setState({ selecting: !selecting }),
+      clearSel: () => this.setState({ sel: {} })
+    };
+  }
+}
+</script>
+</body>
+</html>
