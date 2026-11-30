@@ -303,7 +303,7 @@ function renderAlbumView() {
   const trashAdvice = albumView.trash ? trashSuggestion(discs) : null;
   const trashYears = albumView.trash ? trashYearAdvice(discs) : null;
   closeAlbumActions();
-  $("#breadcrumb").textContent = album.name;
+  setBreadcrumb([album.name]);
   $("#album-page").innerHTML = `
     <div class="album-detail-header"><button type="button" class="album-cover-preview" data-cover-view aria-label="${TagcastI18n.html("album.cover.enlarge", {name: album.name})}" ${album.artwork ? "" : "disabled"}>${cover(album, false, true)}</button><div class="album-detail-info">
       <h1>${escapeHtml(album.name)}</h1><div class="album-artist-links">${albumArtistLinks(album)}</div>

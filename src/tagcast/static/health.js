@@ -1,0 +1,53 @@
+"use strict";
+
+// Health: the library's smart checks in one place. Counts use the Albums filter predicates on the
+// loaded library, so a row and the filtered Albums view it opens always agree. The metadata meters
+// come from the Overview data, read once on request like the Overview page. Nothing here writes.
+const HEALTH_CHECKS = ["genre", "year", "artist_image", "cover", "composer", "combined", "small", "incomplete", "duplicates"];
+
+function healthChecks() {
+  if (libraryCountsPending()) return [];
+  const shelf = albumShelf();
+  return HEALTH_CHECKS.map(key => ({key, label: TagcastI18n.text(FILTERS[key][0]), count: shelf.filter(FILTERS[key][1]).length}));
+}
+
+// The sidebar badge: how many checks currently report a problem.
+function updateHealthBadge() {
+  const badge = $("#health-count"), count = healthChecks().filter(check => check.count > 0).length;
+  badge.hidden = !count;
+  badge.textContent = count ? TagcastI18n.number(count) : "";
+  badge.title = count ? TagcastI18n.text("health.badge", {count}) : "";
+  if (count) badge.setAttribute("aria-label", badge.title); else badge.removeAttribute("aria-label");
+}
+
+function healthCheckRow(check, total) {
+  const share = total ? Math.min(100, check.count / total * 100) : 0;
+  const status = check.count ? TagcastI18n.html("health.check.albums", {count: check.count}) : TagcastI18n.html("health.check.passed");
+  return `<li class="health-check${check.count ? " needs-work" : " passed"}">
+    <span class="health-check-label">${escapeHtml(check.label)}</span>
+    <span class="health-check-status">${status}</span>
+    <span class="health-check-bar" aria-hidden="true"><span style="width:${share}%"></span></span>
+    ${check.count ? `<button type="button" class="text-action" data-health="${check.key}" aria-label="${TagcastI18n.html("health.check.open", {label: check.label})}">${TagcastI18n.html("health.check.show")}</button>` : "<span></span>"}</li>`;
+}
+
+function renderHealth() {
+  updateHealthBadge();
+  if (state.screen !== "health") return;
+  const checks = healthChecks(), total = albumShelf().length, open = checks.filter(check => check.count > 0).length;
+  const head = `<header class="page-intro page-head"><h1>${TagcastI18n.html("health.heading")}<span>.</span></h1>
+    <span class="page-head-count">${libraryCountsPending() ? "" : TagcastI18n.html(open ? "health.summary" : "health.summaryClear", {count: open})}</span>
+    <div class="page-head-actions">${live() ? `<button type="button" class="button" data-cleanup-open>${TagcastI18n.html("overview.health.cleanup")}</button><button type="button" class="button" data-artist-cleanup-open>${TagcastI18n.html("artistCleanup.open")}</button>` : ""}</div></header>`;
+  const list = libraryCountsPending() ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>`
+    : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2><p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
+  const meters = live() && overview.data ? healthCard(overview.data.stats) : "";
+  $("#health-page").innerHTML = head + `<div class="health-layout">${list}${meters}</div>`;
+  if (live() && !overview.data && !overview.loading && !overview.error) loadOverview().then(() => { if (state.screen === "health") renderHealth(); });
+}
+
+function showHealth() {
+  showScreen("health");
+  renderHealth();
+  window.scrollTo?.({top: 0});
+}
+$("#show-health").addEventListener("click", showHealth);
+TagcastI18n.subscribe(() => renderHealth());

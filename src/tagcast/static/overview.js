@@ -22,6 +22,28 @@ const SCREEN_BREADCRUMBS = {"now-playing": "player.nowPlaying.heading", settings
 // Screens whose top bar text showScreen sets on its own; other screens render their own trail.
 const SCREEN_BREADCRUMB_OWNED = ["settings", "uploads", "downloads", "overview", "artists", "tracks", "recently-played", "now-playing"];
 
+// Browse kinds that are artist roles: they open under Artists, not Browse.
+const ARTIST_ROLE_KINDS = ["track-artists", "composers"];
+
+// The breadcrumb trail for a page; detail pages add their parent section as a link.
+function screenTrail(name) {
+  const artists = {label: TagcastI18n.text("nav.sidebar.artists"), hash: "#/artists"};
+  const browse = {label: TagcastI18n.text("nav.sidebar.browse"), hash: `#/${typeof browseHomeKind === "function" ? browseHomeKind() : "genres"}`};
+  if (name === "album-guide") return [browse, "1001 Albums"];
+  if (name === "browse") {
+    const config = browseKinds[browseView.kind], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
+    if (browseView.key === null) return [role ? artists.label : browse.label];
+    return [role ? artists : browse, {label: config.label, hash: `#/${browseView.kind}`}, browseGroupTitle()];
+  }
+  if (name === "artists") return [artists.label];
+  if (name === "albums") return state.artist ? [artists, state.artist] : [TagcastI18n.text("nav.sidebar.albums")];
+  if (name === "playlists" && typeof collectionsView !== "undefined" && collectionsView.playlist)
+    return [{label: TagcastI18n.text("nav.sidebar.playlists"), hash: "#/playlists"}, collectionsView.data?.name || TagcastI18n.text("nav.route.playlist")];
+  if (["favourites", "album-favourites", "artist-favourites"].includes(name)) return [TagcastI18n.text("nav.sidebar.favourites")];
+  if (name === "health") return [TagcastI18n.text("nav.sidebar.health")];
+  return [screenBreadcrumb(name)];
+}
+
 function screenBreadcrumb(name) {
   if (name === "album-guide") return "1001 Albums";
   if (name === "browse") return browseKinds[browseView.kind].label;
@@ -84,9 +106,16 @@ function showScreen(name) {
   for (const kind of Object.keys(browseKinds)) $("#show-" + kind).classList.toggle("active", name === "browse" && browseView.kind === kind);
   $("#show-overview").classList.toggle("active", name === "overview");
   $("#all-albums").classList.toggle("active", name === "albums" && !state.artist);
-  $("#show-artists").classList.toggle("active", name === "artists");
+  // Artists holds the three artist roles; Browse holds the browse groups and 1001 Albums.
+  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(browseView.kind);
+  $("#show-artists").classList.toggle("active", name === "artists" || artistRole || (name === "albums" && Boolean(state.artist)));
+  $("#show-browse").classList.toggle("active", (name === "browse" && !artistRole) || name === "album-guide");
+  $("#health-page").hidden = name !== "health";
+  $("#show-health").classList.toggle("active", name === "health");
   $("#show-tracks").classList.toggle("active", name === "tracks");
-  $("#breadcrumb").textContent = screenBreadcrumb(name);
+  document.body.dataset.screen = name;
+  setBreadcrumb(screenTrail(name));
+  if (typeof renderSectionTabs === "function") renderSectionTabs();
   if (["playlists", "album-favourites"].includes(name) && typeof renderCollections === "function") renderCollections();
   renderFavouriteHub();
   if (name === "overview") loadOverview();
@@ -151,7 +180,7 @@ function renderOverview({account: a, stats: s}) {
       statTile(TagcastI18n.html("overview.stats.plays"), fmt(a.plays), TagcastI18n.html("overview.stats.playsNote")),
       statTile(TagcastI18n.html("overview.stats.size"), bytes(s.size)), statTile(TagcastI18n.html("overview.stats.playingTime"), duration(s.length)),
     ].join("")}</div>
-    ${serviceStatusPanel()}<div class="overview-grid">${healthCard(s)}${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
+    ${serviceStatusPanel()}<div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
   renderServiceStatus();
 }
 
@@ -173,7 +202,7 @@ function healthCard(s) {
     ["artist_image", "overview.health.artistImage", "overview.health.artistImageMissing", "artist_image"],
     ["cover", "overview.health.cover", "overview.health.coverMissing", "cover"],
   ];
-  return `<section class="card"><h2>${TagcastI18n.html("overview.health.heading")}</h2><button class="button small" data-cleanup-open>${TagcastI18n.html("overview.health.cleanup")}</button> <button type="button" class="button small" data-artist-cleanup-open>${TagcastI18n.html("artistCleanup.open")}</button><p class="muted">${TagcastI18n.html("overview.health.intro")}</p>${rows.map(([key, labelKey, missingKey, filter]) => {
+  return `<section class="card"><h2>${TagcastI18n.html("overview.health.heading")}</h2><p class="muted">${TagcastI18n.html("overview.health.intro")}</p>${rows.map(([key, labelKey, missingKey, filter]) => {
     const h = s.health[key] || {missing: 0, total: 0}, done = h.total ? (h.total - h.missing) / h.total : 1, digits = done < 1 && done > 0.995 ? 2 : 1;
     // The meter keeps a machine-readable value; the visible percentage follows the language.
     const pct = (done * 100).toFixed(digits), label = TagcastI18n.html(labelKey);
@@ -300,7 +329,7 @@ document.addEventListener("click", event => {
 // A language change redraws the visible Overview and top bar label from memory. Open
 // details stay open; nothing is fetched and the service status timer keeps running.
 TagcastI18n.subscribe(() => {
-  if (SCREEN_BREADCRUMB_OWNED.includes(state.screen)) $("#breadcrumb").textContent = screenBreadcrumb(state.screen);
+  if (SCREEN_BREADCRUMB_OWNED.includes(state.screen)) setBreadcrumb(screenTrail(state.screen));
   if (state.screen !== "overview") return;
   const page = $("#overview-page"), details = () => [...(page.querySelectorAll?.("details") || [])];
   const open = details().map(node => node.open);

@@ -695,11 +695,13 @@ function renderLibrary(relabel = false) {
   const pending = libraryCountsPending(), count = value => pending ? "–" : TagcastI18n.number(value);
   $("#browse-artist-count").textContent = count(artistGroups().length);
   $("#total-albums").textContent = $("#album-count").textContent = count(albumShelf().length);
+  $("#total-albums-label").textContent = TagcastI18n.text("library.total.albumWord", {count: pending ? 0 : albumShelf().length});
   const trackCount = state.albums.reduce((sum, a) => sum + a.track_count, 0);
   $("#track-count").textContent = count(trackCount);
   $("#total-tracks").textContent = pending ? "" : TagcastI18n.text("library.total.tracks", {count: trackCount});
   $("#history-count").textContent = state.history.length;
-  if (!state.screen || state.screen === "albums") $("#breadcrumb").textContent = state.artist || TagcastI18n.text("library.page.breadcrumb");
+  if (typeof updateHealthBadge === "function") updateHealthBadge();
+  if ((!state.screen || state.screen === "albums") && typeof screenTrail === "function") setBreadcrumb(screenTrail("albums"));
   if (!relabel || !state.artist) $("#page-title").textContent = state.artist || TagcastI18n.text("library.page.title");
   $("#page-eyebrow").textContent = TagcastI18n.text(state.artist ? "library.page.eyebrowArtist" : "library.page.eyebrow");
   renderArtistPanel();
@@ -1592,10 +1594,11 @@ function paintChrome() {
   badge.classList.add("operation-status");
   badge.setAttribute("data-working", String(checking > 0 && !state.loading && live() && c.connected));
   badge.classList.toggle("live", live());
-  badge.textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
+  // The status line in the sidebar footer: "Live · Cyberdelia · iBroadcast". It opens the connection menu.
+  $("#mode-badge-label").textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
   badge.title = !c.connected ? TagcastI18n.text("connection.badge.connect")
     : c.account ? TagcastI18n.text("connection.badge.as", {account: c.account}) : TagcastI18n.text("connection.badge.asYourAccount");
-  badge.setAttribute("aria-label", `${badge.textContent}. ${badge.title}`);
+  badge.setAttribute("aria-label", `${$("#mode-badge-label").textContent} · ${$("#connection-title").textContent}. ${badge.title}`);
   $("#data-notice").textContent = TagcastI18n.text(live() ? "connection.notice.live" : "connection.notice.demo");
   $("#library-notice").hidden = !libraryNotice.visible;
   updateCombinedNotice();
@@ -2104,7 +2107,31 @@ document.addEventListener("click", event => {
   if (target) connectAction(target);
 });
 $("#connect-button").addEventListener("click", openConnect);
-$("#mode-badge").addEventListener("click", openConnect);
+// The connection menu on the sidebar status line: connection details, Disconnect, appearance
+// and language. It is a disclosure: Escape and an outside click close it and return focus.
+let connectionMenuOpen = false;
+function setConnectionMenu(open, restoreFocus = false) {
+  const menu = $("#connection-menu"), button = $("#mode-badge");
+  if (connectionMenuOpen === open) return;
+  connectionMenuOpen = open; menu.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+  if (!open) {
+    if (typeof setThemeMenu === "function" && !$("#theme-menu").hidden) setThemeMenu(false);
+    if (typeof setHeaderLanguageMenu === "function") setHeaderLanguageMenu(false);
+    if (restoreFocus) button.focus();
+  } else (menu.querySelector("button:not([hidden]):not(:disabled)") || button).focus?.({preventScroll: true});
+}
+$("#mode-badge").addEventListener("click", () => setConnectionMenu(!connectionMenuOpen));
+$("#connection-details").addEventListener("click", () => { setConnectionMenu(false); openConnect(); });
+document.addEventListener("click", event => {
+  if (connectionMenuOpen && !event.target.closest?.(".connection-controls")) setConnectionMenu(false);
+});
+document.addEventListener("keydown", event => {
+  // An open theme or language list inside the menu closes first, on its own Escape.
+  if (event.key !== "Escape" || !connectionMenuOpen || event.defaultPrevented
+    || !$("#theme-menu").hidden || $("#language-panel")?.hidden === false) return;
+  event.preventDefault(); setConnectionMenu(false, true);
+});
 
 function flushPendingAlbums() {
   if (!pendingAlbums || $("#editor").open || $("#review").open || (typeof settingsView !== "undefined" && settingsView.editor)) return;

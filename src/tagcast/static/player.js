@@ -912,8 +912,10 @@ document.addEventListener("click", async event => {
 
 // File format comes from metadata; streaming quality describes this playback request.
 function renderStreamQuality() {
-  $("#player-quality").textContent = streamQualityText(player.queue[player.index]);
-  $("#visual-player-quality").textContent = $("#player-quality").textContent;
+  const track = player.queue[player.index], full = streamQualityText(track);
+  $("#player-quality").textContent = streamQualityPill(track);
+  $("#player-quality").title = full;
+  $("#visual-player-quality").textContent = full;
   renderPlayerDisplay();
   if (typeof updateListeningFacts === "function") updateListeningFacts();
 }
@@ -929,6 +931,16 @@ function streamQualityText(track) {
     if (gaplessTrial.active.ready === false || gaplessTrial.active.seekIntent) parts.push(TagcastI18n.text("player.quality.preparing"));
   }
   return parts.join(" · ");
+}
+
+// The player bar pill: "FLAC · Original", or both sides when the stream differs ("FLAC → MP3 128").
+// Its tooltip spells out file, stream and gapless state.
+function streamQualityPill(track) {
+  if (!track) return "";
+  const original = player.quality === "orig", format = track.format;
+  const quality = format ? TagcastI18n.text(original ? "player.quality.pillOriginal" : "player.quality.pillConverted", {format, bitrate: player.quality})
+    : original ? TagcastI18n.text("player.quality.original") : TagcastI18n.text("player.quality.mp3", {bitrate: player.quality});
+  return player.fallback ? TagcastI18n.text("player.quality.pillFallback", {quality}) : quality;
 }
 
 // Repeat modes are fixed codes (also set by queue sync); only their labels are translated.
@@ -958,3 +970,8 @@ audio.addEventListener("play", () => {
     toast(TagcastI18n.text("player.devices.controller"));
   }
 });
+
+// The sidebar's Now playing equaliser moves only while audio is actually playing.
+for (const type of ["play", "playing", "pause", "ended", "emptied"]) {
+  audio.addEventListener(type, () => document.body.classList.toggle("audio-playing", !audio.paused));
+}

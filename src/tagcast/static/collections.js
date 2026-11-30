@@ -204,7 +204,7 @@ async function renderCollections() {
   favouriteAlbumContinuous.discardStale(state.details);
   if (!["playlists", "album-favourites"].includes(state.screen)) return;
   const page = $("#collections-page");
-  if (state.screen === "playlists") $("#breadcrumb").textContent = TagcastI18n.text("playlists.breadcrumb");
+  if (state.screen === "playlists") setBreadcrumb(screenTrail("playlists"));
   else renderFavouriteHub();
   if (!live() || state.loading) { page.innerHTML = collectionsUnavailable(); return; }
   collectionsView.details = state.details;
@@ -260,7 +260,7 @@ function markCollectionRows() {
 function repaintCollections() {
   if (!["playlists", "album-favourites"].includes(state.screen)) return;
   const page = $("#collections-page");
-  if (state.screen === "playlists") $("#breadcrumb").textContent = TagcastI18n.text("playlists.breadcrumb");
+  if (state.screen === "playlists") setBreadcrumb(screenTrail("playlists"));
   if (!live() || state.loading) { page.innerHTML = collectionsUnavailable(); return; }
   if (collectionsView.details !== state.details) return;
   const top = window.scrollY;

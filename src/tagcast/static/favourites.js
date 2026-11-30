@@ -32,8 +32,7 @@ function renderFavouriteHub() {
     ? TagcastI18n.number(albumShelf().filter(a => itemIds(a).every(id => state.albumFavourites.has(id))).length) : "";
   $("#favourite-artists-count").textContent = live() && !state.loading && !state.artistFavouriteError
     ? TagcastI18n.number(artistGroups().filter(([, group]) => favouriteArtistGroup(group)).length) : "";
-  const page = {tracks: "nav.sidebar.tracks", albums: "nav.sidebar.albums", artists: "nav.sidebar.albumArtists"}[kind];
-  $("#breadcrumb").innerHTML = `${TagcastI18n.html("nav.sidebar.favourites")}<span class="slash" aria-hidden="true">/</span><span aria-current="page">${TagcastI18n.html(page)}</span>`;
+  setBreadcrumb(screenTrail("favourites"));
 }
 
 function showFavouriteView(kind = favouriteHub.kind) {

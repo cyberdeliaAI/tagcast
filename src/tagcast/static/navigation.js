@@ -8,23 +8,37 @@
 const nav = {ready: false, restoring: false, pending: null, views: new Map(), details: null, scope: 0, scroll: null, crumbs: []};
 const DIALOGS_WITH_DRAFTS = ["#editor", "#review", "#artwork", "#trash-review", "#cleanup", "#duplicate-cleanup", "#playlist-dialog", "#playlist-import", "#tag-dialog", "#lyrics-import", "#album-merge", "#album-split"];
 
-// [id, interface text key (null: a product name shown as is), always visible, hidden by default]
+// [id, interface text key (null: a product name shown as is), always visible, hidden by default, group]
+// Three groups since the 2.0 layout: Listen, Library and Manage. Album artists, Track artists and
+// Composers share Artists (a role switch on the page); Genres to 1001 Albums share Browse (tabs).
+// Their former shortcuts remain optional and start hidden.
+const SIDEBAR_GROUPS = [["listen", "page.sidebar.listen"], ["library", "page.sidebar.library"], ["manage", "page.sidebar.manage"]];
 const SIDEBAR_ITEMS = [
-  ["show-artists", "nav.sidebar.albumArtists", true], ["all-albums", "nav.sidebar.albums", true],
-  ["show-track-artists", "nav.sidebar.trackArtists"], ["show-composers", "nav.sidebar.composers"],
-  ["show-genres", "nav.sidebar.genres"], ["show-tags", "nav.sidebar.tags"], ["show-years", "nav.sidebar.releaseYear"], ["show-decades", "nav.sidebar.decades"],
-  ["show-upload-folders", "nav.sidebar.uploadFolders", false, true], ["show-uploaded", "nav.sidebar.dateUploaded", false, true],
-  ["show-tracks", "nav.sidebar.tracks"], ["show-favourites", "nav.sidebar.favourites"], ["show-playlists", "nav.sidebar.playlists"],
-  ["show-recently-played", "nav.sidebar.recentlyPlayed"], ["show-downloads", "nav.sidebar.downloads"], ["show-uploads", "nav.sidebar.uploads"],
-  ["show-album-guide", null], ["show-overview", "nav.sidebar.overview"], ["show-history", "nav.sidebar.changeHistory", true],
+  ["player-queue", "player.nowPlaying.heading", true, false, "listen"], ["show-favourites", "nav.sidebar.favourites", false, false, "listen"],
+  ["show-recently-played", "nav.sidebar.recentlyPlayed", false, false, "listen"], ["show-playlists", "nav.sidebar.playlists", false, false, "listen"],
+  ["all-albums", "nav.sidebar.albums", true, false, "library"], ["show-artists", "nav.sidebar.artists", true, false, "library"],
+  ["show-track-artists", "nav.sidebar.trackArtists", false, true, "library"], ["show-composers", "nav.sidebar.composers", false, true, "library"],
+  ["show-tracks", "nav.sidebar.tracks", false, false, "library"], ["show-browse", "nav.sidebar.browse", true, false, "library"],
+  ["show-genres", "nav.sidebar.genres", false, true, "library"], ["show-tags", "nav.sidebar.tags", false, true, "library"],
+  ["show-years", "nav.sidebar.releaseYear", false, true, "library"], ["show-decades", "nav.sidebar.decades", false, true, "library"],
+  ["show-upload-folders", "nav.sidebar.uploadFolders", false, true, "library"], ["show-uploaded", "nav.sidebar.dateUploaded", false, true, "library"],
+  ["show-album-guide", null, false, true, "library"],
+  ["show-health", "nav.sidebar.health", false, false, "manage"], ["show-overview", "nav.sidebar.overview", false, false, "manage"],
+  ["show-history", "nav.sidebar.changeHistory", true, false, "manage"], ["show-uploads", "nav.sidebar.uploads", false, false, "manage"],
+  ["show-downloads", "nav.sidebar.downloads", false, false, "manage"],
 ];
+const SIDEBAR_VERSION = 2;
 const sidebarItemLabel = key => key ? TagcastI18n.text(key) : "1001 Albums";
+const sidebarItemGroup = id => SIDEBAR_ITEMS.find(item => item[0] === id)?.[4];
 const sidebarLayout = readSidebarLayout();
 
 function defaultHiddenSidebarItems() {
   return SIDEBAR_ITEMS.filter(item => item[3]).map(([id]) => id);
 }
 
+// Saved layouts keep their order and hidden items. A layout from before the grouped sidebar
+// (no version) also hides the shortcuts that Artists and Browse now hold, once; after that the
+// person's own choices stand.
 function readSidebarLayout() {
   const defaults = SIDEBAR_ITEMS.map(([id]) => id), optional = new Set(SIDEBAR_ITEMS.filter(i => !i[2]).map(i => i[0]));
   try {
@@ -32,12 +46,12 @@ function readSidebarLayout() {
     const legacy = Array.isArray(saved?.order) && saved.order.includes("show-album-favourites");
     const order = Array.isArray(saved?.order) ? saved.order.map(id => id === "show-album-favourites" ? "show-favourites" : id).filter(id => defaults.includes(id)) : [];
     let hidden = Array.isArray(saved?.hidden) ? saved.hidden.filter(id => optional.has(id)) : [];
-    // New optional upload shortcuts stay off for both new and existing profiles.
-    hidden.push(...defaultHiddenSidebarItems().filter(id => !order.includes(id)));
+    // New optional shortcuts stay off for both new and existing profiles.
+    hidden.push(...defaultHiddenSidebarItems().filter(id => !order.includes(id) || saved?.version !== SIDEBAR_VERSION));
     // Keep the combined shortcut available if either of the old shortcuts was visible.
     if (legacy && !saved.hidden?.includes?.("show-album-favourites")) hidden = hidden.filter(id => id !== "show-favourites");
-    return {order: [...new Set([...order, ...defaults])], hidden: [...new Set(hidden)]};
-  } catch { return {order: defaults, hidden: defaultHiddenSidebarItems()}; }
+    return {version: SIDEBAR_VERSION, order: [...new Set([...order, ...defaults])], hidden: [...new Set(hidden)]};
+  } catch { return {version: SIDEBAR_VERSION, order: defaults, hidden: defaultHiddenSidebarItems()}; }
 }
 
 // Only describe native scroll geometry; never move the viewport or a focused shortcut.
@@ -49,21 +63,30 @@ function updateSidebarOverflow() {
   else container.removeAttribute("data-more");
 }
 
+const sidebarGroupItems = group => sidebarLayout.order.filter(id => sidebarItemGroup(id) === group);
+
 function applySidebarLayout() {
-  const container = $("#workspace-nav");
-  const buttons = sidebarLayout.order.map(id => {
-    const button = $(`#${id}`);
-    button.hidden = sidebarLayout.hidden.includes(id)
-      || (id === "show-uploads" && (typeof musicUploadsView === "undefined" || !musicUploadsView.enabled))
-      || (id === "show-album-guide" && !albumGuide.enabled)
-      || (id === "show-recently-played" && (!live() || !playReporting.enabled));
-    return button;
-  });
-  if (buttons.some((button, index) => container.children[index] !== button)) {
-    const focus = document.activeElement, scroll = container.scrollTop;
-    // DOM order also controls keyboard navigation. Leave unchanged nodes in place
-    // on routine status/settings updates, preserving focus and the sidebar scroll.
-    for (const button of buttons) container.appendChild(button);
+  const container = $("#workspace-nav"), focus = document.activeElement, scroll = container.scrollTop;
+  let moved = false;
+  for (const [group] of SIDEBAR_GROUPS) {
+    const host = $(`[data-nav-group="${group}"]`);
+    const buttons = sidebarGroupItems(group).map(id => {
+      const button = $(`#${id}`);
+      button.hidden = sidebarLayout.hidden.includes(id)
+        || (id === "show-uploads" && (typeof musicUploadsView === "undefined" || !musicUploadsView.enabled))
+        || (id === "show-album-guide" && !albumGuide.enabled)
+        || (id === "show-recently-played" && (!live() || !playReporting.enabled));
+      return button;
+    });
+    // The group label stays first. DOM order also controls keyboard navigation, so leave
+    // unchanged nodes in place on routine updates, preserving focus and the sidebar scroll.
+    if (buttons.some((button, index) => host.children[index + 1] !== button)) {
+      for (const button of buttons) host.appendChild(button);
+      moved = true;
+    }
+    host.hidden = buttons.every(button => button.hidden);
+  }
+  if (moved) {
     if (container.contains?.(focus) && !focus.hidden) focus.focus({preventScroll:true});
     container.scrollTop = scroll;
   }
@@ -77,12 +100,15 @@ function saveSidebarLayout() {
 }
 
 function sidebarSettingsRows() {
-  return sidebarLayout.order.map((id, index) => {
-    const [, key, required] = SIDEBAR_ITEMS.find(item => item[0] === id), label = sidebarItemLabel(key);
-    const note = required ? "nav.sidebarSettings.alwaysAvailable" : id === "show-album-guide" && !albumGuide.enabled ? "nav.sidebarSettings.enableGuide"
-      : id === "show-uploads" && (typeof musicUploadsView === "undefined" || !musicUploadsView.enabled) ? "nav.sidebarSettings.enableUploads"
-      : id === "show-recently-played" && !playReporting.enabled ? "nav.sidebarSettings.enableRecentlyPlayed" : "";
-    return `<li class="sidebar-setting-row"><label><input type="checkbox" data-sidebar-item="${id}" ${sidebarLayout.hidden.includes(id) ? "" : "checked"} ${required ? "disabled" : ""}><span>${escapeHtml(label)}${note ? `<small>${TagcastI18n.html(note)}</small>` : ""}</span></label><div><button type="button" class="button small" data-sidebar-move="${id}" data-direction="-1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveUp", {label})}" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="button small" data-sidebar-move="${id}" data-direction="1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveDown", {label})}" ${index === sidebarLayout.order.length - 1 ? "disabled" : ""}>↓</button></div></li>`;
+  return SIDEBAR_GROUPS.map(([group, heading]) => {
+    const ids = sidebarGroupItems(group);
+    return `<li class="sidebar-setting-group"><span class="sidebar-setting-heading">${TagcastI18n.html(heading)}</span></li>` + ids.map((id, index) => {
+      const [, key, required] = SIDEBAR_ITEMS.find(item => item[0] === id), label = sidebarItemLabel(key);
+      const note = required ? "nav.sidebarSettings.alwaysAvailable" : id === "show-album-guide" && !albumGuide.enabled ? "nav.sidebarSettings.enableGuide"
+        : id === "show-uploads" && (typeof musicUploadsView === "undefined" || !musicUploadsView.enabled) ? "nav.sidebarSettings.enableUploads"
+        : id === "show-recently-played" && !playReporting.enabled ? "nav.sidebarSettings.enableRecentlyPlayed" : "";
+      return `<li class="sidebar-setting-row"><label><input type="checkbox" data-sidebar-item="${id}" ${sidebarLayout.hidden.includes(id) ? "" : "checked"} ${required ? "disabled" : ""}><span>${escapeHtml(label)}${note ? `<small>${TagcastI18n.html(note)}</small>` : ""}</span></label><div><button type="button" class="button small" data-sidebar-move="${id}" data-direction="-1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveUp", {label})}" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="button small" data-sidebar-move="${id}" data-direction="1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveDown", {label})}" ${index === ids.length - 1 ? "disabled" : ""}>↓</button></div></li>`;
+    }).join("");
   }).join("");
 }
 
@@ -117,9 +143,12 @@ document.addEventListener("change", event => {
 document.addEventListener("click", event => {
   const move = event.target.closest("[data-sidebar-move]");
   if (move) {
-    const index = sidebarLayout.order.indexOf(move.dataset.sidebarMove), delta = Number(move.dataset.direction);
-    if (index < 0 || ![-1, 1].includes(delta) || !sidebarLayout.order[index + delta]) return;
-    [sidebarLayout.order[index], sidebarLayout.order[index + delta]] = [sidebarLayout.order[index + delta], sidebarLayout.order[index]];
+    // Items move within their own group: swap with the neighbour in that group.
+    const id = move.dataset.sidebarMove, delta = Number(move.dataset.direction), ids = sidebarGroupItems(sidebarItemGroup(id));
+    const neighbour = ids[ids.indexOf(id) + delta];
+    if (!ids.includes(id) || ![-1, 1].includes(delta) || !neighbour) return;
+    const index = sidebarLayout.order.indexOf(id), other = sidebarLayout.order.indexOf(neighbour);
+    [sidebarLayout.order[index], sidebarLayout.order[other]] = [neighbour, id];
     saveSidebarLayout(); $("#sidebar-layout-list").innerHTML = sidebarSettingsRows();
     const focus = document.querySelector(`[data-sidebar-move="${move.dataset.sidebarMove}"][data-direction="${delta}"]`);
     if (focus && !focus.disabled) focus.focus();
@@ -159,12 +188,30 @@ document.addEventListener("keydown", event => {
   if (!event.defaultPrevented && event.key === "Escape") closeSidebarMenu();
 });
 
+// Global search: ⌘K (Ctrl+K elsewhere) focuses the sidebar field from anywhere; Enter opens the results.
+const macPlatform = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+$("#global-search-shortcut").textContent = macPlatform ? "⌘K" : "Ctrl K";
+document.addEventListener("keydown", event => {
+  if (event.key?.toLowerCase() !== "k" || !(macPlatform ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  if ($("#sidebar").hidden && typeof navigationCollapsed !== "undefined") { navigationCollapsed = false; syncNavigationToggle(); }
+  $("#global-search").focus(); $("#global-search").select?.();
+});
+$("#global-search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = $("#global-search").value.trim();
+  if (!query) return;
+  if (typeof showGlobalSearch === "function") showGlobalSearch(query);
+  else { $("#tracks-search").value = query; showTracks(); }
+});
+
 function currentRoute() {
   if (state.screen === "settings") return `settings/${settingsView.category}`;
   if (state.screen === "browse") return `${browseView.kind}${browseView.key === null ? "" : `/${encodeURIComponent(browseView.key)}`}`;
   if (state.screen === "playlists" && collectionsView.playlist) return `playlist/${encodeURIComponent(collectionsView.playlist)}`;
   if (state.screen === "album" && albumView.id) return `album/${encodeURIComponent(albumView.id)}`;
-  if (["now-playing", "uploads", "downloads", "overview", "artists", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "album-guide"].includes(state.screen)) return state.screen;
+  if (["now-playing", "uploads", "downloads", "overview", "artists", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "album-guide", "health"].includes(state.screen)) return state.screen;
   return state.artist ? `artist/${encodeURIComponent(state.artist)}` : "albums";
 }
 
@@ -174,7 +221,7 @@ function parseRoute(hash) {
   try { value = decodeURIComponent(rest.join("/")); } catch { return null; }
   if (kind === "settings") return {screen: "settings", category: Object.hasOwn(SETTINGS_CATEGORIES, value) ? value : "interface"};
   if (Object.hasOwn(browseKinds, kind)) return {screen: "browse", kind, key: rest.length ? value : null};
-  if (["now-playing", "uploads", "downloads", "artists", "albums", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "overview", "album-guide"].includes(kind)) return {screen: kind};
+  if (["now-playing", "uploads", "downloads", "artists", "albums", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "overview", "album-guide", "health"].includes(kind)) return {screen: kind};
   if (kind === "playlist" && /^\d+$/.test(value)) return {screen: "playlists", playlist: value};
   if (kind === "artist" && value) return {screen: "albums", artist: value};
   if (kind === "album" && value) return {screen: "album", album: value};
@@ -186,7 +233,7 @@ function parseRoute(hash) {
 // page names are looked up again whenever they are shown, so they follow a language change.
 const ROUTE_LABELS = {"now-playing": "player.nowPlaying.heading", artists: "nav.sidebar.albumArtists", albums: "nav.sidebar.albums", tracks: "nav.sidebar.tracks",
   favourites: "nav.route.favouriteTracks", playlists: "nav.sidebar.playlists", "album-favourites": "nav.route.albumFavourites",
-  "artist-favourites": "nav.route.favouriteArtists", "recently-played": "nav.sidebar.recentlyPlayed", overview: "nav.sidebar.overview",
+  "artist-favourites": "nav.route.favouriteArtists", "recently-played": "nav.sidebar.recentlyPlayed", overview: "nav.sidebar.overview", health: "nav.sidebar.health",
   downloads: "nav.sidebar.downloads", uploads: "nav.sidebar.uploads"};
 
 function routeLabel(hash, saved = history.state) {
@@ -297,6 +344,25 @@ function syncHistory() {
   showArtistBack(); renderAlbumBreadcrumb(); restoreNavigationScroll();
 }
 
+// The top bar trail always ends with the current page: "Artists / Weird Al", "Browse / Genres / Rock".
+// Earlier items reopen their page with its remembered search, filter and scroll. A trail of one
+// item stays for assistive technology only; the page heading names it.
+function setBreadcrumb(trail) {
+  const items = trail.filter(Boolean).map(item => typeof item === "string" ? {label: item} : item);
+  $("#breadcrumb").innerHTML = items.map((item, index) => index === items.length - 1
+    ? `<span aria-current="page">${escapeHtml(item.label)}</span>`
+    : `${item.hash ? `<button type="button" class="breadcrumb-link" data-breadcrumb-hash="${escapeHtml(item.hash)}">${escapeHtml(item.label)}</button>` : `<span>${escapeHtml(item.label)}</span>`}<span class="slash" aria-hidden="true">/</span>`).join("");
+  breadcrumbDepth(items.length);
+}
+// Top-level list pages show a one-row header: their eyebrow and explanatory sentence live in Help.
+// Pages where that text is the content (Overview, 1001 Albums, details) keep it.
+const PROSE_SCREENS = ["overview", "album-guide", "album", "settings", "now-playing"];
+function breadcrumbDepth(count) {
+  $(".page-breadcrumbs")?.classList.toggle("single", count < 2);
+  document.body.classList.toggle("has-trail", count > 1);
+  document.body.classList.toggle("list-page", count < 2 && !PROSE_SCREENS.includes(state.screen));
+}
+
 function renderAlbumBreadcrumb() {
   if (state.screen !== "album") return;
   navigationScope();
@@ -309,6 +375,7 @@ function renderAlbumBreadcrumb() {
     : fixedRoute(item.hash) ? routeLabel(item.hash, item.saved || {}) || item.label : item.label;
   $("#breadcrumb").innerHTML = nav.crumbs.map((item, index) => `<button type="button" class="breadcrumb-link" data-album-crumb="${index}">${escapeHtml(label(item))}</button><span class="slash" aria-hidden="true">/</span>`).join("")
     + `<span aria-current="page">${album?.name ? escapeHtml(album.name) : TagcastI18n.html("nav.breadcrumb.album")}</span>`;
+  breadcrumbDepth(nav.crumbs.length + 1);
 }
 
 function followBreadcrumb(target) {
@@ -331,9 +398,11 @@ function followBreadcrumb(target) {
 document.addEventListener("click", event => {
   const crumb = event.target.closest("[data-album-crumb]");
   if (crumb && state.screen === "album") followBreadcrumb(nav.crumbs[Number(crumb.dataset.albumCrumb)]);
-  if (event.target.closest("[data-breadcrumb-root]")) {
+  const trail = event.target.closest("[data-breadcrumb-hash]");
+  if (trail && parseRoute(trail.dataset.breadcrumbHash)) {
     navigationScope();
-    followBreadcrumb(nav.views.get("#/artists") || {hash: "#/artists", scope: nav.scope, saved: {}});
+    const hash = trail.dataset.breadcrumbHash;
+    followBreadcrumb(nav.views.get(hash) || {hash, scope: nav.scope, saved: {}});
   }
 });
 
@@ -403,6 +472,8 @@ function showRoute(route, saved = {}) {
     showScreen("now-playing");
   } else if (route.screen === "overview") {
     showScreen("overview");
+  } else if (route.screen === "health") {
+    showHealth();
   } else if (route.screen === "album" && state.albums.some(a => String(a.id) === route.album)) {
     openAlbum(route.album);
   } else {

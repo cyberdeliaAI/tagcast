@@ -1664,7 +1664,7 @@ test('the question mark selects only the current page or dialog help', async () 
   assert.equal(p.run('helpTour.topic'), 'guide-link');
   assert.equal(p.requests.length, requests);
   const html = readFileSync(path.join(staticDir, 'index.html'), 'utf8');
-  assert.match(html, /id="help-button"[^>]*aria-label="Help for this page"[^>]*>\?<\/button>/);
+  assert.match(html, /id="help-button"[^>]*aria-label="Help for this page"[^>]*><svg/);
   assert.doesNotMatch(html, /help-topics|help-topic-list|help-all|>\? Help</);
 });
 
@@ -1722,8 +1722,10 @@ test('1001 Albums is off by default; enabling only shows navigation, analysis is
     assert.equal(options?.method || 'GET', 'GET');
     return {ok: true, json: async () => ({enabled: true, state: 'empty'})};
   });
+  assert.doesNotMatch(p.run('sectionTabs("genres")'), /album-guide/);
   await p.run('saveSettings({elements:{auto_lookup:{checked:false},auto_updates:{checked:false},album_guide:{checked:true}},querySelectorAll:()=>[]})');
-  assert.equal(p.nodes.get('#show-album-guide').hidden, false);
+  assert.match(p.run('sectionTabs("genres")'), /data-section-tab="album-guide"/, "Enabling adds the Browse tab");
+  assert.equal(p.nodes.get('#show-album-guide').hidden, true, "The sidebar shortcut stays optional");
   assert.equal(p.requests.filter(r => r.url.startsWith('/api/album-guide')).length, 0);
   p.run('showAlbumGuide()'); await settle();
   assert.equal(p.location.hash, '#/album-guide');
@@ -3292,7 +3294,7 @@ test("album artist overview includes all album artists, independently of album f
   p.run('state.artist = "Pink Floyd"; state.artistNames = ["Track-only artist"]; $("#filter").value = "genre"');
   await p.nodes.get("#show-artists").emit("click");
   assert.equal(p.run("state.screen"), "artists");
-  assert.equal(p.nodes.get("#breadcrumb").textContent, "Album artists");
+  assert.match(p.nodes.get("#breadcrumb").innerHTML, /aria-current="page">Artists</);
   assert.equal(p.nodes.get("#show-artists").classList.contains("active"), true);
   assert.equal(p.nodes.get("#albums-page").hidden, true);
   assert.equal(p.nodes.get("#artists-results").textContent, "3 album artists");
@@ -3686,7 +3688,7 @@ test("an artist card opens all of that artist's albums and keeps music playing",
   assert.equal(p.nodes.get("#filter").value, "all");
   assert.equal(p.nodes.get("#search").value, "");
   assert.equal(p.run("filteredAlbums().length"), 2);
-  assert.equal(p.nodes.get("#show-artists").classList.contains("active"), false);
+  assert.equal(p.nodes.get("#show-artists").classList.contains("active"), true, "An artist's albums belong to Artists");
   assert.equal(p.nodes.get("#audio").src, "/api/stream/100?quality=128");
   assert.equal(p.nodes.get("#audio").paused, false);
   assert.ok(p.requests.every(r => !r.options?.body));
@@ -3721,7 +3723,7 @@ test("album artist links and overview remain reachable from the artist grid", as
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test("Tagcast starts on Album artists, the first page in the sidebar", async () => {
+test("Tagcast starts on Album artists, with Albums and Artists first in Library", async () => {
   const p = page();
   await settle();
   assert.equal(p.run("state.screen"), "artists");
@@ -3729,7 +3731,7 @@ test("Tagcast starts on Album artists, the first page in the sidebar", async () 
   assert.equal(p.nodes.get("#artists-page").hidden, false);
   assert.equal(p.nodes.get("#albums-page").hidden, true);
   const html = readFileSync(path.join(staticDir, "index.html"), "utf8");
-  const order = ["show-artists", "all-albums", "show-tracks", "show-overview", "show-history"].map(id => html.indexOf(`id="${id}"`));
+  const order = ["all-albums", "show-artists", "show-tracks", "show-browse", "show-health", "show-overview", "show-history"].map(id => html.indexOf(`id="${id}"`));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.doesNotMatch(html, /import-file|Import library/);
 });
@@ -3765,19 +3767,21 @@ test('sidebar order changes DOM and keyboard order, restores defaults, and ignor
   const storage = {'tagcast-sidebar':JSON.stringify({order:['unknown','show-genres','show-genres'],hidden:['show-artists','unknown','show-composers']})};
   const p = page({storage}); await settle();
   assert.equal(p.run('sidebarLayout.order[0]'), 'show-genres');
-  assert.equal(p.nodes.get('#workspace-nav').children[0], p.nodes.get('#show-genres'));
+  const library = node => node.nodes.get('[data-nav-group="library"]');
+  assert.equal(library(p).children[0], p.nodes.get('#show-genres'), 'Saved order applies within the Library group');
   assert.equal(p.nodes.get('#show-artists').hidden, false);
   assert.equal(p.nodes.get('#show-composers').hidden, true);
   assert.equal(new Set(p.json('sidebarLayout.order')).size, p.run('SIDEBAR_ITEMS.length'));
   await p.click({'[data-sidebar-move]': {dataset:{sidebarMove:'show-genres',direction:'1'}}});
-  assert.equal(p.nodes.get('#workspace-nav').children[1], p.nodes.get('#show-genres'));
-  assert.equal(JSON.parse(storage['tagcast-sidebar']).order[1], 'show-genres');
+  assert.equal(library(p).children[1], p.nodes.get('#show-genres'));
+  assert.equal(p.run('sidebarGroupItems("library")[1]'), 'show-genres');
+  assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 2);
   const reloaded = page({storage}); await settle();
-  assert.equal(reloaded.nodes.get('#workspace-nav').children[1], reloaded.nodes.get('#show-genres'));
+  assert.equal(library(reloaded).children[1], reloaded.nodes.get('#show-genres'));
   await p.click({'[data-sidebar-reset]': {}});
   assert.deepEqual(p.json('sidebarLayout.order'), p.json('SIDEBAR_ITEMS.map(i=>i[0])'));
-  assert.equal(p.nodes.get('#workspace-nav').children[0], p.nodes.get('#show-artists'));
-  assert.equal(p.nodes.get('#show-composers').hidden, false);
+  assert.equal(library(p).children[0], p.nodes.get('#all-albums'));
+  assert.equal(p.nodes.get('#show-composers').hidden, true, 'Restoring defaults hides the role shortcuts that Artists holds');
   assert.equal(p.nodes.get('#show-album-guide').hidden, true, 'Restoring shortcuts cannot enable a feature');
   p.run('localStorage.setItem = () => {throw Error("Storage unavailable")}; sidebarLayout.hidden=["show-genres"]; saveSidebarLayout()');
   assert.equal(p.nodes.get('#show-genres').hidden, true);
@@ -4217,7 +4221,7 @@ test('The album overview and track rows mark repeated numbers with the same Dupl
   assert.equal(p.requests.filter(r => r.options?.method === 'POST').length, 0);
 });
 
-test("Overview artist-image health opens only the missing album artists and preserves paging, history and playback", async () => {
+test("Health artist-image check opens only the missing album artists and preserves paging, history and playback", async () => {
   const p = livePage(); await settle();
   p.run(`playTracks(state.details.get("1"));
     state.albums = Array.from({length: 273}, (_, i) => ({...state.albums[0], id: String(i + 1000),
@@ -4233,9 +4237,9 @@ test("Overview artist-image health opens only the missing album artists and pres
     assert.equal(url, '/api/overview');
     return {ok: true, json: async () => ({account: {preferences: {}, linked: {}}, stats})};
   });
-  p.run('showScreen("overview")'); await settle();
-  assert.match(p.nodes.get('#overview-page').innerHTML, /72 album artists without an image/);
-  assert.match(p.nodes.get('#overview-page').innerHTML, /data-health="artist_image">Show album artists →/);
+  p.run('showHealth()'); await settle();
+  assert.match(p.nodes.get('#health-page').innerHTML, /72 album artists without an image/);
+  assert.match(p.nodes.get('#health-page').innerHTML, /data-health="artist_image">Show album artists →/);
   const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), requests = p.requests.length;
   await p.click({'[data-health]': {dataset: {health: 'artist_image'}}});
   assert.equal(p.run('state.screen'), 'artists');
@@ -5471,7 +5475,7 @@ test("dismissing the library info banner persists without requests or stopping a
   assert.equal(reopened.nodes.get("#library-notice").hidden, true);
   assert.equal(reopened.run("libraryNotice.visible"), false);
   const html = readFileSync(path.join(staticDir, "index.html"), "utf8");
-  assert.match(html, /id="settings-button">Settings</);
+  assert.match(html, /id="settings-button" aria-label="Settings"/);
   assert.match(html, /<h1 id="settings-title" tabindex="-1"[^>]*>Settings<span>\.<\/span><\/h1>/);
 });
 
@@ -6730,7 +6734,8 @@ test("Quality changes apply on the next song, label file and stream separately, 
   p.run('state.connection.playback_session="quality-test-session";state.connection.premium = true; state.details.get("1").tracks[0].format = "FLAC"; lookup.streamQuality = "320"; playTracks(state.details.get("1"), "100")');
   const audio = p.nodes.get('#audio');
   assert.match(audio.src, /quality=320/);
-  assert.equal(p.nodes.get('#player-quality').textContent, 'File: FLAC · Stream: MP3 320 kbps');
+  assert.equal(p.nodes.get('#player-quality').textContent, 'FLAC → MP3 320');
+  assert.equal(p.nodes.get('#player-quality').title, 'File: FLAC · Stream: MP3 320 kbps');
   p.run('applyPlaybackSettings({record_plays: false, stream_quality: "orig"})');
   assert.match(audio.src, /quality=320/, 'Settings do not interrupt playback');
   p.run('playCurrent()');
@@ -7252,14 +7257,11 @@ test("album breadcrumbs remember the actual tag source, filters, ordering and sc
   assert.doesNotMatch(p.nodes.get('#breadcrumb').innerHTML, /Emusic/,'A replaced library cannot reuse the old origin');
 });
 
-test("direct album breadcrumbs have a working Albums fallback and Workspace returns to artists", async () => {
+test("direct album breadcrumbs have a working Albums fallback", async () => {
   const p=page({hash:'#/album/3'}); await settle();
   assert.match(p.nodes.get('#breadcrumb').innerHTML,/Albums.*Hounds of Love/);
   await p.click({'[data-album-crumb]':{dataset:{albumCrumb:'0'}}});
   assert.equal(p.location.hash,'#/albums');
-  await p.run('openAlbum("3")');
-  await p.click({'[data-breadcrumb-root]':{}});
-  assert.equal(p.location.hash,'#/artists');
 });
 
 test("breadcrumbs restore a decade's sampled order and reject a stale branch", async () => {
@@ -11570,7 +11572,7 @@ test('gapless clock handles minutes, hours and unavailable durations',()=>{
  const p=page();assert.equal(p.run('gaplessClock(336)'), '5:36');assert.equal(p.run('gaplessClock(3745)'), '1:02:25');assert.equal(p.run('gaplessClock(NaN)'), '0:00');
 });
 test('gapless transport displays only the current track and restores native controls on fallback',async()=>{
- const p=livePage();await settle();p.run(`playTracks(state.details.get('1'));player.index=1;gaplessTrial.active={started:true,current:{entry:player.queue[1],start:145,end:481}};audio.currentTime=151;audio.duration=700;gaplessRenderTransport();`);
+ const p=livePage({storage:{'tagcast-player-transport':'compact'}});await settle();p.run(`playTracks(state.details.get('1'));player.index=1;gaplessTrial.active={started:true,current:{entry:player.queue[1],start:145,end:481}};audio.currentTime=151;audio.duration=700;gaplessRenderTransport();`);
  assert.equal(p.nodes.get('#gapless-time').textContent,'0:06 / 5:36');assert.equal(p.nodes.get('#gapless-position').max,'336');assert.equal(p.nodes.get('#gapless-position').value,'6');assert.equal(p.nodes.get('#audio').hidden,true);assert.equal(p.nodes.get('#gapless-transport').hidden,false);
  p.run('gaplessTrial.active=null;gaplessRenderTransport()');assert.equal(p.nodes.get('#audio').hidden,false);assert.equal(p.nodes.get('#gapless-transport').hidden,true);
 });
@@ -11829,7 +11831,7 @@ test('jumping beyond the prepared horizon discards unrelated cached files before
 });
 
 test('production gapless-off playback uses the ordinary audio and retains seeking, Next and Previous',async()=>{
- const p=livePage();await settle();
+ const p=livePage({storage:{'tagcast-player-transport':'compact'}});await settle();
  p.run(`gaplessTrial.enabled=false;gaplessSupported=()=>true;gaplessPrepare=()=>{throw Error('Disabled gapless prepared audio');};playTracks(state.details.get('1'));audio.duration=100;`);
  const identity=p.nodes.get('#audio');assert.equal(p.run('gaplessTrial.active'),null);assert.equal(identity.src,'/api/stream/100?quality=128');
  p.run('seekSystemPlayback(25)');assert.equal(identity.currentTime,25);
@@ -13306,7 +13308,7 @@ test("interface language: library, album, browse and settings screens switch in 
   // Back to English restores the exact English wording.
   await p.run('TagcastI18n.use("en")'); await settle();
   p.run(`showRoute({screen: "albums"})`); await settle();
-  assert.match(p.nodes.get("#page-title").textContent, /^Your albums\.?$/);
+  assert.match(p.nodes.get("#page-title").textContent, /^Albums\.$/);
 });
 
 test("interface language: a translated desktop file chooser error keeps its English message for logs", async () => {
@@ -13453,7 +13455,7 @@ test("stored presentation choices are restored and cannot hide the pinned naviga
   assert.equal(p.run('nowPlayingPreferences.open'), 'panel');
   assert.equal(p.run('nowPlayingPreferences.meter'), 'spectrum');
   assert.equal(p.run('sidebarLayout.hidden.includes("player-queue")'), false);
-  assert.equal(p.run('SIDEBAR_ITEMS.some(([id]) => id === "player-queue")'), false);
+  assert.equal(p.run('SIDEBAR_ITEMS.find(([id]) => id === "player-queue")[2]'), true, "Now playing is a required Listen item");
   assert.equal(p.run('player.queue.length'), 0);
 });
 
@@ -13552,11 +13554,11 @@ test('the fixed listening workspace follows transport height without changing pl
 });
 
 
-test('Sound stays in the sidebar across listening views without replacing playback or volume',async()=>{
+test('Sound stays in the player bar across listening views without replacing playback or volume',async()=>{
   const p=livePage();await settle();
-  p.run('playTracks(state.details.get("1")); visualPlayerMode="window"; audio.volume=.43; audio.muted=true; $("#sidebar-sound")');
+  p.run('playTracks(state.details.get("1")); visualPlayerMode="window"; audio.volume=.43; audio.muted=true; $("#player-sound")');
   await settle();
-  const host=p.nodes.get('#sidebar-sound'),append=host.appendChild;
+  const host=p.nodes.get('#player-sound'),append=host.appendChild;
   host.appendChild=node=>{node.parentElement=host;return append.call(host,node);};
   const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index,volume:audio.volume,muted:audio.muted})');
   for(const action of ['showScreen("now-playing")','openVisualPlayer()','hideVisualPlayer()','showScreen("albums")']){

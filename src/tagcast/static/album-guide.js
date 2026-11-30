@@ -259,6 +259,7 @@ function renderAlbumGuide() {
 }
 
 function showAlbumGuide(saved = {}) {
+  browseHome = "album-guide";
   albumGuide.query = saved.query ?? albumGuide.query;
   albumGuide.filter = ["found", "possible", "missing", "all"].includes(saved.filter) ? saved.filter : albumGuide.filter;
   if (saved.decade === "all" || /^\d{3}0$/.test(saved.decade || "")) albumGuide.decade = saved.decade;

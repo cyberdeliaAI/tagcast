@@ -19,6 +19,11 @@ const browseKinds = Object.fromEntries(Object.entries({
 
 const uploadBrowseKind = () => ["upload-folders", "uploaded"].includes(browseView.kind);
 
+// The open group's name, as its page title and the end of the breadcrumb.
+function browseGroupTitle() {
+  return (uploadBrowseKind() ? uploadBrowseTitle() : browseView.label) || TagcastI18n.text("nav.sidebar.albums");
+}
+
 function uploadBrowseTitle() {
   return browseView.kind === "upload-folders" && browseView.key !== "unknown"
     ? browseView.label.split(/[\\/]/).filter(Boolean).at(-1) || browseView.label : browseView.label;
@@ -263,9 +268,9 @@ function renderBrowse() {
   $("#browse-tag-rename").hidden = !detail;
   $("#browse-tag-delete").hidden = !detail;
   const decades = browseView.kind === "decades", surprise = detail && decades;
-  const groupTitle = (uploads ? uploadBrowseTitle() : browseView.label) || TagcastI18n.text("nav.sidebar.albums");
+  const groupTitle = browseGroupTitle();
   $("#browse-title").textContent = detail ? groupTitle : TagcastI18n.text("browse.overview.title", {label: config.label});
-  $("#breadcrumb").innerHTML = detail ? `${escapeHtml(config.label)}<span class="slash" aria-hidden="true">/</span><span aria-current="page">${escapeHtml(groupTitle)}</span>` : escapeHtml(config.label);
+  setBreadcrumb(screenTrail("browse"));
   $("#browse-eyebrow").textContent = detail ? config.label.toLocaleUpperCase() : TagcastI18n.text("browse.eyebrow");
   $("#browse-subtitle").textContent = uploadDetail ? TagcastI18n.text("browse.detail.uploadSubtitle")
     : surprise ? TagcastI18n.text("browse.detail.decadeSubtitle") : detail ? TagcastI18n.text("browse.detail.subtitle") : config.subtitle;
@@ -340,8 +345,46 @@ function renderBrowse() {
   if (typeof syncHistory === "function") syncHistory();
 }
 
+// Browse tabs and the Artists role switch group existing pages under one sidebar item each.
+// They only navigate; every page keeps its own address, history entry and remembered view.
+const BROWSE_TABS = ["genres", "tags", "years", "decades", "upload-folders", "uploaded", "album-guide"];
+const ARTIST_ROLE_TABS = [["artists", "nav.sidebar.albumArtists"], ["track-artists", "nav.sidebar.trackArtists"], ["composers", "nav.sidebar.composers"]];
+let browseHome = "genres";
+function browseHomeKind() { return browseHome; }
+
+function sectionTabs(current) {
+  const role = current === "artists" || ARTIST_ROLE_KINDS.includes(current);
+  const tabs = role ? ARTIST_ROLE_TABS : BROWSE_TABS.filter(kind => kind !== "album-guide" || albumGuide.enabled)
+    .map(kind => [kind, kind === "album-guide" ? null : browseKinds[kind].keys.label]);
+  const label = TagcastI18n.html(role ? "sections.artistRoles" : "sections.browse");
+  return `<div class="section-tabs${role ? " role-switch" : ""}" role="group" aria-label="${label}">${tabs.map(([kind, key]) =>
+    `<button type="button" class="section-tab" data-section-tab="${kind}" ${kind === current ? 'aria-current="page"' : ""}>${key ? TagcastI18n.html(key) : "1001 Albums"}</button>`).join("")}</div>`;
+}
+
+// Fill the tab row of the visible section page; detail pages show their breadcrumb instead.
+function renderSectionTabs() {
+  const screen = state.screen;
+  const current = screen === "artists" ? "artists" : screen === "album-guide" ? "album-guide" : screen === "browse" && browseView.key === null ? browseView.kind : null;
+  for (const [host, kinds] of [["#artists-tabs", ["artists"]], ["#browse-tabs", Object.keys(browseKinds)], ["#guide-tabs", ["album-guide"]]]) {
+    const node = $(host);
+    if (!node) continue;
+    node.hidden = !current || !kinds.includes(current);
+    node.innerHTML = node.hidden ? "" : sectionTabs(current);
+  }
+}
+document.addEventListener("click", event => {
+  const tab = event.target.closest?.("[data-section-tab]");
+  if (!tab || tab.getAttribute("aria-current") === "page") return;
+  const kind = tab.dataset.sectionTab;
+  if (kind === "artists") showArtistBrowse();
+  else if (kind === "album-guide") showAlbumGuide();
+  else showBrowse(kind);
+});
+$("#show-browse").addEventListener("click", () => browseHome === "album-guide" && albumGuide.enabled ? showAlbumGuide() : showBrowse(browseHome === "album-guide" ? "genres" : browseHome));
+
 function showBrowse(kind, key = null, saved = {}) {
   if (!browseKinds[kind]) return;
+  if (!ARTIST_ROLE_KINDS.includes(kind)) browseHome = kind;
   clearTimeout(browseTimer);
   const uploads = ["upload-folders", "uploaded"].includes(kind);
   if (!saved.sort && typeof rememberedBrowseSort === "function") saved = {...saved, sort: rememberedBrowseSort(browseGroupSortKey(kind, key !== null), key === null ? ["az", "za", "count"] : Object.keys(SORTS), "")};

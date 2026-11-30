@@ -8,7 +8,7 @@ function storedNowPlayingChoice(key, choices, fallback) {
 }
 const nowPlayingPreferences = {
   open: storedNowPlayingChoice("tagcast-now-playing-open", ["page", "panel"], "page"),
-  transport: storedNowPlayingChoice("tagcast-player-transport", ["compact", "spacious"], "compact"),
+  transport: storedNowPlayingChoice("tagcast-player-transport", ["compact", "spacious"], "spacious"),
   meter: storedNowPlayingChoice("tagcast-now-playing-meter", ["off", "spectrum", "vu"], "off"),
 };
 const nowPlayingPresentation = {page: false, ratings: $("#player-ratings"), sound: $("#player-output"),
@@ -103,10 +103,10 @@ function closeNowPlayingView() {
   target?.focus();
 }
 
-// Keep the same ratings beside the transport and Sound in the sidebar.
+// Keep the same ratings beside the transport and Sound in the player bar.
 function placePlayerExtras() {
   const ratingsHost = $("#player-rating-slot");
-  const soundHost = $("#sidebar-sound");
+  const soundHost = $("#player-sound");
   if (ratingsHost && nowPlayingPresentation.ratings.parentElement !== ratingsHost) ratingsHost.appendChild(nowPlayingPresentation.ratings);
   nowPlayingPresentation.sound.disabled = !player.queue[player.index];
   if (soundHost && nowPlayingPresentation.sound.parentElement !== soundHost) soundHost.appendChild(nowPlayingPresentation.sound);
