@@ -15492,3 +15492,27 @@ test('album lists: filter chips, sections with a jump index, selection mode and 
   p.run('applyListDisplay("100")');
   assert.equal(select.value, '100'); assert.equal(changed, 1);
 });
+
+test('artist page: stats, Play all in release order, queue choices, edit and tabs', async () => {
+  const p = livePage(); await settle();
+  p.run('state.artist = "Kate Bush"; showScreen("albums"); render()');
+  assert.match(p.nodes.get('#page-subtitle').textContent, /^\d+ albums? · \d+ tracks?$/);
+  assert.match(p.nodes.get('#artist-actions').innerHTML, /data-artist-play/);
+  assert.match(p.nodes.get('#artist-tabs').innerHTML, /data-artist-tab="albums" aria-selected="true"/);
+  const order = p.json('artistPageAlbums().map(a => a.id)');
+  p.run('playCardAlbum = async id => { globalThis.__played = id; }; addToQueue = (id, track, next) => { (globalThis.__queued ||= []).push([id, Boolean(next)]); }');
+  await p.click({'[data-artist-play]': {}}); await settle();
+  assert.equal(p.run('globalThis.__played'), order[0]);
+  assert.deepEqual(p.json('globalThis.__queued'), order.slice(1).map(id => [id, false]));
+  p.run('globalThis.__queued = []');
+  await p.click({'[data-artist-enqueue]': {dataset: {artistEnqueue: 'next'}}});
+  assert.deepEqual(p.json('globalThis.__queued'), [...order].reverse().map(id => [id, true]), 'Play next keeps release order');
+  p.run('openEditor = ids => { globalThis.__edited = ids; }');
+  await p.click({'[data-artist-edit]': {}});
+  assert.deepEqual(p.json('globalThis.__edited'), p.json('artistPageAlbums().flatMap(itemIds)'));
+  p.run('selectArtistTab("about")');
+  assert.equal(p.run('artistPage.tab'), 'about');
+  p.run('state.artist = ""; render()');
+  assert.equal(p.nodes.get('#artist-actions').hidden, true);
+  assert.equal(p.run('artistPage.tab'), 'albums');
+});

@@ -70,7 +70,8 @@ function renderArtistProfile(quiet = false) {
       && Date.now() - entry.checkedAt >= 60000) {
     entry.loading = true; loadArtistBiography(selection, key, entry);
   }
-  const opened = entry.open ?? (box.dataset.biographyKey === key && box.querySelector("details")?.open);
+  // The biography starts open but clamped to a few lines; "Read full biography" shows the rest.
+  const opened = entry.open ?? (box.dataset.biographyKey === key ? box.querySelector("details")?.open : true);
   const focused = document.activeElement;
   const focusSelector = focused?.matches?.("#artist-biography summary") ? "summary"
     : focused?.matches?.("#artist-biography [data-artist-biography-retry]") ? "[data-artist-biography-retry]" : "";
@@ -91,7 +92,7 @@ function renderArtistProfile(quiet = false) {
   if (data?.status === "ready" && data.biography) {
     const url = /^https:\/\/www\.theaudiodb\.com\/artist\/\d+$/.test(data.url || "") ? data.url : "https://www.theaudiodb.com/";
     const link = TagcastI18n.trusted(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">TheAudioDB ↗</a>`);
-    box.innerHTML = `<details ${opened ? "open" : ""}><summary>${TagcastI18n.html("artists.biography.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}</details>`;
+    box.innerHTML = `<details ${opened ? "open" : ""}><summary>${TagcastI18n.html("artists.biography.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${box.classList.contains("expanded")}">${TagcastI18n.html(box.classList.contains("expanded") ? "artists.biography.readLess" : "artists.biography.readFull")}</button><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}</details>`;
   } else {
     const missing = data?.reason === "missing_name" ? "artists.biography.missingName"
       : data?.status === "ambiguous" ? "artists.biography.ambiguous"

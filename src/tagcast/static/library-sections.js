@@ -20,6 +20,8 @@ function albumSectionLabel(album, sort) {
 
 function planAlbumSections(items, sort) {
   albumSections.starts = new Map(); albumSections.list = []; albumSections.sort = sort;
+  // An artist's page is short enough to read without sections.
+  if (state.artist) return;
   let previous = null;
   items.forEach((album, index) => {
     const label = albumSectionLabel(album, sort);

@@ -681,6 +681,7 @@ function render() {
   if (typeof updateFavouriteControls === "function") updateFavouriteControls();
   if (typeof syncHistory === "function") syncHistory();
   if (typeof syncAudioDownloadsPage === "function") syncAudioDownloadsPage();
+  if (typeof renderArtistPage === "function") renderArtistPage();
 }
 
 function libraryCountsPending() { return Boolean(state.loading && !state.albums.length); }
@@ -707,8 +708,10 @@ function renderLibrary(relabel = false) {
   if (!relabel || !state.artist) $("#page-title").textContent = state.artist || TagcastI18n.text("library.page.title");
   $("#page-eyebrow").textContent = TagcastI18n.text(state.artist ? "library.page.eyebrowArtist" : "library.page.eyebrow");
   renderArtistPanel();
-  $("#page-subtitle").textContent = TagcastI18n.text($("#filter").value === "duplicates" ? "library.page.subtitleDuplicates"
-    : state.artist ? "library.page.subtitleArtist" : live() ? "library.page.subtitleLive" : "library.page.subtitleDemo");
+  $("#page-subtitle").textContent = state.artist && typeof artistStatsText === "function" ? artistStatsText()
+    : TagcastI18n.text($("#filter").value === "duplicates" ? "library.page.subtitleDuplicates" : live() ? "library.page.subtitleLive" : "library.page.subtitleDemo");
+  document.body.classList.toggle("artist-view", Boolean(state.artist));
+  if (typeof renderArtistPage === "function") renderArtistPage();
   $("#selection-help").textContent = TagcastI18n.text(state.artist ? "library.selection.helpArtist" : live() ? "library.selection.helpLive" : "library.selection.helpDemo");
   $("#all-albums").classList.toggle("active", !state.artist && (!state.screen || state.screen === "albums"));
   for (const button of document.querySelectorAll("[data-view]")) button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
