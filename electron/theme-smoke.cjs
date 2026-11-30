@@ -75,12 +75,13 @@ async function checkThemes({window, miniPlayer}) {
   assert.equal(await run('document.activeElement.dataset.themeMode'),"light",'Keyboard reaches variant control');
   await run(`document.querySelector('#theme-hex-paper').focus();`);
   assert.equal(await run('getComputedStyle(document.activeElement).outlineStyle!=="none"'),true,'Visible keyboard focus');
-  await run(`setColourPalette('forest');showTheme();window.scrollTo(0,0);setThemeMenu(true);document.querySelector('[data-custom-theme-choice]').focus();document.querySelector('[data-custom-theme-choice]').click();`);
+  // Your own themes are tiles in Settings > Appearance; choosing one keeps keyboard focus on it.
+  await run(`setColourPalette('forest');showTheme();showSettings('appearance');window.scrollTo(0,0);document.querySelector('[data-custom-theme-choice]').focus();document.querySelector('[data-custom-theme-choice]').click();`);
   assert.equal(await run('document.activeElement.value===themeCheckId'),true,'Quick theme selection preserves keyboard focus');
   assert.equal(await run('TagcastThemes.active().id===themeCheckId'),true);
-  await capture('theme-menu');
-  await run('setThemeMenu(false,true);publishMiniPlayer();');
-  assert.equal(await run('document.activeElement.id'),'theme-button');
+  await capture('theme-tiles');
+  await run('publishMiniPlayer();');
+  assert.equal(await run('document.activeElement.value===themeCheckId'),true);
   miniPlayer.open();const mini=miniPlayer.window;await once(mini.webContents,'did-finish-load');
   for(let n=0;n<40;n++){if(await mini.webContents.executeJavaScript('document.documentElement.style.getPropertyValue("--palette-paper")==="#172037"'))break;await new Promise(resolve=>setTimeout(resolve,40));}
   assert.equal(await mini.webContents.executeJavaScript('document.documentElement.style.getPropertyValue("--palette-paper")'),"#172037");

@@ -18,7 +18,8 @@ async function checkListeningThemes(window) {
     for (const palette of ["forest", "ocean", "warm", "ibroadcast", "apple", "amber"]) {
       const modes = [];
       for (const appearance of ["light", "dark", "auto"]) {
-        await run(`setThemeMenu(true);document.querySelector('#palette-${palette}').click();document.querySelector('#appearance-${appearance}').click();setThemeMenu(false);`);
+        // Colours are Settings tiles; the connection menu holds the Light/Dark/Auto switch.
+        await run(`setColourPalette('${palette}');setConnectionMenu(true);document.querySelector('#appearance-${appearance}').click();setConnectionMenu(false);`);
         for (let n = 0; n < 40; n++) {
           if (await run(`document.querySelector('main').classList.contains('listening-atmosphere')`)) break;
           await new Promise(resolve => setTimeout(resolve, 25));
@@ -28,7 +29,7 @@ async function checkListeningThemes(window) {
           const root=getComputedStyle(document.documentElement),main=document.querySelector('main'),style=getComputedStyle(main);
           return {appearance:'${appearance}',saved:localStorage.getItem('tagcast-theme'),root:root.backgroundColor,
             background:style.backgroundColor,ink:style.color,rootInk:root.color,
-            tinted:main.classList.contains('listening-atmosphere'),menu:getComputedStyle(document.querySelector('#theme-menu')).backgroundColor};
+            tinted:main.classList.contains('listening-atmosphere'),menu:getComputedStyle(document.querySelector('#queue-more-menu')).backgroundColor};
         })()`);
         assert.equal(sample.saved, appearance, `${palette}: choice persisted`);
         assert.equal(sample.tinted, true, `${palette}/${appearance}: loaded artwork tint remains`);

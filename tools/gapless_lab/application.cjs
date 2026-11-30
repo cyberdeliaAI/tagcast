@@ -60,7 +60,8 @@ async function run(id, sourceCase, mode) {
   if(${args.includes('--diagnostics')})gaplessDiagnosticsSet(true);
   try{
    useLocal([album],'live');state.connection={connected:true,premium:true,playback_session:'isolated-app-test'};lookup.streamQuality='orig';gaplessTrial.enabled=mode!=='ordinary';updateChrome();showScreen('albums');render();
-   if(spacious){nowPlayingPreferences.transport='spacious';applyNowPlayingPreferences();}
+   // The spacious transport is the default; the compact layout shows the native audio element.
+   nowPlayingPreferences.transport=spacious?'spacious':'compact';applyNowPlayingPreferences();
    if(mode==='startup-fallback'){
     const append=SourceBuffer.prototype.appendBuffer;let injected=false;
     SourceBuffer.prototype.appendBuffer=function(data){if(!injected&&gaplessTrial.active?.started&&!gaplessTrial.active.ready){injected=true;throw new DOMException('Injected test quota failure','QuotaExceededError');}return append.call(this,data);};

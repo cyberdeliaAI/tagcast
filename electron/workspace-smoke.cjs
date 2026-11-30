@@ -56,14 +56,12 @@ async function checkWorkspace(window) {
       assert.equal(await run("$('#albums-sort-buttons [data-sort-group=\"5\"]').getAttribute('aria-pressed')"),'true');
       await click('#albums-sort-buttons [data-sort-group="5"]');
       assert.equal(await run('JSON.stringify({queue:player.queue,index:player.index,src:audio.src,paused:audio.paused})'),randomPlayback,'Random ordering never starts or changes playback');
-      await click('#albums-browse-options');
-      assert.equal(await run("document.querySelectorAll('#browse-options-menu [data-browse-choice^=\"sort:\"]').length"), 0);
-      assert.equal(await run("document.querySelectorAll('#browse-options-menu [data-browse-close]').length"), 0);
-      assert.ok(await run("$('#browse-options-menu').getBoundingClientRect().width <= 340"), 'Filters fit one compact column');
-      owner.sendInputEvent({type:"keyDown", keyCode:"Escape"}); owner.sendInputEvent({type:"keyUp", keyCode:"Escape"}); await frame();
-      assert.equal(await run("document.activeElement === $('#albums-browse-options')"), true);
-      await click('#albums-browse-options');
-      await click('[data-browse-choice="filter:all"]');
+      // Filters are smart chips; the separate browse-options menu is gone from the Albums list.
+      await click('[data-filter-chip="albums:genre"]');
+      assert.equal(await run("$('#filter').value"), 'genre');
+      assert.equal(await run("$('[data-filter-chip=\"albums:genre\"]').getAttribute('aria-pressed')"), 'true');
+      await click('[data-filter-chip="albums:all"]');
+      assert.equal(await run("$('#filter').value"), 'all');
       await run("openAlbum('1')"); await frame();
       assert.equal(await run("document.querySelector('[data-play-album]').textContent.trim()"), '▶ Play');
       assert.equal(await run("document.querySelector('[data-shuffle-album]').getAttribute('aria-label')"), 'Shuffle album');
