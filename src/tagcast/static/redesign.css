@@ -286,3 +286,52 @@ body[data-artist-tab="about"] .artist-biography-more{display:none}
 /* The artist's albums need only Sort and Select: search, smart filters and cover size stay on Albums. */
 body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-chips,body.artist-view #albums-page .cover-size,body.artist-view #albums-page>.results-line #results-count{display:none}
 body.artist-view #albums-page>.toolbar{margin-top:0}
+
+/* Phase 5: album page. 220 px cover, one action row with favourite and rating at its end, and a
+   side column with About, Details and Album checks next to the tracks. */
+#album-page .album-detail-header{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;align-items:center;padding:12px 0 24px}
+#album-page .album-cover-preview{width:220px;padding:0;border:0;background:none}
+#album-page .album-cover-preview .cover{width:220px;height:220px;border-radius:10px;box-shadow:0 14px 34px #0005}
+#album-page .album-eyebrow{margin:0 0 6px}
+#album-page .album-detail-info h1{font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1.1;margin:0 0 6px}
+#album-page .album-artist-links{font-size:17px;font-weight:600}
+#album-page .album-detail-meta{font-size:14px;margin:8px 0 10px}
+#album-page .album-labels{margin:0 0 14px}
+#album-page .album-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+#album-page .album-detail-actions>.button,#album-page .album-detail-actions>.queue-menu-trigger{min-height:40px}
+.album-actions-divider{width:1px;height:26px;margin:0 6px;background:var(--line)}
+#album-page .album-detail-actions .album-rating{margin:0}
+.album-body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}
+.album-main{grid-column:1;grid-row:1;min-width:0}
+.album-side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:16px;min-width:0;position:sticky;top:16px}
+.album-side>[hidden]{display:none}
+.album-side #album-guide-notes{padding:0;border:0;background:none}
+.album-side .album-information,.album-side-card{margin:0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--palette-surface,#fff)}
+.album-side-card h2{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:16px}
+.album-checks-summary{font-size:12px;font-weight:400}
+.album-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:13px}
+.album-facts>div{display:contents}
+.album-facts dt{color:var(--muted)}
+.album-facts dd{margin:0;overflow-wrap:anywhere}
+.album-checks{list-style:none;margin:0;padding:0}
+.album-check{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+.album-check-icon{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700}
+.album-check.ok .album-check-icon{background:#2f7d4f;color:#fff}
+.album-check.needs-work .album-check-icon{background:#3a2f17;color:#f2c76b}
+.album-check .text-action{border:0;background:none;padding:0;color:var(--palette-link,var(--green));font:inherit;font-size:12px;cursor:pointer}
+.album-side .artist-biography-text{font-size:13px;line-height:1.6}
+.album-information:not(.expanded) .artist-biography-text{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.album-tracks-footer{margin:14px 0 30px;font-size:13px}
+/* Track rows: the playing row gets the accent title; row actions appear on hover or focus. */
+#album-page .album-tracklist tbody tr:not(.disc-row):not(.disc-gap):hover{background:var(--palette-tint,#eef4e2)}
+#album-page .album-tracklist tr.playing strong,#album-page .album-tracklist tr.playing td{color:var(--palette-link,var(--green))}
+@media(hover:hover){
+  #album-page .album-tracklist .track-row-actions{opacity:0;transition:opacity .12s}
+  #album-page .album-tracklist tr:hover .track-row-actions,#album-page .album-tracklist tr:focus-within .track-row-actions,#album-page .album-tracklist .track-row-actions:has(.is-selected,[aria-pressed="true"],[aria-expanded="true"]){opacity:1}
+}
+@media(max-width:1199px){.album-body{grid-template-columns:1fr}.album-side{grid-row:2;grid-column:1;position:static}}
+@media(max-width:760px){
+  #album-page .album-detail-header{grid-template-columns:1fr;gap:18px}
+  #album-page .album-cover-preview,#album-page .album-cover-preview .cover{width:160px;height:160px}
+  #album-page .album-detail-info h1{font-size:30px}
+}

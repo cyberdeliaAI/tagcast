@@ -15516,3 +15516,15 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   assert.equal(p.nodes.get('#artist-actions').hidden, true);
   assert.equal(p.run('artistPage.tab'), 'albums');
 });
+
+test('album page: side column with details and album checks next to the tracks', async () => {
+  const p = livePage(); await settle();
+  await p.run('openAlbum("1")'); await settle();
+  const html = p.nodes.get('#album-page').innerHTML;
+  assert.match(html, /class="album-body"><aside class="album-side">/);
+  assert.match(html, /<h2>Album checks <span class="muted album-checks-summary">/);
+  assert.match(html, /class="album-detail-actions">[\s\S]*album-actions-divider[\s\S]*<\/div>/, 'Rating sits at the end of the action row');
+  assert.match(html, /album-tracks-footer/);
+  const checks = p.json('albumChecks(joinDiscs(shelfIds("1").map(id => state.details.get(id)))).map(c => c.key)');
+  assert.deepEqual(checks, ['genre', 'year', 'cover', 'artistImage', 'composer']);
+});

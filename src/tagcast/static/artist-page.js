@@ -93,11 +93,11 @@ document.addEventListener("click", event => {
   else if (target.closest?.("[data-artist-edit]")) openEditor(artistPageAlbums().flatMap(itemIds));
   else if (target.closest?.("[data-artist-tab]")) selectArtistTab(target.closest("[data-artist-tab]").dataset.artistTab);
   else if (target.closest?.("[data-biography-expand]")) {
-    const box = $("#artist-biography"), expanded = !box.classList.contains("expanded");
+    const button = target.closest("[data-biography-expand]"), box = button.closest(".artist-biography");
+    const expanded = !box.classList.contains("expanded");
     box.classList.toggle("expanded", expanded);
-    const button = target.closest("[data-biography-expand]");
     button.setAttribute("aria-expanded", String(expanded));
-    button.textContent = TagcastI18n.text(expanded ? "artists.biography.readLess" : "artists.biography.readFull");
+    button.textContent = TagcastI18n.text(expanded ? "artists.biography.readLess" : box.id === "album-information" ? "albumInfo.readFull" : "artists.biography.readFull");
   }
   if (artistPage.queueOpen && !target.closest?.(".artist-queue")) setArtistQueueMenu(false);
 });
