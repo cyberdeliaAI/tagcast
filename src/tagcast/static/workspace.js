@@ -113,7 +113,7 @@ function workspaceCredits(record) {
     phrase: entry.phrase ? ` · ${entry.phrase}` : ""})).join("; ");
 }
 function workspaceUploaded(value) {
-  return value && Number.isFinite(Date.parse(value)) ? TagcastI18n.dateTime(value) : "";
+  return value && Number.isFinite(Date.parse(value)) ? calendarDate(value, {time: /T\d/.test(String(value))}) : "";
 }
 function workspaceRating(records) {
   if (!records.length || records.some(record => !Number.isInteger(record.rating) || record.rating < 0 || record.rating > 5)) return "";
@@ -127,12 +127,12 @@ function renderWorkspaceDetails() {
   const tracks = album?.tracks || [], discs = album?.discs || (album ? [album] : []);
   const completeDuration = tracks.length && tracks.every(t => Number.isFinite(t.length) && t.length > 0);
   const completeSize = tracks.length && tracks.every(t => Number.isSafeInteger(t.size) && t.size > 0);
-  const bytes = value => Number.isSafeInteger(value) && value > 0 ? TagcastI18n.text("workspace.bytes", {value}) : "";
+  const bytes = value => Number.isSafeInteger(value) && value > 0 ? fileSize(value) : "";
   const albumRows = album ? [
     ["workspace.field.title", album.name], ["workspace.field.artist", workspaceNames(discs.flatMap(disc => albumArtistEntries(disc).map(entry => entry.name)))],
     ["workspace.field.year", album.year], ["workspace.field.tracks", album.tracks ? TagcastI18n.number(album.tracks.length) : album.track_count ? TagcastI18n.number(album.track_count) : ""],
     ["workspace.field.disc", workspaceNames(discs.map(disc => disc.disc ? TagcastI18n.number(disc.disc) : ""))],
-    ["workspace.field.duration", completeDuration ? trackDuration(tracks.reduce((sum, t) => sum + t.length, 0)) : ""],
+    ["workspace.field.duration", completeDuration ? clockTime(tracks.reduce((sum, t) => sum + t.length, 0)) : ""],
     ["workspace.field.genres", workspaceNames(tracks.length ? tracks.flatMap(t => t.genres || (t.genre ? [t.genre] : [])) : album.genres || [])],
     ["workspace.field.tags", workspaceNames(tracks.flatMap(t => (t.tags || []).map(tag => tag.name)))],
     ["workspace.field.rating", workspaceRating(discs)],

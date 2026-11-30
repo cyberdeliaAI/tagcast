@@ -302,7 +302,7 @@ function coverPreviewAttrs(album) {
 }
 
 function cover(album, small = false, enlarge = false) {
-  const initials = album.artist.split(/\s+/).map(s => s[0]).slice(0, 2).join("");
+  const initials = nameInitials(album.artist);
   const art = album.artwork ? `<img src="${escapeHtml(album.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="album">` : "";
   return `<div class="cover ${art ? "has-art" : ""}" ${!small && enlarge ? coverPreviewAttrs(album) : ""} style="--cover-color:${album.color}">${art}<span class="cover-letter">${escapeHtml(initials)}</span>${small || art ? "" : `<span class="cover-caption">${TagcastI18n.html("library.cover.placeholder")}</span>`}</div>`;
 }
@@ -332,12 +332,12 @@ function compareUpload(a, b, descending = true) {
 }
 
 const SORTS = {
-  artist: (a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name),
-  artist_za: (a, b) => b.artist.localeCompare(a.artist) || a.name.localeCompare(b.name),
-  title: (a, b) => a.name.localeCompare(b.name),
-  title_za: (a, b) => b.name.localeCompare(a.name),
-  year: (a, b) => (a.year || 9999) - (b.year || 9999) || a.name.localeCompare(b.name),
-  newest: (a, b) => b.year - a.year || a.name.localeCompare(b.name),
+  artist: (a, b) => compareLibraryNames(a.artist, b.artist) || compareLibraryNames(a.name, b.name),
+  artist_za: (a, b) => compareLibraryNames(b.artist, a.artist) || compareLibraryNames(a.name, b.name),
+  title: (a, b) => compareLibraryNames(a.name, b.name),
+  title_za: (a, b) => compareLibraryNames(b.name, a.name),
+  year: (a, b) => (a.year || 9999) - (b.year || 9999) || compareLibraryNames(a.name, b.name),
+  newest: (a, b) => b.year - a.year || compareLibraryNames(a.name, b.name),
   rating_high: (a, b) => compareRating(a.rating || 0, b.rating || 0) || SORTS.artist(a, b),
   rating_low: (a, b) => compareRating(a.rating || 0, b.rating || 0, false) || SORTS.artist(a, b),
   uploaded_newest: (a, b) => compareUpload(a, b) || SORTS.artist(a, b),
@@ -473,7 +473,7 @@ document.addEventListener("keydown", event => {
 });
 window.addEventListener("resize", () => closeBrowseOptions(true));
 window.addEventListener("scroll", event => { if (!event.target.closest?.("#browse-options-menu")) closeBrowseOptions(); }, true);
-const initials = name => name.split(/\s+/).map(s => s[0]).slice(0, 2).join("");
+const initials = nameInitials;
 const pageSize = () => state.perPage || (state.view === "list" ? 100 : 24);
 
 // Discs of one set (matching title, artist, year and upload dates) are separate albums in iBroadcast
@@ -681,6 +681,8 @@ function render() {
   if (typeof syncAudioDownloadsPage === "function") syncAudioDownloadsPage();
 }
 
+function libraryCountsPending() { return Boolean(state.loading && !state.albums.length); }
+
 // The album shelf with its header, counts, selection and pagination, from memory only.
 // A language change repaints just this part (relabel keeps an artist page title, which
 // artists.js decorates with the favourite heart; the artist name itself is never translated).
@@ -689,11 +691,13 @@ function renderLibrary(relabel = false) {
   syncBrowseChoices("albums", Object.entries(FILTERS).map(([value, [label, keep]]) => ({value, label: TagcastI18n.text(label), count: scope.filter(keep).length})), albumSortLabels, "artist");
   $("#cleanup-filter").hidden = !live() || $("#filter").value !== "combined";
   $("#duplicate-cleanup-open").hidden = !live() || $("#filter").value !== "duplicates";
-  $("#browse-artist-count").textContent = TagcastI18n.number(artistGroups().length);
-  $("#total-albums").textContent = $("#album-count").textContent = TagcastI18n.number(albumShelf().length);
+  // While the first copy of a library loads there is nothing to count yet: show a dash, not 0.
+  const pending = libraryCountsPending(), count = value => pending ? "–" : TagcastI18n.number(value);
+  $("#browse-artist-count").textContent = count(artistGroups().length);
+  $("#total-albums").textContent = $("#album-count").textContent = count(albumShelf().length);
   const trackCount = state.albums.reduce((sum, a) => sum + a.track_count, 0);
-  $("#track-count").textContent = TagcastI18n.number(trackCount);
-  $("#total-tracks").textContent = TagcastI18n.text("library.total.tracks", {count: trackCount});
+  $("#track-count").textContent = count(trackCount);
+  $("#total-tracks").textContent = pending ? "" : TagcastI18n.text("library.total.tracks", {count: trackCount});
   $("#history-count").textContent = state.history.length;
   if (!state.screen || state.screen === "albums") $("#breadcrumb").textContent = state.artist || TagcastI18n.text("library.page.breadcrumb");
   if (!relabel || !state.artist) $("#page-title").textContent = state.artist || TagcastI18n.text("library.page.title");
@@ -707,7 +711,7 @@ function renderLibrary(relabel = false) {
   const items = filteredAlbums(), size = pageSize(), maxPage = Math.max(0, Math.ceil(items.length / size) - 1);
   $("#per-page").value = albumContinuous.enabled ? "continuous" : String(size);
   state.page = Math.min(state.page, maxPage);
-  $("#results-count").textContent = state.artist ? TagcastI18n.text("library.results.byArtist", {count: items.length, artist: state.artist})
+  $("#results-count").textContent = pending ? "" : state.artist ? TagcastI18n.text("library.results.byArtist", {count: items.length, artist: state.artist})
     : TagcastI18n.text("library.results.collection", {count: items.length});
   const empty = state.loading ? `<div class="empty"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>` : `<div class="empty">${TagcastI18n.html("library.empty.noMatch")}</div>`;
   if (albumContinuous.enabled) {

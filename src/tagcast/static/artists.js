@@ -260,7 +260,7 @@ function filteredArtistGroups(all = artistGroups()) {
 function orderArtistGroups(groups, sort) {
   return groups.sort((a, b) => (sort === "rating_high" ? compareRating(a[1].rating, b[1].rating)
     : sort === "rating_low" ? compareRating(a[1].rating, b[1].rating, false) : 0)
-    || (sort === "za" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])));
+    || (sort === "za" ? compareLibraryNames(b[0], a[0]) : compareLibraryNames(a[0], b[0])));
 }
 
 function artistCard([name, group]) {
@@ -325,7 +325,7 @@ function renderArtistBrowse() {
   $("#artists-per-page").value = artistContinuous.enabled ? "continuous" : String(size);
   $("#artist-favourites-error").hidden = !state.artistFavouriteError;
   $("#artist-favourites-error").textContent = state.artistFavouriteError;
-  $("#artists-results").textContent = TagcastI18n.text("artists.count.albumArtists", {count: groups.length});
+  $("#artists-results").textContent = libraryCountsPending() ? "" : TagcastI18n.text("artists.count.albumArtists", {count: groups.length});
   const empty = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("artists.list.loading")}</div>` : `<div class="empty">${TagcastI18n.html("artists.list.empty")}</div>`;
   if (artistContinuous.enabled) {
     artistContinuous.update({items: groups, key: JSON.stringify([$("#artists-search").value, $("#artists-filter").value, $("#artists-sort").value]),

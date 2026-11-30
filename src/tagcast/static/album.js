@@ -170,13 +170,6 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && coverLightbox.open) { event.preventDefault(); closeCoverLightbox(); }
 });
 
-function trackDuration(seconds) {
-  const value = Math.floor(Number(seconds));
-  if (!Number.isFinite(value) || value <= 0) return "–";
-  const hours = Math.floor(value / 3600), minutes = Math.floor(value / 60) % 60;
-  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`
-    : `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
-}
 
 // The library's file format, not a claim about the stream's bitrate or resolution.
 function trackFormatLabel(track) {
@@ -201,7 +194,8 @@ function albumTrackMetadata(album, track, formats) {
     if (!name || albumArtistEntries(album).some(a => name === nameKey(a.name) || (Number(a.id) > 0 && String(person.id) === String(a.id))) || seen.has(name)) return false;
     seen.add(name); return true;
   });
-  const credits = extra.length ? `<span>${performerLinks({...track, performers: extra})}</span>` : "";
+  // The track artist, shown only when it differs from the album artist, and labelled as such.
+  const credits = extra.length ? `<span><span class="album-track-meta-label">${TagcastI18n.html("album.track.trackArtist", {count: extra.length})}</span> ${performerLinks({...track, performers: extra})}</span>` : "";
   const composers = track.composers?.length ? `<span>${TagcastI18n.html("album.track.composers", {count: track.composers.length, names: track.composers.join(", ")})}</span>` : "";
   const otherCredits = (track.credits || []).filter(e => ![null, "", "artist", "band", "composer"].includes(e.type));
   const other = otherCredits.map(e => `<span>${escapeHtml(creditRoleLabels[e.type] || e.type)}: ${escapeHtml(e.name)}${e.phrase ? ` · ${escapeHtml(e.phrase)}` : ""}</span>`).join("");

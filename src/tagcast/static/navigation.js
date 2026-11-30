@@ -341,7 +341,9 @@ document.addEventListener("click", event => {
 function showArtistBack() {
   const button = $("#artist-back");
   button.hidden = !(state.screen === "albums" && state.artist);
-  button.textContent = TagcastI18n.text("nav.back", {page: backLabel(TagcastI18n.text("nav.sidebar.albumArtists"))});
+  // Never "Back to <this artist>" while you are on that artist; then it simply says Back.
+  const label = backLabel(TagcastI18n.text("nav.sidebar.albumArtists"));
+  button.textContent = label === state.artist ? TagcastI18n.text("nav.backPlain") : TagcastI18n.text("nav.back", {page: label});
 }
 $("#artist-back").addEventListener("click", () => goBack("artists"));
 

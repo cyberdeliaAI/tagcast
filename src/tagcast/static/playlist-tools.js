@@ -15,8 +15,8 @@ function playlistEditableCover(data) {
 function playlistDuration(data) {
   if (!Number.isFinite(data.duration) || data.duration < 0) return "";
   const missing = data.duration_missing || 0;
-  if (missing) return `${data.duration ? ` · ${TagcastI18n.html("playlistTools.duration.known", {duration: trackDuration(data.duration)})}` : ""} · ${TagcastI18n.html("playlistTools.duration.missing", {count: missing})}`;
-  return ` · ${data.duration ? trackDuration(data.duration) : "0:00"}`;
+  if (missing) return `${data.duration ? ` · ${TagcastI18n.html("playlistTools.duration.known", {duration: totalDuration(data.duration)})}` : ""} · ${TagcastI18n.html("playlistTools.duration.missing", {count: missing})}`;
+  return ` · ${escapeHtml(totalDuration(data.duration))}`;
 }
 
 function playlistBrowseCard(data) {

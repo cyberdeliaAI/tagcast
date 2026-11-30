@@ -7,13 +7,7 @@ const overview = {data: null, loading: false, error: null};
 // Display numbers only: English keeps 1,234, other languages use their own separators.
 const fmt = n => TagcastI18n.number(Number(n || 0));
 
-function bytes(n) {
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let i = 0, v = Number(n || 0);
-  while (v >= 1000 && i < units.length - 1) { v /= 1000; i += 1; }
-  const whole = v >= 100 || i === 0, digits = whole ? 0 : 1;
-  return `${TagcastI18n.number(whole ? Math.round(v) : v, {useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits})} ${units[i]}`;
-}
+const bytes = n => fileSize(Number(n || 0));
 
 function duration(seconds) {
   const days = seconds / 86400;
@@ -148,7 +142,10 @@ function renderOverview({account: a, stats: s}) {
   const user = a.username ? escapeHtml(a.username) : TagcastI18n.html("overview.intro.yourAccount");
   $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: a.lastmodified || "—"})}`)
     + `<div class="kpi-row">${[
-      statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), TagcastI18n.html("overview.count.tracks", {count: Number(s.tracks || 0)})),
+      // Albums count merged disc sets once, as on the Albums page; the note names the discs behind them.
+      statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), Number(s.album_discs) > Number(s.albums)
+        ? TagcastI18n.html("overview.stats.albumDiscs", {discs: Number(s.album_discs), tracks: TagcastI18n.text("overview.count.tracks", {count: Number(s.tracks || 0)})})
+        : TagcastI18n.html("overview.count.tracks", {count: Number(s.tracks || 0)})),
       statTile(TagcastI18n.html("overview.stats.albumArtists"), fmt(s.album_artists), TagcastI18n.html("overview.stats.trackArtists", {count: Number(s.track_artists || 0)})),
       statTile(TagcastI18n.html("overview.stats.playlists"), s.playlists == null ? "—" : fmt(s.playlists), s.playlists == null ? TagcastI18n.html("overview.stats.playlistsPending") : ""),
       statTile(TagcastI18n.html("overview.stats.plays"), fmt(a.plays), TagcastI18n.html("overview.stats.playsNote")),
@@ -242,9 +239,10 @@ function uploadsCard(s) {
   const years = s.uploads;
   if (!years.length) return `<section class="card"><h2>${TagcastI18n.html("overview.uploads.heading")}</h2><p class="muted">${TagcastI18n.html("overview.uploads.empty")}</p></section>`;
   const max = Math.max(1, ...years.map(y => y.tracks)), peak = years.find(y => y.tracks === max);
-  const ticks = [0, max / 2, max].map(v => Math.round(v));
+  // Round axis values (0, 50,000, 100,000…); the bars scale to the top tick, not the peak.
+  const ticks = niceTicks(max), scale = ticks.at(-1);
   return `<section class="card"><h2>${TagcastI18n.html("overview.uploads.heading")}</h2><p class="muted">${TagcastI18n.html("overview.uploads.intro")}</p>
-    <div class="columns-chart"><div class="col-axis">${ticks.reverse().map(t => `<span>${fmt(t)}</span>`).join("")}</div><div class="cols">${years.map(y => `<div class="col" tabindex="0" data-tip="${escapeHtml(y.year)}|${TagcastI18n.html("overview.count.tracks", {count: Number(y.tracks || 0)})}"><span class="col-bar" style="height:${y.tracks ? Math.max(1, y.tracks / max * 100) : 0}%">${y === peak ? `<b>${fmt(y.tracks)}</b>` : ""}</span></div>`).join("")}</div><span></span><div class="col-years">${years.map(y => `<span>${y.year}</span>`).join("")}</div></div>
+    <div class="columns-chart"><div class="col-axis">${ticks.reverse().map(t => `<span>${fmt(t)}</span>`).join("")}</div><div class="cols">${years.map(y => `<div class="col" tabindex="0" data-tip="${escapeHtml(y.year)}|${TagcastI18n.html("overview.count.tracks", {count: Number(y.tracks || 0)})}"><span class="col-bar" style="height:${y.tracks ? Math.max(1, y.tracks / scale * 100) : 0}%">${y === peak ? `<b>${fmt(y.tracks)}</b>` : ""}</span></div>`).join("")}</div><span></span><div class="col-years">${years.map(y => `<span>${y.year}</span>`).join("")}</div></div>
     <details class="table-view"><summary>${TagcastI18n.html("overview.uploads.table")}</summary><table><thead><tr><th>${TagcastI18n.html("overview.uploads.year")}</th><th>${TagcastI18n.html("overview.uploads.tracks")}</th></tr></thead><tbody>${years.map(y => `<tr><td>${y.year}</td><td>${fmt(y.tracks)}</td></tr>`).join("")}</tbody></table></details></section>`;
 }
 

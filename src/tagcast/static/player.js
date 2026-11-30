@@ -294,7 +294,9 @@ document.addEventListener("keydown", event => {
 });
 
 function performerLinks(track, additionalOnly = false) {
-  const people = track.performers?.length ? track.performers : [{id: String(track.artist_id || track.artistId || ""), name: track.artist}];
+  const listed = track.performers?.length ? track.performers : [{id: String(track.artist_id || track.artistId || ""), name: track.artist}];
+  // One name once, even when iBroadcast lists the same performer twice.
+  const people = listed.filter((p, i) => listed.findIndex(other => String(other.name).toLocaleLowerCase() === String(p.name).toLocaleLowerCase()) === i);
   return people.slice(additionalOnly ? 1 : 0).map((p, i) => `${i || additionalOnly ? '<span aria-hidden="true"> · </span>' : ""}${p.id ? `<button type="button" class="text-action performer-link" data-performer-id="${escapeHtml(p.id)}" title="${TagcastI18n.html("player.artist.openTracks", {artist: p.name})}">${escapeHtml(p.name)}</button>` : escapeHtml(p.name)}`).join("");
 }
 

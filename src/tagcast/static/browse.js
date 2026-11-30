@@ -80,8 +80,8 @@ function resetBrowse() {
 function localBrowse() {
   const groups = new Map(), kind = browseView.kind, paths = new Map();
   const shelf = new Map(albumShelf().flatMap(a => itemIds(a).map(id => [id, String(a.id)])));
-  const albums = [...state.details.values()].sort((a, b) => foldText(a.artist).localeCompare(foldText(b.artist))
-    || foldText(a.name).localeCompare(foldText(b.name)) || (a.disc || 0) - (b.disc || 0));
+  const albums = [...state.details.values()].sort((a, b) => compareLibraryNames(a.artist, b.artist)
+    || compareLibraryNames(a.name, b.name) || (a.disc || 0) - (b.disc || 0));
   for (const a of albums) for (const t of [...a.tracks].sort((a, b) => (a.track || 9999) - (b.track || 9999))) {
     let entries;
     if (kind === "track-artists") entries = t.performers?.length ? t.performers.map(p => [String(p.id), p.name]) : [[String(t.artist_id ?? `name:${t.artist}`), t.artist]];
@@ -132,9 +132,9 @@ function localBrowse() {
   } else {
     rows = [...groups.values()].filter(g => matches(g.label)).map(g => ({key: g.key, label: g.label, image: g.image,
       tracks: g.rows.length, albums: new Set(g.rows.map(t => shelf.get(t.album_id) || t.album_id)).size}));
-    rows.sort((a, b) => browseView.sort === "count" ? b.tracks - a.tracks || foldText(a.label).localeCompare(foldText(b.label))
+    rows.sort((a, b) => browseView.sort === "count" ? b.tracks - a.tracks || compareLibraryNames(a.label, b.label)
       : ["years", "decades"].includes(kind) ? (a.key === "0") - (b.key === "0") || (Number(a.key) - Number(b.key)) * (browseView.sort === "za" ? -1 : 1)
-      : foldText(a.label).localeCompare(foldText(b.label)) * (browseView.sort === "za" ? -1 : 1));
+      : compareLibraryNames(a.label, b.label) * (browseView.sort === "za" ? -1 : 1));
     if (uploadBrowseKind()) rows.sort((a, b) => Number(a.key === "unknown") - Number(b.key === "unknown"));
   }
   browseView.total = rows.length;

@@ -74,7 +74,8 @@ class ContinuousBrowse {
     if (height > 0) { this.heights.set(index, height); if (!index) this.estimate = height; }
   }
   renderFooter() {
-    this.footer.innerHTML = `<span role="status">${TagcastI18n.html("continuous.progress", {shown: this.count, total: this.total})}</span>`
+    // Nothing to show yet (loading or no results): no "Showing 0 of 0".
+    this.footer.innerHTML = (this.total ? `<span role="status">${TagcastI18n.html("continuous.progress", {shown: this.count, total: this.total})}</span>` : "")
       + (this.count < this.total ? `<button type="button" class="button small" data-continuous-more="${this.name}">${TagcastI18n.html("continuous.more")}</button>` : "") + this.message;
   }
   more() {

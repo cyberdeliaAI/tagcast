@@ -187,6 +187,26 @@ def fold(value):
     return " ".join(value.casefold().split())
 
 
+_SORT_DIGITS = re.compile(r"\d+")
+
+
+def sort_key(value):
+    """Text for sorting names, the same rule as the frontend's librarySortName.
+
+    Leading quotes, brackets, punctuation and symbols don't count ('"Weird Al" Yankovic'
+    sorts under W), case and accents don't count, and numbers sort by value ("Vol. 2"
+    before "Vol. 10"). A name made only of punctuation keeps its own text.
+    """
+    folded = fold(value)
+    stripped = folded.lstrip()
+    index = 0
+    while index < len(stripped) and (stripped[index].isspace()
+                                     or unicodedata.category(stripped[index])[0] in "PS"):
+        index += 1
+    key = stripped[index:] or folded
+    return _SORT_DIGITS.sub(lambda match: match.group().rjust(12, "0"), key)
+
+
 def stored_genres(track):
     """A track's genres as iBroadcast keeps them: the main genre, then genres_additional.
 
@@ -716,7 +736,7 @@ class Library:
         for album_id in self.album_ids():
             album = self.albums[album_id]
             title, album_artist = fold(album.get("name")), name(number(album.get("artist_id")))
-            order = (album_artist, title, number(album.get("disc")), album_id)
+            order = (sort_key(album_artist), sort_key(title), number(album.get("disc")), album_id)
             for track_id in self.active_track_ids(album_id):
                 track = self.tracks[track_id]
                 track_title = fold(track.get("title"))
@@ -759,8 +779,8 @@ class Library:
             if self._browse_tracks is None:
                 rows, seen = [], set()
                 albums = sorted(self.album_ids(), key=lambda i: (
-                    fold(self.artist_name(self.albums[i].get("artist_id"))),
-                    fold(self.albums[i].get("name")), number(self.albums[i].get("disc")), i))
+                    sort_key(self.artist_name(self.albums[i].get("artist_id"))),
+                    sort_key(self.albums[i].get("name")), number(self.albums[i].get("disc")), i))
                 # Match albumShelf/discSet, including year and upload-date sets.
                 sets = {}
                 for album_id in albums:
@@ -849,13 +869,13 @@ class Library:
                     "album_ids": [str(i) for i in dict.fromkeys(a for _, a in group["ids"])]}
         found = [g for g in groups.values() if all(w in fold(g["label"]) for w in words)]
         if sort == "count":
-            found.sort(key=lambda g: (-len(g["ids"]), fold(g["label"]), g["key"]))
+            found.sort(key=lambda g: (-len(g["ids"]), sort_key(g["label"]), g["key"]))
         elif kind in ("upload-folders", "uploaded"):
-            found.sort(key=lambda g: (fold(g["label"]), g["key"]), reverse=sort == "za")
+            found.sort(key=lambda g: (sort_key(g["label"]), g["key"]), reverse=sort == "za")
         elif kind in ("years", "decades"):
             found.sort(key=lambda g: (g["key"] == "0", number(g["key"]) * (-1 if sort == "za" else 1)))
         else:
-            found.sort(key=lambda g: (fold(g["label"]), g["key"]), reverse=sort == "za")
+            found.sort(key=lambda g: (sort_key(g["label"]), g["key"]), reverse=sort == "za")
         if kind in ("upload-folders", "uploaded"):
             found.sort(key=lambda g: g["key"] == "unknown")
         offset = min(offset, max(0, (len(found) - 1) // limit * limit))
@@ -898,7 +918,7 @@ class Library:
                         row = self.track_row(track_id, album_id)
                         haystack = fold(" ".join([row["title"], row["artist"], row["album"],
                                                  self.artist_name(album.get("artist_id")), *row["composers"]]))
-                        order = (fold(row["artist"]), fold(row["album"]), row["disc"],
+                        order = (sort_key(row["artist"]), sort_key(row["album"]), row["disc"],
                                  row["track"] or 9999, fold(row["title"]), track_id)
                         rows.append((order, haystack, (track_id, album_id)))
                     rows.sort(key=lambda item: item[0])
@@ -967,6 +987,15 @@ class Library:
                 artist_plays[artist] = artist_plays.get(artist, 0) + count
 
         album_artists = {i for a in album_ids for i in self.album_artist_ids(self.albums[a])} - {0}
+        # Albums as the Albums page shows them: discs of one set count once, like albumShelf.
+        sets = {}
+        for album_id in album_ids:
+            sets.setdefault(self.album_set_key(album_id), []).append(number(self.albums[album_id].get("disc")))
+        album_sets = sum(1 if len(set(discs)) == len(discs) else len(discs) for discs in sets.values())
+        # Playlists as the sidebar counts them: user playlists, without folders and system lists.
+        user_playlists = (sum(1 for row in self.playlists.values() if not row.get("system_created")
+                              and row.get("type") in (None, "", "playlist"))
+                          if self.playlists_loaded else self.playlist_count)
         no_year = sum(1 for a in album_ids if not number(self.albums[a].get("year")))
         no_image = sum(1 for a in album_artists if not number(self.artists.get(a, {}).get("artwork_id")))
 
@@ -978,9 +1007,10 @@ class Library:
                     "album": text(self.albums.get(album_id, {}).get("name"))}
 
         return {
-            "tracks": len(tracks), "albums": len(album_ids), "album_artists": len(album_artists),
+            "tracks": len(tracks), "albums": album_sets, "album_discs": len(album_ids),
+            "album_artists": len(album_artists),
             "track_artists": len({i for t in tracks.values() for i in self.performer_ids(t)} - {0}),
-            "playlists": self.playlist_count, "size": size, "length": length,
+            "playlists": user_playlists, "size": size, "length": length,
             "plays": plays, "rated": rated,
             "formats": sorted(({"name": k, "tracks": v[0], "size": v[1]} for k, v in formats.items()),
                               key=lambda f: -f["tracks"]),

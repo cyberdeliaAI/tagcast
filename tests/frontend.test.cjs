@@ -9415,17 +9415,17 @@ test('playlist detail shows whole-list duration and an accessible cover action, 
   p.setFetch(()=>({ok:true,json:async()=>data}));
   p.run('showCollections("playlists","81")'); await settle();
   let html=p.nodes.get('#collections-page').innerHTML;
-  assert.match(html,/750 tracks · 52:00:00 · in playlist order/);
+  assert.match(html,/750 tracks · 52 hr · in playlist order/);
   assert.match(html,/class="image-edit-button playlist-cover-edit" data-playlist-cover aria-label="Change cover for Long &lt;list&gt;"/);
   assert.match(html,/playlist-placeholder/);
   assert.equal((html.match(/data-playlist-cover/g)||[]).length,1);
   assert.doesNotMatch(html,/Change cover…/);
   Object.assign(data,{duration:180,duration_missing:2,artwork:'https://example.invalid/cover.jpg'});
   await p.run('renderCollections()'); html=p.nodes.get('#collections-page').innerHTML;
-  assert.match(html,/3:00 known · 2 tracks without duration/);
+  assert.match(html,/3 min known · 2 tracks without duration/);
   assert.match(html,/src="https:\/\/example.invalid\/cover.jpg"/);
   assert.equal(p.run('playlistDuration({duration:0,duration_missing:1})'),' · 1 track without duration');
-  assert.equal(p.run('playlistDuration({duration:0,duration_missing:0})'),' · 0:00');
+  assert.equal(p.run('playlistDuration({duration:0,duration_missing:0})'),' · 0 min');
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
 });
 
@@ -9442,7 +9442,7 @@ test('playlist list view is remembered locally and switches without requests, me
   await p.click({'[data-playlists-view]':{isConnected:true,dataset:{playlistsView:'list'}}});
   const html=p.nodes.get('#collections-page').innerHTML;
   assert.match(html,/class="playlist-list"/); assert.match(html,/A &lt;list&gt;/);
-  assert.match(html,/2:01:00/); assert.match(html,/1 unavailable track/);
+  assert.match(html,/2 hr 1 min/); assert.match(html,/1 unavailable track/);
   assert.match(html,/2 references/); assert.match(html,/data-playlists-view="list"[^>]+aria-pressed="true"/);
   assert.equal(storage['tagcast-playlists-view'],'list');
   assert.equal(p.requests.length,requests);
@@ -9450,10 +9450,10 @@ test('playlist list view is remembered locally and switches without requests, me
   const restored=page({storage}); assert.equal(restored.run('collectionsView.view'),'list');
   await p.click({'[data-playlists-view]':{isConnected:true,dataset:{playlistsView:'grid'}}});
   assert.match(p.nodes.get('#collections-page').innerHTML,/class="playlist-cards"/);
-  assert.match(p.nodes.get('#collections-page').innerHTML,/3 tracks \/ 2:01:00 · 1 unavailable/);
+  assert.match(p.nodes.get('#collections-page').innerHTML,/3 tracks \/ 2 hr 1 min · 1 unavailable/);
   assert.match(p.nodes.get('#collections-page').innerHTML,/2 playlist references · Folder/);
-  assert.match(p.run('playlistBrowseCard({id:"83",kind:"playlist",name:"Partial",count:3,duration:180,duration_missing:2})'),/3 tracks \/ 3:00 known · 2 tracks without duration/);
-  assert.match(p.run('playlistBrowseCard({id:"84",kind:"playlist",name:"Missing",count:1,active_count:0,unavailable_count:1,duration:0})'),/0 tracks \/ 0:00 · 1 unavailable/);
+  assert.match(p.run('playlistBrowseCard({id:"83",kind:"playlist",name:"Partial",count:3,duration:180,duration_missing:2})'),/3 tracks \/ 3 min known · 2 tracks without duration/);
+  assert.match(p.run('playlistBrowseCard({id:"84",kind:"playlist",name:"Missing",count:1,active_count:0,unavailable_count:1,duration:0})'),/0 tracks \/ 0 min · 1 unavailable/);
   assert.equal(p.requests.length,requests);
 });
 
@@ -11471,7 +11471,7 @@ test("import duration presentation follows mapped units without changing source 
   const p = page();
   p.run('csvImport.durationUnit="seconds"');
   assert.equal(p.run('csvSourceDuration("203.0")'), "3:23");
-  assert.equal(p.run('csvSourceDuration("203,5")'), "3:23");
+  assert.equal(p.run('csvSourceDuration("203,5")'), "3:24", "Lengths round like every other duration");
   assert.equal(p.run('csvSourceDuration("3:23")'), "3:23");
   assert.equal(p.run('csvSourceDuration("not a duration")'), "not a duration");
   assert.equal(p.run('csvSourceDuration("0")'), "0");
@@ -15416,4 +15416,31 @@ test("Artist cleanup discards results when the library changes during analysis",
   assert.equal(p.run("artistCleanupView.data"), null);
   assert.match(p.nodes.get("#artist-cleanup-status").textContent, /library changed/);
   assert.equal(p.nodes.get("#artist-cleanup-analyse").disabled, false);
+});
+
+test("shared formatting: sort keys, initials, durations, sizes, dates and chart ticks", () => {
+  const p = page();
+  const sorted = JSON.parse(p.run('JSON.stringify(["Zappa", "\\"Weird Al\\" Yankovic", "...And You Will Know Us", "Album 10", "album 2", "(Hed) P.E.", "Ünloco"].sort(compareLibraryNames))'));
+  assert.deepEqual(sorted, ["album 2", "Album 10", "...And You Will Know Us", "(Hed) P.E.", "Ünloco", "\"Weird Al\" Yankovic", "Zappa"]);
+  assert.equal(p.run('librarySortName("The Beatles", true)'), "Beatles");
+  assert.equal(p.run('librarySortName("The Beatles")'), "The Beatles", "Ignoring The is optional and off by default");
+  assert.equal(p.run('librarySortLetter("\\"Weird Al\\" Yankovic")'), "W");
+  assert.equal(p.run('librarySortLetter("10cc")'), "#");
+  assert.equal(p.run('nameInitials("\\"Jack\\" Haney")'), "JH");
+  assert.equal(p.run('nameInitials("?")'), "♪");
+  assert.equal(p.run('nameInitials("björk")'), "B");
+  assert.equal(p.run('trackDuration(157.9)'), "2:38", "The album table and the player agree");
+  assert.equal(p.run('gaplessClock(157.9, true)'), "2:38");
+  assert.equal(p.run('gaplessClock(157.9)'), "2:37", "Elapsed time counts whole seconds");
+  assert.equal(p.run('trackDuration(3725)'), "1:02:05");
+  assert.equal(p.run('trackDuration(0)'), "–");
+  assert.equal(p.run('totalDuration(66927)'), "18 hr 35 min");
+  assert.equal(p.run('totalDuration(3600)'), "1 hr");
+  assert.equal(p.run('totalDuration(42)'), "42 sec");
+  assert.equal(p.run('fileSize(226598710)'), "226.6 MB");
+  assert.equal(p.run('fileSize(1500000000)'), "1.5 GB");
+  assert.equal(p.run('fileSize(512)'), "512 bytes");
+  assert.equal(p.run('calendarDate("2022-04-07")'), "7 Apr 2022");
+  assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(175001))')), [0, 50000, 100000, 150000, 200000]);
+  assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(7))')), [0, 2, 4, 6, 8]);
 });
