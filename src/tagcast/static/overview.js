@@ -41,6 +41,7 @@ function screenTrail(name) {
     return [{label: TagcastI18n.text("nav.sidebar.playlists"), hash: "#/playlists"}, collectionsView.data?.name || TagcastI18n.text("nav.route.playlist")];
   if (["favourites", "album-favourites", "artist-favourites"].includes(name)) return [TagcastI18n.text("nav.sidebar.favourites")];
   if (name === "health") return [TagcastI18n.text("nav.sidebar.health")];
+  if (name === "search") return [TagcastI18n.text("search.global.label")];
   return [screenBreadcrumb(name)];
 }
 
@@ -111,6 +112,7 @@ function showScreen(name) {
   $("#show-artists").classList.toggle("active", name === "artists" || artistRole || (name === "albums" && Boolean(state.artist)));
   $("#show-browse").classList.toggle("active", (name === "browse" && !artistRole) || name === "album-guide");
   $("#health-page").hidden = name !== "health";
+  $("#search-page").hidden = name !== "search";
   $("#show-health").classList.toggle("active", name === "health");
   $("#show-tracks").classList.toggle("active", name === "tracks");
   document.body.dataset.screen = name;

@@ -15528,3 +15528,47 @@ test('album page: side column with details and album checks next to the tracks',
   const checks = p.json('albumChecks(joinDiscs(shelfIds("1").map(id => state.details.get(id)))).map(c => c.key)');
   assert.deepEqual(checks, ['genre', 'year', 'cover', 'artistImage', 'composer']);
 });
+
+test("search everything: one page with tabs, a top result, songs from the server and the via album artist label", async () => {
+  const p = page();
+  const asked = [];
+  p.setFetch(async url => {
+    asked.push(url);
+    return {ok: true, json: async () => url.startsWith("/api/tracks") ? {total: 2, tracks: [
+      {id: "101", album_id: "1", title: "Welcome to the Machine", artist: "Pink Floyd", composers: ["Roger Waters"], album: "Wish You Were Here", length: 451},
+      {id: "102", album_id: "1", title: "Have a Cigar", artist: "Roy Harper", composers: [], album: "Wish You Were Here", length: 308}]} : {state: "checking"}};
+  });
+  p.run('state.mode = "live"');
+  p.run('showGlobalSearch("pink floyd")'); await settle();
+  assert.equal(p.location.hash, "#/search/pink%20floyd");
+  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd"]);
+  assert.equal(p.nodes.get("#search-page").hidden, false);
+  const html = p.nodes.get("#search-page").innerHTML;
+  assert.match(html, /Top result[\s\S]*data-browse-artist="Pink Floyd">Pink Floyd<\/button>/);
+  assert.match(html, /data-search-tab="songs"[^>]*>Songs <span class="filter-chip-count">2<\/span>/);
+  assert.match(html, /Have a Cigar[\s\S]*via album artist/, "A song found only through its album artist says so");
+  assert.doesNotMatch(html.split("Have a Cigar")[0], /via album artist/);
+  await p.click({"[data-search-tab]": {dataset: {searchTab: "songs"}}});
+  assert.doesNotMatch(p.nodes.get("#search-page").innerHTML, /Top result/);
+  assert.match(p.nodes.get("#search-page").innerHTML, /aria-current="page">Songs/);
+});
+
+test("up next: queued tracks move around the current track, which stays playing; Clear sits in the ••• menu", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); player.index = 1; playCurrent(); setNowPlaying(true)');
+  const ids = p.json('player.queue.map(t => t.id)'), current = p.run('player.queue[player.index]');
+  assert.equal(p.run('moveQueueEntry(1, 3)'), false, "The current track cannot be dragged");
+  assert.equal(p.run('moveQueueEntry(0, 3)'), true);
+  const moved = [...ids]; moved.splice(3, 0, moved.splice(0, 1)[0]);
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), moved);
+  assert.equal(p.run('player.queue[player.index]'), current);
+  assert.equal(p.run('player.index'), 0);
+  assert.equal(p.run('moveQueueEntry(2, 1, -5)'), false, "A stale list cannot move entries");
+  const menu = p.run('$("#queue-more-menu")');
+  menu.hidden = true;
+  await p.nodes.get("#queue-more").emit("click");
+  assert.equal(menu.hidden, false);
+  assert.equal(p.nodes.get("#queue-more").getAttribute("aria-expanded"), "true");
+  await p.keydown("Escape");
+  assert.equal(menu.hidden, true);
+});

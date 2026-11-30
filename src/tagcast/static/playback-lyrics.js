@@ -169,6 +169,8 @@ function setPlaybackLyricsNotice(notice) {
   playbackLyricsView.notice = notice;
   $("#visual-lyrics-message").textContent = playbackLyricsNoticeText();
   $("#visual-lyrics-message").classList.toggle("lyrics-ready-notice", Boolean(playbackLyricsView.data && !notice.errors?.length));
+  // Without lyrics the card shrinks to its status line, so Up next moves up.
+  $("#visual-player-lyrics").classList.toggle("lyrics-empty", !playbackLyricsView.data && !notice?.checking);
 }
 
 function playbackLyricsNoticeText() {

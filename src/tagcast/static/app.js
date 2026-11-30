@@ -682,6 +682,7 @@ function render() {
   if (typeof syncHistory === "function") syncHistory();
   if (typeof syncAudioDownloadsPage === "function") syncAudioDownloadsPage();
   if (typeof renderArtistPage === "function") renderArtistPage();
+  if (typeof renderGlobalSearch === "function") renderGlobalSearch();
 }
 
 function libraryCountsPending() { return Boolean(state.loading && !state.albums.length); }

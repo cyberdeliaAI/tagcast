@@ -335,3 +335,53 @@ body.artist-view #albums-page>.toolbar{margin-top:0}
   #album-page .album-cover-preview,#album-page .album-cover-preview .cover{width:160px;height:160px}
   #album-page .album-detail-info h1{font-size:30px}
 }
+
+/* Phase 6: Search everything results */
+.search-page{padding-bottom:40px}
+.search-page h2{font-size:20px;margin:0 0 12px}
+.search-page section{margin:0 0 28px}
+.search-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.search-section-head .text-action,.search-page .text-action{border:0;background:none;padding:0;color:var(--palette-link,var(--green));font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.search-top-row{display:grid;grid-template-columns:minmax(260px,420px) minmax(0,1fr);gap:28px;align-items:start}
+.search-top-card{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--palette-surface,#fff)}
+.search-top-card p{margin:8px 0 0;color:var(--muted);font-size:13px}
+.search-top-name{display:block;margin-top:14px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:30px;font-weight:700;text-align:left;cursor:pointer}
+.search-top-album{padding:0;border:0;background:none;width:110px}
+.search-top-album .cover{width:110px;height:110px}
+.search-avatar{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--palette-tint,#e2edd4);color:var(--ink);font-weight:700;font-size:14px}
+.search-avatar.large{width:96px;height:96px;font-size:32px}
+.search-artists{display:flex;flex-wrap:wrap;gap:10px}
+.search-artist{display:inline-flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;border:1px solid var(--line);border-radius:30px;background:var(--palette-surface,#fff);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.search-artist:hover{background:var(--palette-tint,#eef4e2)}
+.search-artist strong{display:block;font-size:14px}
+.search-artist small{display:block;color:var(--muted);font-size:12px}
+.search-songs{list-style:none;margin:0;padding:0}
+.search-song{display:grid;grid-template-columns:32px minmax(0,1.3fr) minmax(0,1fr) 56px;align-items:center;gap:12px;min-height:52px;padding:2px 8px;border-radius:8px}
+.search-song:hover{background:var(--palette-tint,#eef4e2)}
+.search-song-play{width:30px;height:30px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
+.search-song:hover .search-song-play{background:var(--palette-primary,var(--green));color:var(--palette-primary-ink,#fff)}
+.search-song-open{min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.search-song-open strong,.search-song-open small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search-song-open small,.search-song-album{color:var(--muted);font-size:13px}
+.search-song-album{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search-song-time{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+.search-via{display:inline-block;margin-left:6px;padding:0 8px;border:1px solid var(--palette-primary,var(--green));border-radius:10px;color:var(--palette-link,var(--green));font-size:11px;line-height:18px}
+.search-albums{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+@media(max-width:1100px){.search-top-row{grid-template-columns:1fr}.search-albums{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:760px){.search-song{grid-template-columns:32px minmax(0,1fr) 48px}.search-song-album{display:none}.search-albums{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Phase 6: Now playing without lyrics, and Up next. */
+#listening-lyrics-slot .visual-lyrics.lyrics-empty{height:auto;padding:10px 14px;gap:4px;flex-direction:row;flex-wrap:wrap;align-items:baseline}
+#listening-lyrics-slot .visual-lyrics.lyrics-empty .visual-lyrics-header{flex:none}
+#listening-lyrics-slot .visual-lyrics.lyrics-empty .visual-lyrics-lines,
+#listening-lyrics-slot .visual-lyrics.lyrics-empty footer:not(:has(button:not([hidden]))){display:none}
+#listening-lyrics-slot .visual-lyrics.lyrics-empty #visual-lyrics-message{flex:1;min-width:200px;margin:0;font-size:12px;color:var(--muted)}
+.queue-more{position:relative;display:inline-flex}
+.queue-more-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:30;min-width:200px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--palette-surface,#fff);color:var(--ink);box-shadow:0 12px 32px #0004}
+.queue-more-menu[hidden]{display:none}
+.queue-more-menu button{display:block;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
+.queue-more-menu button:hover,.queue-more-menu button:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.queue-more-menu .queue-menu-danger{color:var(--danger,#c0392b)}
+#now-playing-list [data-queue-position][draggable="true"]{cursor:grab}
+#now-playing-list .dragging{opacity:.45}
+#now-playing-list .drop-target{box-shadow:inset 0 2px 0 var(--accent)}
