@@ -4722,16 +4722,17 @@ test("browse counts include albums for all four groups and count a disc set once
   for (const [kind, key] of [["genres", "rock"], ["track-artists", "9"], ["composers", "55"], ["years", "2000"]]) {
     p.run(`showBrowse(${JSON.stringify(kind)})`); await settle();
     assert.equal(p.run(`browseView.rows.find(g => g.key === ${JSON.stringify(key)}).albums`), 1);
-    assert.match(p.nodes.get("#browse-list").innerHTML, /class="artist-card-count">1 album<\/span><small class="artist-card-tracks">2 tracks<\/small>/);
+    assert.match(p.nodes.get("#browse-list").innerHTML, ["genres", "years"].includes(kind) ? /class="browse-card-meta">1 album · 2 tracks<\/span>/
+      : /class="artist-card-count">1 album<\/span><small class="artist-card-tracks">2 tracks<\/small>/);
   }
   p.run('showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="artist-card-count">1 album<\/span><small class="artist-card-tracks">1 track<\/small>/);
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1 album · 1 track<\/span>/);
   p.run('state.albums = state.albums.map(a => ({...a, disc: 1})); resetBrowse(); showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="artist-card-count">2 albums<\/span><small class="artist-card-tracks">2 tracks<\/small>/, "Duplicate disc numbers stay separate");
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">2 albums · 2 tracks<\/span>/, "Duplicate disc numbers stay separate");
   const live = livePage(); await settle();
   live.setFetch(() => ({ok: true, json: async () => ({groups: [{key: "x", label: "Rock", tracks: 5000, albums: 1234}], total: 1, offset: 0})}));
   live.run('showBrowse("genres")'); await settle();
-  assert.match(live.nodes.get("#browse-list").innerHTML, /class="artist-card-count">1,234 albums<\/span><small class="artist-card-tracks">5,000 tracks<\/small>/);
+  assert.match(live.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1,234 albums · 5,000 tracks<\/span>/);
 });
 
 test("sidebar account status is compact, safe and preserves preview and snapshot explanations", async () => {
@@ -15571,4 +15572,22 @@ test("up next: queued tracks move around the current track, which stays playing;
   assert.equal(p.nodes.get("#queue-more").getAttribute("aria-expanded"), "true");
   await p.keydown("Escape");
   assert.equal(menu.hidden, true);
+});
+
+test("browse: one card for every label group, Years with decade sections, and no separate Decades tab", async () => {
+  const p = page(); await settle();
+  p.run('showBrowse("years")'); await settle();
+  const html = p.nodes.get("#browse-list").innerHTML;
+  assert.match(html, /class="library-section browse-decade-section" data-section="2010s"><span>2010s<\/span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="2010" data-browse-label="2010s">Explore the 2010s →<\/button>/);
+  assert.equal((html.match(/browse-decade-section/g) || []).length, p.json('new Set(browseView.rows.map(browseYearDecade)).size'), "One section per decade");
+  assert.match(html, /<strong>2011<\/strong><span class="browse-card-meta">1 album · 10 tracks<\/span>/);
+  const tabs = p.nodes.get("#browse-tabs").innerHTML;
+  assert.doesNotMatch(tabs, /data-section-tab="decades"/);
+  assert.match(tabs, /data-section-tab="years" aria-current="page">Years</);
+  await p.click({"[data-browse-kind]": {dataset: {browseKind: "decades", browseKey: "2010", browseLabel: "2010s"}}}); await settle();
+  assert.equal(p.location.hash, "#/decades/2010");
+  assert.equal(p.nodes.get("#browse-surprise").hidden, false, "The decade page keeps Surprise me again");
+  p.run('browseView.sort = "count"; renderBrowse()');
+  p.run('showBrowse("years", null, {sort: "count"})'); await settle();
+  assert.doesNotMatch(p.nodes.get("#browse-list").innerHTML, /browse-decade-section/, "Sorting by size has no sections");
 });

@@ -385,3 +385,22 @@ body.artist-view #albums-page>.toolbar{margin-top:0}
 #now-playing-list [data-queue-position][draggable="true"]{cursor:grab}
 #now-playing-list .dragging{opacity:.45}
 #now-playing-list .drop-target{box-shadow:inset 0 2px 0 var(--accent)}
+
+/* Phase 7: one label card for genres, tags, years and decades; Years with decade sections. */
+#browse-page .artists-grid .browse-label-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:6px;min-height:92px;padding:16px 18px;text-align:left}
+#browse-page .artists-grid .browse-label-card strong{grid-row:auto;display:block;width:100%;font-size:16px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#browse-list .browse-card-meta{font-size:12px;color:var(--muted);white-space:nowrap}
+#browse-list .browse-decade-section{display:flex;align-items:baseline;gap:14px;grid-column:1/-1}
+#browse-list .browse-decade-section:not(:first-child){margin-top:14px}
+#browse-list .browse-decade-section .text-action{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0}
+/* Overview: service status on one line, details on demand. */
+.service-status-card{padding:12px 18px}
+.service-status-card .service-status-heading{align-items:center;flex-wrap:wrap}
+.service-status-card .service-status-heading h2{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);flex:none}
+.service-status-card #service-status-content{flex:1;min-width:240px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.service-status-card #service-status-content>p{margin:0}
+.service-status-card .service-status-summary{margin:0}
+.service-status-card .service-status-note{flex-basis:100%;font-size:12px;order:3}
+.service-status-card .service-status-details{order:2}
+.service-status-card .service-status-details[open]{flex-basis:100%;order:4}
+.service-status-card .service-status-details>p{margin:10px 0 0;font-size:12px}
