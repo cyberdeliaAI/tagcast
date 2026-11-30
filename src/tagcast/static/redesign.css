@@ -404,3 +404,43 @@ body.artist-view #albums-page>.toolbar{margin-top:0}
 .service-status-card .service-status-details{order:2}
 .service-status-card .service-status-details[open]{flex-basis:100%;order:4}
 .service-status-card .service-status-details>p{margin:10px 0 0;font-size:12px}
+
+/* Phase 8: page menus ("New ▾", •••), the playlist header, theme tiles and the appearance switch. */
+body.has-trail .page-back{display:none}
+.page-menu-host{position:relative;display:inline-flex}
+.page-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:220px;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--palette-surface,#fff);color:var(--ink);box-shadow:0 12px 32px #0004;display:flex;flex-direction:column}
+.page-menu[hidden]{display:none}
+.page-menu button{display:block;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.page-menu button:hover:not(:disabled),.page-menu button:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.page-menu button:disabled{opacity:.5}
+.page-menu .page-menu-danger{color:var(--danger,#c0392b)}
+#collections-page .toolbar{align-items:center;flex-wrap:wrap;gap:10px}
+#collections-page .toolbar .collection-search,#collections-page .toolbar .clearable-field{flex:1;min-width:220px}
+.collection-header{align-items:flex-end}
+.collection-header .collection-meta{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.collection-header .album-detail-actions{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.button.primary:disabled,.button.primary[disabled]{opacity:1;background:transparent;color:var(--muted);border:1px dashed var(--line);box-shadow:none}
+.appearance-controls{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.appearance-switch{display:inline-flex;padding:2px;border:1px solid var(--line);border-radius:8px;gap:2px}
+.appearance-switch label{position:relative;display:inline-flex}
+.appearance-switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.appearance-switch span{padding:4px 10px;border-radius:6px;font-size:12px;cursor:pointer}
+.appearance-switch input:checked+span{background:var(--palette-primary,#2d654d);color:var(--palette-primary-ink,#fff)}
+.appearance-switch input:focus-visible+span{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
+.connection-menu .appearance-switch{border-color:var(--palette-shell-line,var(--line))}
+.theme-tiles-section h3+.appearance-switch{margin-bottom:18px}
+.theme-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:10px 0 18px}
+.theme-tile{position:relative;display:flex;flex-direction:column;gap:8px;padding:8px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.theme-tile input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.theme-tile:has(input:checked){border-color:var(--palette-primary,#2d654d);box-shadow:0 0 0 2px var(--palette-primary,#2d654d)}
+.theme-tile:has(input:focus-visible){outline:3px solid var(--palette-focus,#759345);outline-offset:2px}
+.theme-tile-preview{display:grid;grid-template-columns:28% 1fr;grid-template-rows:1fr 1fr;height:72px;border-radius:8px;overflow:hidden;background:var(--tile-paper)}
+.theme-tile-preview i{grid-row:1/3;background:var(--tile-sidebar);border-right:3px solid var(--tile-accent)}
+.theme-tile-preview b{margin:10px 10px 0;border-radius:4px;background:var(--tile-surface)}
+.theme-tile-preview b+b{margin:6px 40% 10px 10px;background:var(--tile-primary)}
+.theme-tile-name{font-size:13px;font-weight:600}
+.connection-menu .connection-menu-row:has(.appearance-switch){flex-direction:column;align-items:stretch;gap:6px}
+.connection-menu .appearance-controls{align-items:stretch}
+.connection-menu .appearance-switch label{flex:1}
+.connection-menu .appearance-switch span{flex:1;text-align:center}
+.connection-menu .appearance-controls .text-action{align-self:flex-end;font-size:11px}

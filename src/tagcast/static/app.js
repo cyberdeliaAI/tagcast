@@ -417,7 +417,6 @@ function openBrowseOptions(trigger, last = false) {
   const kind = trigger.dataset.browseOptions, same = browseChoices.trigger === trigger;
   closeBrowseOptions();
   if (same || !["albums", "artists"].includes(kind) || state.screen !== kind) return;
-  setThemeMenu(false);
   if (typeof closeQueueActions === "function") closeQueueActions();
   if (typeof closeAlbumActions === "function") closeAlbumActions();
   browseChoices.kind = kind; browseChoices.trigger = trigger; browseChoices.details = state.details;
@@ -2126,7 +2125,6 @@ function setConnectionMenu(open, restoreFocus = false) {
   connectionMenuOpen = open; menu.hidden = !open;
   button.setAttribute("aria-expanded", String(open));
   if (!open) {
-    if (typeof setThemeMenu === "function" && !$("#theme-menu").hidden) setThemeMenu(false);
     if (typeof setHeaderLanguageMenu === "function") setHeaderLanguageMenu(false);
     if (restoreFocus) button.focus();
   } else (menu.querySelector("button:not([hidden]):not(:disabled)") || button).focus?.({preventScroll: true});
@@ -2137,9 +2135,9 @@ document.addEventListener("click", event => {
   if (connectionMenuOpen && !event.target.closest?.(".connection-controls")) setConnectionMenu(false);
 });
 document.addEventListener("keydown", event => {
-  // An open theme or language list inside the menu closes first, on its own Escape.
+  // An open language list inside the menu closes first, on its own Escape.
   if (event.key !== "Escape" || !connectionMenuOpen || event.defaultPrevented
-    || !$("#theme-menu").hidden || $("#language-panel")?.hidden === false) return;
+    || $("#language-panel")?.hidden === false) return;
   event.preventDefault(); setConnectionMenu(false, true);
 });
 
@@ -2193,50 +2191,55 @@ document.addEventListener("click", event => {
   openEditor(set.map(a => String(a.id)));
 });
 
-// Appearance and colour palette are independent, local-only preferences.
+// Appearance and colour palette are independent, local-only preferences. The connection menu
+// holds the Light/Dark/Auto switch; colours are tiles in Settings > Appearance.
+const THEME_PALETTE_LABELS = {forest: "app.theme.forest", ocean: "app.theme.ocean", warm: "app.theme.warm", ibroadcast: "app.theme.ibroadcast", apple: "app.theme.apple", amber: "app.theme.amber"};
 function showTheme() {
   TagcastThemes.apply();
   const theme = document.documentElement.dataset.theme || "auto";
   const palette = document.documentElement.dataset.palette || "forest";
   const label = TagcastI18n.text({auto: "app.theme.auto", light: "app.theme.light", dark: "app.theme.dark"}[theme]);
-  const palettes = {forest: "app.theme.forest", ocean: "app.theme.ocean", warm: "app.theme.warm", ibroadcast: "app.theme.ibroadcast", apple: "app.theme.apple", amber: "app.theme.amber"};
   // A custom theme's name is the user's own text; built-in palette names follow the interface language.
-  const colour = TagcastThemes.active()?.name || (Object.hasOwn(palettes, palette) ? TagcastI18n.text(palettes[palette]) : undefined);
-  $("#theme-button").textContent = TagcastI18n.text("app.theme.button", {icon: {auto: "◐", light: "☀", dark: "☾"}[theme]});
-  $("#theme-button").title = TagcastI18n.text("app.theme.buttonTitle", {colour, appearance: label});
+  const colour = TagcastThemes.active()?.name || (Object.hasOwn(THEME_PALETTE_LABELS, palette) ? TagcastI18n.text(THEME_PALETTE_LABELS[palette]) : undefined);
+  $("#theme-menu").title = TagcastI18n.text("app.theme.buttonTitle", {colour, appearance: label});
   for (const value of ["auto", "light", "dark"]) $("#appearance-" + value).checked = theme === value;
-  for (const value of TagcastThemes.builtins) $("#palette-" + value).checked = !TagcastThemes.active() && palette === value;
-  const customFocus = document.activeElement?.dataset?.customThemeChoice !== undefined ? document.activeElement.value : null;
-  const custom = $("#theme-custom-list"), themes = TagcastThemes.snapshot().themes;
-  if (custom) custom.innerHTML = themes.length ? `<fieldset><legend>${TagcastI18n.html("app.theme.mine")}</legend>${themes.map(item => `<label><input type="radio" name="palette" value="${item.id}" data-custom-theme-choice ${item.id === TagcastThemes.active()?.id ? "checked" : ""}> ${escapeHtml(item.name)}</label>`).join("")}</fieldset>` : "";
-  if (customFocus) custom?.querySelector(`[value="${customFocus}"]`)?.focus({preventScroll: true});
+  renderThemeTiles();
 }
 
-function setThemeMenu(open, restoreFocus = false) {
-  $("#theme-menu").hidden = !open;
-  $("#theme-button").setAttribute("aria-expanded", String(open));
-  if (open) $("#appearance-" + (document.documentElement.dataset.theme || "auto")).focus();
-  else if (restoreFocus) $("#theme-button").focus();
+function themeTile(value, name, theme, checked, custom = false) {
+  const colours = TagcastThemes.colours(theme, TagcastThemes.mode());
+  const style = `--tile-sidebar:${colours.sidebar};--tile-paper:${colours.paper};--tile-surface:${colours.surface};--tile-primary:${colours.primary};--tile-accent:${colours.accent};--tile-ink:${colours.ink}`;
+  return `<label class="theme-tile"><input type="radio" name="palette" value="${escapeHtml(value)}" ${custom ? "data-custom-theme-choice" : `id="palette-${escapeHtml(value)}" data-palette-choice`} ${checked ? "checked" : ""}><span class="theme-tile-preview" aria-hidden="true" style="${style}"><i></i><b></b><b></b></span><span class="theme-tile-name">${escapeHtml(name)}</span></label>`;
 }
-$("#theme-button").addEventListener("click", () => setThemeMenu($("#theme-menu").hidden));
-document.addEventListener("click", event => { if (event.target.closest?.("[data-open-theme-editor]")) { setThemeMenu(false); showSettings("appearance"); } });
-$("#theme-menu").addEventListener("change", event => {
-  if (event.target.dataset.customThemeChoice !== undefined) {
-    try { TagcastThemes.activate(event.target.value); showTheme(); } catch { showTheme(); toast(TagcastI18n.text("app.theme.applyFailed")); }
-  } else if (event.target.dataset.appearanceChoice !== undefined) {
-    setColourAppearance(event.target.value);
-  } else if (event.target.dataset.paletteChoice !== undefined) {
-    const palette = setColourPalette(event.target.value);
+function themeTilesHtml() {
+  const active = TagcastThemes.active(), palette = document.documentElement.dataset.palette || "forest", themes = TagcastThemes.snapshot().themes;
+  return `<div class="theme-tiles">${TagcastThemes.builtins.map(base => themeTile(base, TagcastI18n.text(THEME_PALETTE_LABELS[base]), {base, light: {}, dark: {}}, !active && palette === base)).join("")}</div>`
+    + (themes.length ? `<h4>${TagcastI18n.html("app.theme.mine")}</h4><div class="theme-tiles" id="theme-custom-list">${themes.map(item => themeTile(item.id, item.name, item, item.id === active?.id, true)).join("")}</div>` : "");
+}
+function themeTilesPanel() {
+  return `<section class="theme-tiles-section" data-settings-category="appearance"><h3>${TagcastI18n.html("page.theme.appearance")}</h3><div class="appearance-switch" role="radiogroup" aria-label="${TagcastI18n.html("page.theme.appearance")}">${["auto", "light", "dark"].map(value => `<label><input type="radio" name="settings-appearance" value="${value}" data-appearance-choice ${(document.documentElement.dataset.theme || "auto") === value ? "checked" : ""}> <span>${TagcastI18n.html(`app.theme.${value}`)}</span></label>`).join("")}</div><h3>${TagcastI18n.html("page.theme.colour")}</h3><div id="theme-tiles" role="radiogroup" aria-label="${TagcastI18n.html("page.theme.colour")}">${themeTilesHtml()}</div></section>`;
+}
+function renderThemeTiles() {
+  const host = document.querySelector("#theme-tiles");
+  if (!host) return;
+  const focused = document.activeElement?.closest?.("#theme-tiles") ? document.activeElement.value : null;
+  host.innerHTML = themeTilesHtml();
+  if (focused) host.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  const theme = document.documentElement.dataset.theme || "auto";
+  for (const input of document.querySelectorAll("[data-appearance-choice]")) input.checked = input.value === theme;
+}
+
+document.addEventListener("click", event => { if (event.target.closest?.("[data-open-theme-editor]")) { setConnectionMenu(false); showSettings("appearance"); } });
+document.addEventListener("change", event => {
+  const target = event.target;
+  if (!target?.dataset) return;
+  if (target.dataset.customThemeChoice !== undefined) {
+    try { TagcastThemes.activate(target.value); showTheme(); } catch { showTheme(); toast(TagcastI18n.text("app.theme.applyFailed")); }
+  } else if (target.dataset.appearanceChoice !== undefined) {
+    setColourAppearance(target.value);
+  } else if (target.dataset.paletteChoice !== undefined) {
+    const palette = setColourPalette(target.value);
     try { localStorage.setItem("tagcast-palette", palette); } catch { /* private window */ }
-  }
-});
-document.addEventListener("click", event => {
-  if (!event.target.closest(".appearance-controls")) setThemeMenu(false);
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !$("#theme-menu").hidden) {
-    event.preventDefault();
-    setThemeMenu(false, true);
   }
 });
 
@@ -2254,7 +2257,6 @@ function setColourPalette(value) {
   return palette;
 }
 TagcastThemes.apply(); showTheme();
-setThemeMenu(false);
 
 // Image errors do not bubble. Capture them without weakening the desktop CSP.
 document.addEventListener("error", event => {

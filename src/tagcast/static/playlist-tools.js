@@ -36,9 +36,31 @@ function playlistBrowseItems(rows, folder = false) {
   return `<div class="playlist-list-wrap"><table class="playlist-list"><thead><tr><th>${TagcastI18n.html("playlistTools.list.playlist")}</th><th>${TagcastI18n.html("playlistTools.list.items")}</th><th>${TagcastI18n.html("playlistTools.list.totalTime")}</th>${folder ? `<th aria-label="${TagcastI18n.html("playlistTools.list.folderActions")}"></th>` : ""}</tr></thead><tbody>${rows.map(p => `<tr><td><button type="button" class="playlist-list-open" data-playlist-open="${escapeHtml(p.id)}" ${p.kind === "unavailable" ? "disabled" : ""}>${playlistCoverImage(p, true)}<span><strong>${escapeHtml(p.name)}</strong>${p.kind === "folder" ? folderLabel : p.kind === "unavailable" ? unavailableLabel : p.unavailable_count ? `<small>${TagcastI18n.html("playlistTools.list.unavailableTracks", {count: p.unavailable_count})}</small>` : ""}</span></button></td><td class="playlist-list-number">${p.kind === "folder" ? TagcastI18n.html("playlistTools.list.references", {count: p.count}) : p.kind === "unavailable" ? "–" : p.active_count ?? p.count}</td><td class="playlist-list-time">${p.kind === "folder" || p.kind === "unavailable" ? "–" : playlistDuration(p).replace(/^ · /, "") || "–"}</td>${folder ? `<td>${remove(p)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
+// "Paused imports" shows only when there are some: a chip with their count. The count is read
+// once per catalogue visit and again after an import is paused, resumed or removed.
+const pausedImports = {count: null, request: 0, session: ""};
+function pausedImportsChip() {
+  if (live() && (pausedImports.count === null || pausedImports.session !== state.connection.playback_session)) refreshPausedImportCount();
+  return pausedImports.count > 0 ? `<button type="button" class="filter-chip" data-csv-paused title="${TagcastI18n.html("playlistTools.catalogue.paused")}">${TagcastI18n.html("playlistTools.catalogue.pausedChip", {count: pausedImports.count})}</button>` : "";
+}
+async function refreshPausedImportCount() {
+  const request = ++pausedImports.request, session = state.connection.playback_session;
+  pausedImports.session = session; pausedImports.count = pausedImports.count ?? 0;
+  try {
+    const result = await api("/api/playlist-import/paused", {session});
+    if (request !== pausedImports.request || session !== state.connection.playback_session) return;
+    const count = (result.imports || []).filter(row => row.state === "paused").length;
+    if (count !== pausedImports.count) {
+      pausedImports.count = count;
+      if (state.screen === "playlists" && !collectionsView.playlist && collectionsView.data) renderPlaylistPage(collectionsView.data);
+    }
+  } catch { /* the chip stays hidden; the dialog reports errors when opened */ }
+}
+function forgetPausedImportCount() { pausedImports.count = null; pausedImports.request += 1; }
+
 function playlistCataloguePage(data) {
   const search = TagcastI18n.html("playlistTools.catalogue.search"), folder = data.playlists[0]?.kind === "folder";
-  return `<div class="page-intro"><div><h1>${TagcastI18n.html("playlistTools.catalogue.heading")}<span>.</span></h1><p>${TagcastI18n.html("playlistTools.catalogue.intro")}</p></div></div><div class="toolbar">${clearableSearchInput("collection-search", `class="collection-search" placeholder="${search}" aria-label="${search}"`, collectionsView.query)}<button class="button" data-playlist-create>${TagcastI18n.html("playlistTools.catalogue.create")}</button><button class="button" data-folder-create>${TagcastI18n.html("playlistTools.catalogue.createFolder")}</button><button class="button" data-csv-import>${TagcastI18n.html("playlistTools.catalogue.importCsv")}</button><button class="button" data-playlist-url>${TagcastI18n.html("playlistTools.catalogue.url")}</button><button class="button" data-csv-paused>${TagcastI18n.html("playlistTools.catalogue.paused")}</button>${playlistViewControls()}</div><p>${TagcastI18n.html(folder ? "playlistTools.catalogue.folders" : "playlistTools.catalogue.playlists", {count: data.total})}</p>${data.playlists.length ? playlistBrowseItems(data.playlists) : `<p class="muted">${TagcastI18n.html("playlistTools.catalogue.empty")}</p>`}${collectionPages(data.total, 100)}`;
+  return `<div class="page-intro"><div><h1>${TagcastI18n.html("playlistTools.catalogue.heading")}<span>.</span></h1><p>${TagcastI18n.html("playlistTools.catalogue.intro")}</p></div></div><div class="toolbar">${clearableSearchInput("collection-search", `class="collection-search" placeholder="${search}" aria-label="${search}"`, collectionsView.query)}${pausedImportsChip()}${playlistViewControls()}<span class="page-menu-host"><button type="button" class="button primary" data-menu-toggle aria-haspopup="menu" aria-expanded="false">${TagcastI18n.html("playlistTools.catalogue.new")} <span aria-hidden="true">▾</span></button><span class="page-menu" role="menu" hidden><button type="button" role="menuitem" data-playlist-create>${TagcastI18n.html("playlistTools.catalogue.create")}</button><button type="button" role="menuitem" data-folder-create>${TagcastI18n.html("playlistTools.catalogue.createFolder")}</button><button type="button" role="menuitem" data-csv-import>${TagcastI18n.html("playlistTools.catalogue.importCsv")}</button><button type="button" role="menuitem" data-playlist-url>${TagcastI18n.html("playlistTools.catalogue.url")}</button></span></span></div><p>${TagcastI18n.html(folder ? "playlistTools.catalogue.folders" : "playlistTools.catalogue.playlists", {count: data.total})}</p>${data.playlists.length ? playlistBrowseItems(data.playlists) : `<p class="muted">${TagcastI18n.html("playlistTools.catalogue.empty")}</p>`}${collectionPages(data.total, 100)}`;
 }
 
 function playlistFolderPage(data) {
@@ -213,3 +235,8 @@ document.addEventListener("click", event => {
 });
 
 $("#playlist-dialog").addEventListener("close", invalidatePlaylistFolder);
+// Pausing, resuming or removing an import happens in its dialog; count again once it closes.
+$("#playlist-import").addEventListener("close", () => {
+  forgetPausedImportCount();
+  if (state.screen === "playlists" && !collectionsView.playlist && collectionsView.data && !collectionsView.data.is_folder) renderPlaylistPage(collectionsView.data);
+});

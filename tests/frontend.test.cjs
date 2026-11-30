@@ -6371,12 +6371,12 @@ test("colour palettes persist independently of appearance without requests or pl
   await settle();
   assert.equal(p.run('document.documentElement.dataset.palette'), "ibroadcast");
   assert.equal(p.run('document.documentElement.dataset.theme'), "dark");
-  assert.equal(p.nodes.get("#palette-ibroadcast").checked, true);
+  assert.equal(paletteTileChecked(p, "ibroadcast"), true);
   p.run(`player.queue = [{id:"900",title:"Playing",artist:"Artist"}]; player.index=0;
     $("#audio").src="/api/stream/900?quality=128"; $("#audio").currentTime=27; $("#audio").paused=false;`);
   const requests = p.requests.length, history = p.history.length, queue = p.json("player.queue");
   for (const palette of ["ocean", "warm", "ibroadcast", "apple", "forest"]) {
-    await p.nodes.get("#theme-menu").emit("change", {target: {value: palette, dataset: {paletteChoice: ""}}});
+    await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: palette, dataset: {paletteChoice: ""}}});
     assert.equal(p.run('document.documentElement.dataset.palette'), palette === "forest" ? undefined : palette);
     assert.equal(storage["tagcast-palette"], palette);
     assert.equal(p.run('document.documentElement.dataset.theme'), "dark");
@@ -6386,14 +6386,14 @@ test("colour palettes persist independently of appearance without requests or pl
     assert.deepEqual(p.json("player.queue"), queue);
   }
   p.run('setColourPalette("warm")');
-  await p.nodes.get("#theme-menu").emit("change", {target: {value: "auto", dataset: {appearanceChoice: ""}}});
+  await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: "auto", dataset: {appearanceChoice: ""}}});
   assert.equal(p.run('document.documentElement.dataset.theme'), undefined, "Auto follows the OS through CSS");
   assert.equal(p.run('document.documentElement.dataset.palette'), "warm");
   assert.equal(storage["tagcast-theme"], "auto");
   assert.equal(p.requests.length, requests);
   assert.equal(p.history.length, history);
   const reloaded = page({storage});
-  assert.equal(reloaded.nodes.get("#palette-warm").checked, true);
+  assert.equal(paletteTileChecked(reloaded, "warm"), true);
   assert.equal(reloaded.run('document.documentElement.dataset.theme'), undefined);
 });
 
@@ -6407,7 +6407,7 @@ test("appearance restores before scripts load and invalid or unavailable storage
     const tone = palette === "apple" ? "light" : "dark";
     assert.deepEqual(document.documentElement.dataset, {theme:"light",palette,shellTone:tone,playerTone:tone});
     const p = page({storage:{"tagcast-palette":palette}});
-    assert.equal(p.nodes.get("#palette-" + palette).checked, true);
+    assert.equal(paletteTileChecked(p, palette), true);
   }
   const p = page({storage:{"tagcast-palette":"bad\" injected", "tagcast-theme":"bad"}});
   assert.equal(p.run('document.documentElement.dataset.palette'), undefined);
@@ -6416,36 +6416,38 @@ test("appearance restores before scripts load and invalid or unavailable storage
   vm.runInNewContext(source, {document, localStorage: {getItem() {throw Error("Blocked");}}});
   assert.deepEqual(document.documentElement.dataset, {shellTone:"dark",playerTone:"dark"});
   p.run('localStorage.setItem = () => {throw Error("Blocked")};');
-  await p.nodes.get("#theme-menu").emit("change", {target: {value: "ocean", dataset: {paletteChoice: ""}}});
+  await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: "ocean", dataset: {paletteChoice: ""}}});
   assert.equal(p.run('document.documentElement.dataset.palette'), "ocean");
-  await p.nodes.get("#theme-menu").emit("change", {target: {value: "invalid", dataset: {paletteChoice: ""}}});
-  assert.equal(p.nodes.get("#palette-forest").checked, true);
+  await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: "invalid", dataset: {paletteChoice: ""}}});
+  assert.equal(paletteTileChecked(p, "forest"), true);
   assert.equal(p.run('document.documentElement.dataset.palette'), undefined);
 });
 
 
-test("the unified theme disclosure opens without changing choices, supports Escape and closes outside", async () => {
+function paletteTileChecked(p, palette) {
+  return new RegExp(`value="${palette}" id="palette-${palette}" data-palette-choice checked`).test(p.run("themeTilesHtml()"));
+}
+
+test("appearance: the connection menu holds a Light/Dark/Auto switch and Settings shows colour tiles", async () => {
   const p = page({storage:{"tagcast-theme":"dark", "tagcast-palette":"ocean"}});
   await settle();
   const history = p.history.length, requests = p.requests.length;
-  await p.nodes.get("#theme-button").emit("click");
-  assert.equal(p.nodes.get("#theme-menu").hidden, false);
-  assert.equal(p.nodes.get("#theme-button").getAttribute("aria-expanded"), "true");
-  assert.equal(p.run('document.activeElement === $("#appearance-dark")'), true);
-  assert.equal(p.run('document.documentElement.dataset.theme'), "dark");
-  await p.nodes.get("#theme-menu").emit("change", {target: {value: "light", dataset: {appearanceChoice: ""}}});
-  assert.equal(p.run('document.documentElement.dataset.palette'), "ocean");
+  assert.equal(p.nodes.get("#appearance-dark").checked, true);
+  await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: "light", dataset: {appearanceChoice: ""}}});
+  assert.equal(p.run('document.documentElement.dataset.theme'), "light");
+  assert.equal(p.run('document.documentElement.dataset.palette'), "ocean", "The switch never changes the colour");
   assert.equal(p.nodes.get("#appearance-light").checked, true);
-  await p.emitDocument("keydown", {key:"Escape", preventDefault() {this.defaultPrevented = true;}});
-  assert.equal(p.nodes.get("#theme-menu").hidden, true);
-  assert.equal(p.run('document.activeElement === $("#theme-button")'), true);
-  await p.nodes.get("#theme-button").emit("click");
-  await p.click({});
-  assert.equal(p.nodes.get("#theme-menu").hidden, true);
-  assert.equal(p.nodes.get("#theme-button").getAttribute("aria-expanded"), "false");
-  assert.equal(p.history.length, history);
+  const tiles = p.run("themeTilesPanel()");
+  assert.match(tiles, /data-settings-category="appearance"/);
+  assert.equal((tiles.match(/class="theme-tile"/g) || []).length, p.run("TagcastThemes.builtins.length"));
+  assert.match(tiles, /value="ocean" id="palette-ocean" data-palette-choice checked><span class="theme-tile-preview" aria-hidden="true" style="--tile-sidebar:#[0-9a-f]{6}/);
+  await p.click({"[data-open-theme-editor]": {}});
+  assert.equal(p.run("state.screen"), "settings");
+  assert.equal(p.run("settingsView.category"), "appearance");
+  assert.equal(p.history.length, history + 1);
   assert.equal(p.requests.length, requests);
 });
+
 
 test("disc sets require matching album years and active upload date sets after detail summarization", async () => {
   const p = livePage(); await settle();
@@ -9468,7 +9470,7 @@ test('playlist browsing shows native covers and folders without treating folder 
     playlists:[{id:'81',name:'Eighties',kind:'playlist',count:5,artwork:'https://example.invalid/cover.jpg'}, {id:'999',name:'Unavailable playlist',kind:'unavailable',count:0}]}
     : {playlists:[{id:'40',name:'Decades',kind:'folder',count:2},{id:'82',name:'Covered',kind:'playlist',count:2,artwork:'https://example.invalid/list.jpg'}],total:2,offset:0}}));
   p.run('showCollections("playlists")'); await settle();
-  assert.match(p.requests.at(-1).url,/browse=1/);
+  assert.match(p.requests.filter(r=>!r.url.includes('/api/playlist-import/paused')).at(-1).url,/browse=1/);
   assert.match(p.nodes.get('#collections-page').innerHTML,/Create folder/);
   assert.match(p.nodes.get('#collections-page').innerHTML,/list.jpg/);
   p.run('showCollections("playlists","40")'); await settle();
@@ -9477,7 +9479,7 @@ test('playlist browsing shows native covers and folders without treating folder 
   assert.match(html,/data-folder-remove="999"/);
   assert.doesNotMatch(html,/data-playlist-play|data-playlist-edit|data-playlist-position/);
   assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,history:state.history})'),before);
-  assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
+  assert.equal(p.requests.filter(r=>r.options?.method==='POST' && !r.url.includes('/api/playlist-import/paused')).length,0, 'Only the read of the paused import count is a POST');
 });
 
 test('folder creation is reviewed and confirmed independently of metadata and playback', async () => {
@@ -12323,7 +12325,7 @@ test('custom themes keep the Theme menu safe and do not turn appearance edits in
  const theme={id:'custom-test1234',name:'<img src=x onerror=alert(1)>',base:'ocean',light:{paper:'#eeeeee'},dark:{paper:'#102030'}};
  const p=page({storage:{'tagcast-custom-themes':JSON.stringify({version:1,active:theme.id,themes:[theme]})}});await settle();
  assert.equal(p.run('document.documentElement.dataset.customTheme'),theme.id);
- assert.match(p.nodes.get('#theme-custom-list').innerHTML,/&lt;img/);assert.doesNotMatch(p.nodes.get('#theme-custom-list').innerHTML,/<img/);
+ assert.match(p.run('themeTilesHtml()'),/&lt;img/);assert.doesNotMatch(p.run('themeTilesHtml()'),/<img/);
  const posts=p.requests.filter(r=>r.options?.method==='POST').length;
  p.run('showSettings("appearance");themeEditorColour("paper","#203040",false);');
  assert.equal(p.run('themeEditorDirty()'),true);assert.equal(p.run('settingsView.dirty'),false);
@@ -12379,8 +12381,8 @@ test('sidebar icon editing is optional, preview-only and resets to state-depende
 
 test('Apple Music Classic remains a built-in palette and icon reset restores its base colour',async()=>{
  const p=page({storage:{'tagcast-palette':'apple','tagcast-theme':'light'}});await settle();
- assert.equal(p.run('TagcastThemes.builtins.includes("apple")'),true);assert.equal(p.nodes.get('#palette-apple').checked,true);
- assert.match(p.nodes.get('#theme-button').title,/Apple Music Classic/);
+ assert.equal(p.run('TagcastThemes.builtins.includes("apple")'),true);assert.equal(paletteTileChecked(p,'apple'),true);
+ assert.match(p.nodes.get('#theme-menu').title,/Apple Music Classic/);
  p.run('showSettings("appearance");themeEditorLoad(themeEditorBase("apple"));themeEditorView.mode="light";renderThemeEditor()');
  assert.match(p.run('themeRoleControl("nav-icon")'),/restore this palette(?:'|&#39;)s icon colour/);
  p.run('themeEditorColour("nav-icon","#123456",false);themeEditorColour("nav-icon","",false)');
@@ -12922,9 +12924,7 @@ test("header language: opening is read-only, offers autonyms and dismisses with 
   assert.equal(p.nodes.get("#language-code").textContent, "EN");
   assert.equal(button.getAttribute("aria-label"), "Choose interface language (English)");
   for (const name of ["English", "Nederlands", "Deutsch", "Français", "Español", "日本語", "Automatic · follow system"]) assert.ok(menu.innerHTML.includes(name));
-  p.run('setThemeMenu(true)');
   await button.emit("click");
-  assert.equal(p.nodes.get("#theme-menu").hidden, true);
   assert.equal(p.nodes.get("#language-panel").hidden, false);
   assert.equal(button.getAttribute("aria-expanded"), "true");
   let prevented = false;
@@ -15590,4 +15590,44 @@ test("browse: one card for every label group, Years with decade sections, and no
   p.run('browseView.sort = "count"; renderBrowse()');
   p.run('showBrowse("years", null, {sort: "count"})'); await settle();
   assert.doesNotMatch(p.nodes.get("#browse-list").innerHTML, /browse-decade-section/, "Sorting by size has no sections");
+});
+
+test("playlists: one New menu, a paused imports chip only when there are some, and a playlist header with Play, Shuffle and •••", async () => {
+  const p = page(); await settle();
+  p.run('state.mode = "live"; state.connection.playback_session = "menus"');
+  let paused = [];
+  p.setFetch(url => ({ok: true, json: async () => url.startsWith("/api/playlist-import/paused") ? {imports: paused, limit: 20}
+    : url.includes("id=81") ? {id: "81", name: "Road trip", description: "", tracks: ["100"], rows: [], total: 12, offset: 0, duration: 2400, duration_missing: 0}
+    : {playlists: [{id: "81", name: "Road trip", kind: "playlist", count: 12}], total: 1, offset: 0}}));
+  p.run('showCollections("playlists")'); await settle();
+  let html = p.nodes.get("#collections-page").innerHTML;
+  assert.match(html, /data-menu-toggle aria-haspopup="menu" aria-expanded="false">New <span aria-hidden="true">▾<\/span><\/button><span class="page-menu" role="menu" hidden><button type="button" role="menuitem" data-playlist-create>Create playlist…<\/button><button type="button" role="menuitem" data-folder-create>Create folder…<\/button><button type="button" role="menuitem" data-csv-import>Import CSV…<\/button><button type="button" role="menuitem" data-playlist-url>Playlist URL…<\/button><\/span>/);
+  assert.doesNotMatch(html, /data-csv-paused/, "No paused imports, no chip");
+  paused = [{id: "a", state: "paused"}, {id: "b", state: "paused"}, {id: "c", state: "submitted"}];
+  p.run("forgetPausedImportCount(); renderPlaylistPage(collectionsView.data)"); await settle();
+  assert.match(p.nodes.get("#collections-page").innerHTML, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button>/);
+  const posts = p.requests.filter(r => r.options?.method === "POST" && !r.url.includes("/api/playlist-import/paused")).length;
+  assert.equal(posts, 0);
+  p.run('showCollections("playlists", "81")'); await settle();
+  html = p.nodes.get("#collections-page").innerHTML;
+  assert.match(html, /class="page-intro playlist-intro collection-header">[\s\S]*<div class="eyebrow">Playlist<\/div><h1>Road trip<\/h1><p class="collection-meta">12 tracks/);
+  assert.match(html, /data-playlist-play >▶ Play playlist<\/button><button type="button" class="button primary" data-playlist-shuffle >Shuffle playlist/);
+  assert.match(html, /aria-label="More playlist actions"[^>]*>•••<\/button><span class="page-menu" role="menu" hidden>[\s\S]*data-playlist-edit[\s\S]*data-playlist-reorder[\s\S]*data-playlist-add-queue[\s\S]*class="page-menu-danger" data-playlist-delete>Delete playlist…<\/button><\/span>/);
+  assert.doesNotMatch(html, /class="button danger" data-playlist-delete/, "Delete no longer sits next to Play");
+});
+
+test("page menus open on their button, close again and return focus on Escape", async () => {
+  const p = page(); await settle();
+  const menu = {hidden: true, classList: {contains: name => name === "page-menu"}, querySelector: () => null};
+  const attributes = {"aria-expanded": "false"};
+  const toggle = {nextElementSibling: menu, getAttribute: key => attributes[key], setAttribute: (key, value) => { attributes[key] = value; }, focused: false, focus() { this.focused = true; }};
+  p.run("globalThis").__toggle = toggle;
+  p.run("setPageMenu(__toggle, true)");
+  assert.equal(menu.hidden, false);
+  assert.equal(attributes["aria-expanded"], "true");
+  p.run("setPageMenu(__toggle, false, true)");
+  assert.equal(menu.hidden, true);
+  assert.equal(attributes["aria-expanded"], "false");
+  assert.equal(toggle.focused, true, "Escape returns focus to the button");
+  p.run("setPageMenu({nextElementSibling: {classList: {contains: () => false}}}, true)");
 });

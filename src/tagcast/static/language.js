@@ -36,7 +36,6 @@ function setHeaderLanguageMenu(open, restoreFocus = false) {
   panel.hidden = !open; menu.hidden = !open;
   button.setAttribute("aria-expanded", String(open));
   if (open) {
-    setThemeMenu(false);
     menu.querySelector('[aria-checked="true"]')?.focus({preventScroll: true});
   } else if (restoreFocus) button.focus({preventScroll: true});
 }

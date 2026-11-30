@@ -180,6 +180,7 @@ function settingsContentMarkup() {
     + (typeof playbackLyricsSettings === "function" ? playbackLyricsSettings() : "")
     + (typeof visualizerSettings === "function" ? visualizerSettings() : "")
     + (typeof gaplessSettings === "function" ? gaplessSettings() : "")
+    + (typeof themeTilesPanel === "function" ? themeTilesPanel() : "")
     + themeEditorPanel()
     + (typeof listDisplaySettingsPanel === "function" ? listDisplaySettingsPanel() : "")
     + sidebarSettingsPanel()
