@@ -8658,7 +8658,7 @@ test('album menu counts merged albums in the current artist scope and keeps sear
     ['sort:artist','sort:artist_za','sort:title','sort:title_za','sort:random','sort:year','sort:newest','sort:rating_high','sort:rating_low','sort:uploaded_newest','sort:uploaded_oldest']);
   p.run(`chooseBrowseOption('sort:title_za'); $('#filter').value='cover';
     state.albums=state.albums.map(a=>({...a,no_cover:0})); render(); openBrowseOptions($('#albums-browse-options'));`);
-  assert.doesNotMatch(p.nodes.get('#browse-options-menu').innerHTML,/filter:cover/);
+  assert.match(p.nodes.get('#browse-options-menu').innerHTML,/aria-checked="true" data-browse-choice="filter:cover"[^>]*>.*? · 0<\/span>/);
   assert.equal(p.nodes.get('#filter').value,'cover','A selected filter survives results disappearing');
   assert.equal(p.nodes.get('#search').value,'no matches');
   p.run('chooseBrowseOption("filter:all")');
@@ -15448,18 +15448,9 @@ test("shared formatting: sort keys, initials, durations, sizes, dates and chart 
   assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(7))')), [0, 2, 4, 6, 8]);
 });
 
-test('album lists: filter chips, sections with a jump index, selection mode and one Long lists setting', async () => {
+test('album lists: sections with a jump index, selection mode and one Long lists setting', async () => {
   const p = livePage(); await settle();
   p.run('showScreen("albums"); render()');
-  const chips = p.nodes.get('#albums-chips').innerHTML;
-  assert.match(chips, /data-filter-chip="albums:all" aria-pressed="true"/);
-  assert.doesNotMatch(chips, /filter-chip-count">0</, 'Checks without matches have no chip');
-  const missing = p.run('Object.keys(FILTERS).find(key => key !== "all" && albumShelf().some(FILTERS[key][1]))');
-  await p.click({'[data-filter-chip]': {dataset: {filterChip: `albums:${missing}`}}});
-  assert.equal(p.nodes.get('#filter').value, missing);
-  assert.match(p.nodes.get('#albums-chips').innerHTML, new RegExp(`data-filter-chip="albums:${missing}" aria-pressed="true"`));
-  await p.click({'[data-filter-chip]': {dataset: {filterChip: 'albums:all'}}});
-
   // Name sorts get letter sections; a year sort gets decades; Random has none.
   assert.equal(p.run('albumSections.list.length > 0'), true);
   assert.match(p.nodes.get('#albums').innerHTML, /<h3 class="library-section" data-section="[A-Z#]">/);

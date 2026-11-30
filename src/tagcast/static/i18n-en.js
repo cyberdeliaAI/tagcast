@@ -1580,7 +1580,6 @@ globalThis.TagcastI18nEnglish = Object.freeze({
   "library.card.album": "album",
   "library.card.edition": "edition",
   "library.card.yearUnknown": "Year unknown",
-  "library.chips.label": "Smart filters",
   "library.cover.enlarge": "Double-click to enlarge the cover",
   "library.cover.placeholder": "TAGCAST / PLACEHOLDER",
   "library.coverSize.label": "Cover size",

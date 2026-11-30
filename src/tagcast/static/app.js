@@ -379,14 +379,13 @@ function syncBrowseChoices(kind, filters, sorts, defaultSort) {
   const filter = filters.find(option => option.value === inputs.filter.value);
   const options = [
     ...Object.entries(sorts).map(([value, label]) => ({key: `sort:${value}`, label, selected: value === inputs.sort.value})),
-    ...filters.filter(option => option.value === "all" || option.count > 0).map(option => ({
-      key: `filter:${option.value}`, label: option.count ? TagcastI18n.text("library.browse.optionCount", {label: option.label, count: option.count}) : option.label,
+    ...filters.filter(option => option.value === "all" || option === filter || option.count > 0).map(option => ({
+      key: `filter:${option.value}`, label: !libraryCountsPending() ? TagcastI18n.text("library.browse.optionCount", {label: option.label, count: option.count}) : option.label,
       selected: option.value === inputs.filter.value, disabled: Boolean(option.disabled)})),
   ];
   browseChoices.views.set(kind, options);
-  if (typeof renderFilterChips === "function") renderFilterChips(kind, filters, inputs.filter.value);
   const trigger = $(`#${kind}-browse-options`);
-  const label = `<span><strong>${TagcastI18n.html("workspace.filters")}</strong><small>${escapeHtml(filter.label)}</small></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
+  const label = `<span><strong>${TagcastI18n.html("workspace.filters")}</strong><small id="${kind}-current-filter">${escapeHtml(filter.label)}</small></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
   if (trigger.innerHTML !== label) trigger.innerHTML = label;
   if (typeof syncWorkspaceSort === "function") syncWorkspaceSort(kind);
   if (browseChoices.kind === kind) {
