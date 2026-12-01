@@ -1,5 +1,9 @@
 # Screenshot refresh checklist
 
+## Tagcast 2.0.0 — 2 December 2026
+
+The [ten macOS screenshots](screenshots/2026-12-02-2.0.0/README.md) cover Now playing, Up next, album and artist browsing, biographies, similar artists, genres and Health. The gallery includes the original filenames and checksums.
+
 ## Tagcast 1.7.0 — illustrated manual published, 11 November 2026
 
 The [illustrated 1.7.0 PDF](https://github.com/cyberdeliaAI/tagcast/wiki/PDF-manual) is complete: 52 pages, clickable contents and bookmarks. The maintainer approved reusing useful older screenshots. No further capture round is required for this edition. Captions identify earlier interfaces; the original 1.4.0 PDF remains available as a historical edition.

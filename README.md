@@ -115,10 +115,9 @@ MP3 128 kbps.
 
 ## See Tagcast in action
 
-![Pet Shop Boys in Now playing with album artwork, stereo meters, synchronised LRCLIB lyrics, the queue and compact player.](docs/screenshots/2026-11-11-interface/now-playing-lyrics-queue.png)
+![The Cowsills’ “On My Side” playing alongside synchronised lyrics, the play queue and the player bar.](docs/screenshots/2026-12-02-2.0.0/now-playing-lyrics-queue.png)
 
-*Now playing in Tagcast 1.7.0, captured on 11 November 2026. More screenshots are in
-the [Wiki gallery](https://github.com/cyberdeliaAI/tagcast/wiki/Screenshots).*
+*Now playing in Tagcast 2.0.0. Explore [ten screenshots of the redesigned interface](docs/screenshots/2026-12-02-2.0.0/README.md) or visit the [Wiki gallery](https://github.com/cyberdeliaAI/tagcast/wiki/Screenshots).*
 
 <a id="screenshots"></a>
 
