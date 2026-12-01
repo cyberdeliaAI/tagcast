@@ -42,7 +42,7 @@ body.audio-playing .nav-equaliser~b{margin-left:8px}
 @keyframes nav-equaliser{from{height:25%}to{height:100%}}
 
 /* Account actions and workspace preferences in the sidebar footer */
-.sidebar-bottom{position:relative;padding:10px 0 0;margin-top:8px;font-size:12px}
+.sidebar-bottom{position:relative;border-top:0;padding:10px 0 0;margin-top:8px;font-size:12px}
 .connection-status{display:flex;align-items:center;min-width:0;min-height:32px;padding:4px 6px;border:0;border-radius:6px;background:none;color:var(--palette-shell-ink,#dce7de);font:inherit;text-align:left;cursor:pointer}
 .connection-status:hover{background:var(--palette-shell-active,#344b3d)}
 .connection-status .status-dot{flex:none;width:8px;height:8px;margin-right:8px}
@@ -200,17 +200,26 @@ body:not(.selecting) #albums-page>.album-actions:not(:has(>button:not([hidden]))
 #recently-played-page>.results-line{margin:4px 0 8px}
 
 /* Section headers and the jump index */
-.library-section{grid-column:1/-1;display:flex;align-items:center;gap:16px;margin:10px 0 -8px;font-size:22px;font-weight:700;line-height:1.2;color:var(--ink);scroll-margin-top:16px}
+.library-section{grid-column:1/-1;display:flex;align-items:center;gap:16px;margin:10px 0 -8px;font-size:22px;font-weight:700;line-height:1.2;color:var(--ink)}
 .library-section::after{content:"";flex:1;height:1px;background:var(--line)}
 .library-section:first-child{margin-top:0}
-.library-section-row th{padding:16px 10px 6px;text-align:left;font-size:16px;font-weight:700;color:var(--ink);border-bottom:1px solid var(--line);scroll-margin-top:16px}
-.jump-index{position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:1px;max-height:calc(100dvh - 200px);overflow:auto;scrollbar-width:none}
+.library-section-row th{padding:16px 10px 6px;text-align:left;font-size:16px;font-weight:700;color:var(--ink);border-bottom:1px solid var(--line)}
+.jump-index{position:sticky;align-self:start;top:50dvh;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:1px;max-height:calc(100dvh - 200px);overflow:auto;scrollbar-width:none}
 .jump-index[hidden]{display:none}
 .jump-index button{min-width:24px;min-height:18px;padding:0 4px;border:0;border-radius:5px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:600;line-height:18px;cursor:pointer}
 .jump-index button:hover:not(:disabled){background:var(--palette-tint,color-mix(in srgb,var(--green) 12%,var(--white)));color:var(--ink)}
 .jump-index button:disabled{opacity:.35;cursor:default}
-body.now-playing-open .jump-index{right:366px}
-main:has(.jump-index:not([hidden])) #albums{padding-right:18px}
+@media(min-width:761px){
+  .indexed-albums:has(.jump-index:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px}
+  .indexed-albums>#albums{grid-column:1;grid-row:1;min-width:0}
+  .indexed-albums>.jump-index{grid-column:2;grid-row:1}
+}
+/* The open panel overlays the right edge at intermediate widths. */
+@media(min-width:761px) and (max-width:1199px){
+  body.now-playing-open .indexed-albums:has(.jump-index:not([hidden])){grid-template-columns:max-content minmax(0,1fr)}
+  body.now-playing-open .indexed-albums>.jump-index{grid-column:1}
+  body.now-playing-open .indexed-albums>#albums{grid-column:2}
+}
 
 /* Selection mode */
 body:not(.selecting) #albums .album-select,body:not(.selecting) #albums .col-check,body:not(.selecting) .album-page-selection,body:not(.selecting) #selection-help{display:none}
@@ -304,8 +313,8 @@ body:not([data-artist-tab="about"]) #artist-biography,body:not([data-artist-tab=
 .artist-biography-text p{margin:0 0 .7em}
 .artist-biography-more{display:block;margin:8px 0 4px;padding:0;border:0;background:none;color:var(--palette-link,var(--green));font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 /* Tabs: About and Similar show their panel full width; Albums shows the grid. */
-body[data-artist-tab="about"] #albums-page>:is(.toolbar,.results-line,#albums-jump,#albums,#pagination),
-body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,#albums-jump,#albums,#pagination){display:none!important}
+body[data-artist-tab="about"] #albums-page>:is(.toolbar,.results-line,.indexed-albums,#pagination),
+body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,.indexed-albums,#pagination){display:none!important}
 @media(max-width:760px){
   body.artist-view #albums-page>.page-intro{grid-template-columns:1fr;row-gap:14px}
   body.artist-view #artist-panel,body.artist-view #albums-page>.page-intro>div:first-child{grid-column:1;grid-row:auto}

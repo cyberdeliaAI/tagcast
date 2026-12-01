@@ -76,9 +76,13 @@ function jumpToAlbumSection(label) {
     if (page !== state.page) { state.page = page; render(); }
   }
   const target = document.querySelector(`#albums [data-section="${CSS.escape(label)}"]`);
-  target?.scrollIntoView?.({block: "start"});
-  target?.setAttribute?.("tabindex", "-1");
-  target?.focus?.({preventScroll: true});
+  if (!target) return;
+  const toolbar = $("#albums-page > .toolbar");
+  const inset = getComputedStyle(toolbar).position === "sticky" ? toolbar.getBoundingClientRect().height : 0;
+  target.style.scrollMarginTop = `${inset + 16}px`;
+  target.scrollIntoView({block: "start"});
+  target.setAttribute("tabindex", "-1");
+  target.focus({preventScroll: true});
 }
 document.addEventListener("click", event => {
   const jump = event.target.closest?.("[data-jump]");

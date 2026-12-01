@@ -368,7 +368,8 @@ function renderBrowse() {
   $("#browse-results").textContent = state.loading || browseView.loading ? TagcastI18n.text("common.loading") : browseView.error ? ""
     : surprise ? TagcastI18n.text("browse.results.random", {count: rows.length, total: browseView.total})
     : TagcastI18n.text(detail ? "browse.count.albums" : config.keys.count, {count: browseView.total});
-  $("#browse-results").hidden = state.loading || browseView.loading || Boolean(browseView.error);
+  $("#browse-results").hidden = state.loading || browseView.loading || Boolean(browseView.error)
+    || (browseView.kind === "years" && !detail);
   const list = $("#browse-list");
   const layout = latest ? "album-list" : detail ? "album-grid" : uploads ? "upload-group-list" : "artists-grid";
   const render = latest ? latestUploadList : detail ? items => items.map(browseAlbumCard).join("") : browseGroupCards;
