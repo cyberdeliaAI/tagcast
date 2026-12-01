@@ -1988,7 +1988,6 @@
   "overview.health.yearMissing_one": "{{count, number}} album sans année",
   "overview.health.yearMissing_other": "{{count, number}} albums sans année",
   "overview.intro.disconnected": "Connectez votre compte iBroadcast pour voir votre compte, votre collection en chiffres et la qualité de ses métadonnées.",
-  "overview.intro.eyebrow": "VOTRE iBROADCAST",
   "overview.intro.failed": "Impossible de charger la vue d’ensemble : {{error}}",
   "overview.intro.freeAccount": "Compte gratuit",
   "overview.intro.heading": "Vue d’ensemble",

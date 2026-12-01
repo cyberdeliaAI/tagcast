@@ -163,7 +163,7 @@ async function loadOverview() {
 }
 
 function intro(subtitle) {
-  return `<section class="page-intro"><div><div class="eyebrow">${TagcastI18n.html("overview.intro.eyebrow")}</div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
+  return `<section class="page-intro"><div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
 }
 
 function statTile(label, value, note = "") {

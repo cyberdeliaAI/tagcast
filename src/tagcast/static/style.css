@@ -383,18 +383,6 @@ body.has-player main{padding-bottom:80px}
 .album-tracks small{display:block;color:var(--muted);margin-top:5px;font-size:11px}
 .disc-icons{display:inline-flex;align-items:center;gap:3px;vertical-align:-3px}.disc-icons svg{width:15px;height:15px;fill:currentColor;fill-opacity:.15;fill-rule:evenodd;stroke:currentColor;stroke-width:1.2}.disc-icons small{margin-left:3px;font-size:inherit}
 .track-open{border:0;background:none;padding:0;color:inherit;text-align:left;font:inherit}.track-open:hover{color:var(--green);text-decoration:underline}.track-results .track-number{width:52px}.track-results .track-year{width:70px;color:var(--muted);font-variant-numeric:tabular-nums}@media(max-width:760px){.track-results .track-year{display:none}}
-/* Work overviews retain their typography and context, with less empty space. */
-:is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro,
-#collections-page>.page-intro:not(.playlist-intro),
-#browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro{padding:20px 0 18px}
-:is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro :is(.eyebrow,h1),
-#collections-page>.page-intro:not(.playlist-intro) :is(.eyebrow,h1),
-#browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro :is(.eyebrow,h1){margin-bottom:8px}
-@media(max-width:760px){
-  :is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro,
-  #collections-page>.page-intro:not(.playlist-intro),
-  #browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro{padding:18px 0 16px}
-}
 /* Text categories need less image-card whitespace; people and decades keep their cards. */
 #browse-page:not([data-kind="decades"]) .browse-label-card{padding:12px 14px;min-height:72px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-content:center;text-align:left}
 #browse-page:not([data-kind="decades"]) .browse-label-card strong{grid-row:1/3;align-self:center;overflow-wrap:break-word}
@@ -413,8 +401,8 @@ body.has-player main{padding-bottom:80px}
 .upload-group-list .browse-label-card{width:100%;min-width:0}
 #browse-page[data-kind="upload-folders"] :is(h1,.browse-label-card strong),.upload-folder-path{overflow-wrap:anywhere}
 .upload-folder-path{margin:0 0 18px;font-size:12px;line-height:1.6}
-#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"]) .page-intro{padding:20px 0 18px}
-#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"]) .page-intro :is(.eyebrow,h1){margin-bottom:8px}
+:where(#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"])) .page-intro{padding:20px 0 18px}
+:where(#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"])) .page-intro :is(.eyebrow,h1){margin-bottom:8px}
 .upload-track-date{white-space:nowrap}
 .trash-check{margin:0 8px 0 0;accent-color:var(--green);vertical-align:middle}.album-tracks.trash-mode .track-number{width:104px}.trash-bar{margin:0 0 14px}.trash-row{font-size:12px;margin:7px 0}
 .album-tracks tr.disc-row td{padding:20px 16px 8px;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
@@ -448,7 +436,7 @@ body.has-player main{padding-bottom:80px}
 .album-tracks tr.playing td{background:var(--palette-tint,#eef4e2)}
 .album-tracks tr.playing .album-track-play{color:var(--muted)}
 @media(max-width:760px){.album-detail-header{align-items:stretch;flex-direction:column;gap:18px}.album-detail-header>.album-cover-preview{width:100%}.album-detail-info{width:100%;min-width:0}.album-detail-header .cover-caption{display:none}.album-detail-info h1{font-size:24px;letter-spacing:-.7px}.album-tracks td,.album-tracks th{padding:12px 9px}.album-tracks .track-number{width:65px}.album-tracks .track-time{width:60px}.topbar{height:auto;min-height:70px;padding:14px 0;flex-direction:column;align-items:flex-start;gap:12px}.top-actions{gap:8px;flex-wrap:wrap;justify-content:flex-start}.topbar>div:first-child{min-width:0;overflow-wrap:anywhere}}
-.page-back{margin-top:30px}.page-back+.page-intro{padding-top:26px}
+.page-back{margin-top:30px}.page-back:not([hidden])+.page-intro{padding-top:26px}
 
 .search-with-clear input{flex:1;min-width:0}
 .search-clear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:4px;background:none;color:var(--muted)}

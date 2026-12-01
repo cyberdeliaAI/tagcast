@@ -368,6 +368,7 @@ function breadcrumbDepth(count) {
   $(".page-breadcrumbs")?.classList.toggle("single", count < 2);
   document.body.classList.toggle("has-trail", count > 1);
   document.body.classList.toggle("list-page", count < 2 && !PROSE_SCREENS.includes(state.screen));
+  document.body.classList.toggle("root-page", count < 2 && !["album", "album-guide", "now-playing"].includes(state.screen));
 }
 
 function renderAlbumBreadcrumb() {

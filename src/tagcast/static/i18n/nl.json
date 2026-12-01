@@ -1902,7 +1902,6 @@
   "overview.health.yearMissing_one": "{{count, number}} album zonder jaar",
   "overview.health.yearMissing_other": "{{count, number}} albums zonder jaar",
   "overview.intro.disconnected": "Koppel je iBroadcast-account om je account, je collectie in cijfers en de metadatakwaliteit te zien.",
-  "overview.intro.eyebrow": "JOUW iBROADCAST",
   "overview.intro.failed": "Kan het overzicht niet laden: {{error}}",
   "overview.intro.freeAccount": "Gratis account",
   "overview.intro.heading": "Overzicht",

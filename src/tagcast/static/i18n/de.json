@@ -1902,7 +1902,6 @@
   "overview.health.yearMissing_one": "{{count, number}} Album ohne Jahr",
   "overview.health.yearMissing_other": "{{count, number}} Alben ohne Jahr",
   "overview.intro.disconnected": "Verbinde dein iBroadcast-Konto, um dein Konto, deine Sammlung in Zahlen und ihre Metadatenqualität zu sehen.",
-  "overview.intro.eyebrow": "DEIN iBROADCAST",
   "overview.intro.failed": "Übersicht konnte nicht geladen werden: {{error}}",
   "overview.intro.freeAccount": "Kostenloses Konto",
   "overview.intro.heading": "Übersicht",

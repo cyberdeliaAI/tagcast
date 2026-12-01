@@ -1816,7 +1816,6 @@
   "overview.health.year": "年のあるアルバム",
   "overview.health.yearMissing_other": "年のないアルバム：{{count, number}}枚",
   "overview.intro.disconnected": "iBroadcastアカウントに接続すると、アカウント情報、コレクションの統計、メタデータの状態を確認できます。",
-  "overview.intro.eyebrow": "あなたのiBroadcast",
   "overview.intro.failed": "概要を読み込めませんでした：{{error}}",
   "overview.intro.freeAccount": "無料アカウント",
   "overview.intro.heading": "概要",

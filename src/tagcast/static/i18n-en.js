@@ -1952,7 +1952,6 @@ globalThis.TagcastI18nEnglish = Object.freeze({
   "overview.health.yearMissing_one": "{{count, number}} album without a year",
   "overview.health.yearMissing_other": "{{count, number}} albums without a year",
   "overview.intro.disconnected": "Connect your iBroadcast account to see your account, your collection in numbers and its metadata health.",
-  "overview.intro.eyebrow": "YOUR iBROADCAST",
   "overview.intro.failed": "Could not load the overview: {{error}}",
   "overview.intro.freeAccount": "Free account",
   "overview.intro.heading": "Overview",

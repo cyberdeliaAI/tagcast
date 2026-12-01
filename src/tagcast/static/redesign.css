@@ -94,6 +94,39 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 .page-head-count{color:var(--muted);font-size:15px}
 .page-head-actions{display:flex;gap:8px;margin-left:auto}
 
+/* Root pages share one title line with the workspace controls. Floats reserve the
+   actual button widths (including the update or reopen button). The flex heading
+   fits between them and wraps as the window or the translated text requires. */
+body.root-page main {
+  --title-inset: 20px;
+  --after-title: 16px;
+}
+body.root-page main .page-intro {
+  padding: var(--title-inset) 0 var(--after-title);
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+}
+body.root-page main .page-intro h1 {margin:0;overflow-wrap:anywhere}
+body.root-page .page-intro > div {min-width:0}
+body.root-page .page-intro .eyebrow {display:none}
+body.root-page main:has(> :not([hidden]) .page-intro):not(:has(> :is(#library-loading,#library-sync,.notice):not([hidden]))) {
+  & > .topbar {display:contents}
+  & > .topbar .top-actions {
+    float: inline-end;
+    margin: var(--title-inset) 0 0 12px;
+  }
+  & > .topbar .workspace-location {
+    float: inline-start;
+    width:auto;
+    margin-block-start:var(--title-inset);
+  }
+  & #navigation-reopen-slot:has(>button) {display:block;margin-inline-end:12px}
+}
+@media(max-width:760px) {
+  body.root-page main {--title-inset:12px}
+}
 /* Section tabs: Browse kinds and the Artists role switch */
 .section-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 0 16px;padding:2px}
 .section-tabs::-webkit-scrollbar{display:none}
@@ -288,7 +321,9 @@ body.artist-view #albums-sort-buttons{flex:1 1 auto}
 
 /* Phase 5: album page. 220 px cover, one action row with favourite and rating at its end, and a
    side column with About, Details and Album checks next to the tracks. */
-#album-page .album-detail-header{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;align-items:center;padding:12px 0 24px}
+#album-page{padding-top:16px}
+#album-page .album-detail-header{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start;padding:0;margin:0 0 24px}
+#album-page .album-main>.tracks-heading{margin-top:0}
 #album-page .album-cover-preview{width:220px;padding:0;border:0;background:none}
 #album-page .album-cover-preview .cover{width:220px;height:220px;border-radius:10px;box-shadow:0 14px 34px #0005}
 #album-page .album-eyebrow{margin:0 0 6px}
@@ -330,8 +365,8 @@ body.artist-view #albums-sort-buttons{flex:1 1 auto}
 }
 @media(max-width:1199px){.album-body{grid-template-columns:1fr}.album-side{grid-row:2;grid-column:1;position:static}}
 @media(max-width:760px){
-  #album-page .album-detail-header{grid-template-columns:1fr;gap:18px}
-  #album-page .album-cover-preview,#album-page .album-cover-preview .cover{width:160px;height:160px}
+  #album-page .album-detail-header{grid-template-columns:minmax(0,1fr);gap:16px}
+  #album-page .album-cover-preview,#album-page .album-cover-preview .cover{width:100%;height:auto;aspect-ratio:1}
   #album-page .album-detail-info h1{font-size:30px}
 }
 
