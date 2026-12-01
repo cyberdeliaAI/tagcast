@@ -8759,7 +8759,7 @@ test('album information is off by default, lazy, escaped and cached without chan
   assert.equal(p.history.length,history); assert.equal(p.run('state.history.length'),0);
 });
 
-test('album text keeps its disclosure and source through refresh failures and explicit retries', async () => {
+test('album preview and source stay visible through refresh failures and explicit retries', async () => {
   const p=livePage(); await settle(); await p.run('openAlbum("1")');
   let finish, lookups=0;
   p.setFetch((url,options)=>{
@@ -8770,9 +8770,10 @@ test('album text keeps its disclosure and source through refresh failures and ex
   p.run('applyAlbumInformationSettings({album_information:true})'); await settle();
   const panel=p.nodes.get('#album-information');
   assert.match(panel.innerHTML,/Stored album text/);
-  await p.emitDocument('toggle',{target:{isConnected:true,open:true,matches:s=>s==='#album-information details'}});
+  assert.match(panel.innerHTML,/<h2>About this album<\/h2>/);
+  assert.match(panel.innerHTML,/aria-controls="album-review-text">Read full review/);
   finish({ok:false,status:429,json:async()=>({error:'TheAudioDB is busy.',retry_after:60})}); await settle();
-  assert.match(panel.innerHTML,/<details open/);
+  assert.doesNotMatch(panel.innerHTML,/<details|<summary/);
   assert.match(panel.innerHTML,/Stored album text/);
   assert.match(panel.innerHTML,/data-album-information-retry disabled/);
   const requests=p.requests.length;
@@ -8783,7 +8784,7 @@ test('album text keeps its disclosure and source through refresh failures and ex
   await p.click({'[data-album-information-retry]':{}}); await settle();
   assert.equal(lookups,2); assert.match(panel.innerHTML,/Stored album text/);
   finish({ok:true,json:async()=>albumInformationReply({description:'Updated album text.'})}); await settle();
-  assert.match(panel.innerHTML,/<details open/); assert.match(panel.innerHTML,/Updated album text/);
+  assert.doesNotMatch(panel.innerHTML,/<details|<summary/); assert.match(panel.innerHTML,/Updated album text/);
   assert.doesNotMatch(panel.innerHTML,/Try again|is busy/);
 });
 

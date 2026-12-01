@@ -30,7 +30,7 @@ const albumInformationKey = selection => JSON.stringify([selection.album_id, sel
 
 function albumInformationFocus() {
   const focused = document.activeElement;
-  return focused?.matches?.("#album-information summary") ? "summary"
+  return focused?.matches?.("#album-information [data-biography-expand]") ? "[data-biography-expand]"
     : focused?.matches?.("#album-information [data-album-information-retry]") ? "[data-album-information-retry]" : "";
 }
 
@@ -72,11 +72,15 @@ function renderAlbumInformation(restoreFocus = "", quiet = false) {
   }
   const note = entry.error ? `<p class="error-text" role="status">${escapeHtml(TagcastI18n.errorText(entry.error))} <button type="button" class="text-action" data-album-information-retry${wait ? " disabled" : ""}>${wait ? TagcastI18n.html("artists.biography.retryAt", {time: retryTime}) : TagcastI18n.html("common.tryAgain")}</button></p>`
     : entry.loading ? `<p class="muted" role="status">${TagcastI18n.html("albumInfo.loading")}</p>` : "";
-  box.dataset.albumInformationKey = key;
   if (data?.status === "ready" && data.description) {
     const url = /^https:\/\/www\.theaudiodb\.com\/album\/[0-9]{1,20}$/.test(data.url || "") ? data.url : "https://www.theaudiodb.com/";
     const link = TagcastI18n.trusted(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">TheAudioDB ↗</a>`);
-    box.innerHTML = `<details ${entry.open !== false ? "open" : ""}><summary>${TagcastI18n.html("albumInfo.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.description).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${box.classList.contains("expanded")}">${TagcastI18n.html(box.classList.contains("expanded") ? "artists.biography.readLess" : "albumInfo.readFull")}</button><p class="artist-biography-source">${TagcastI18n.html("albumInfo.source", {source: link})}</p>${note}</details>`;
+    const expanded = box.classList.contains("expanded");
+    const paragraphs = String(data.description).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("");
+    box.innerHTML = `<h2>${TagcastI18n.html("albumInfo.summary")}</h2>
+      <div id="album-review-text" class="artist-biography-text">${paragraphs}</div>
+      <button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${expanded}" aria-controls="album-review-text">${TagcastI18n.html(expanded ? "artists.biography.readLess" : "albumInfo.readFull")}</button>
+      <p class="artist-biography-source">${TagcastI18n.html("albumInfo.source", {source: link})}</p>${note}`;
   } else {
     const missing = data?.reason === "missing_identity" ? "albumInfo.missingIdentity"
       : data?.status === "ambiguous" ? "albumInfo.ambiguous"
@@ -131,12 +135,6 @@ async function loadAlbumInformation(selection, key, entry) {
     }
   }
 }
-
-document.addEventListener("toggle", event => {
-  if (!event.target.isConnected || !event.target.matches?.("#album-information details")) return;
-  const entry = albumInformation.entries.get($("#album-information").dataset.albumInformationKey);
-  if (entry) entry.open = event.target.open;
-}, true);
 
 document.addEventListener("click", event => {
   if (!event.target.closest("[data-album-information-retry]")) return;
