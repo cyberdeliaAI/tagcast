@@ -4,6 +4,9 @@
 const artistDiscover = {albums: null, details: null, session: null, entries: new Map(), request: 0, settings: null};
 
 function discoverSource() { return lookup.discoverSource; }
+function lastfmDiscoveryBlocked() {
+  return discoverSource() === "lastfm" && !lookup.sources.some(s => s.name === "lastfm" && s.enabled);
+}
 
 function discoverSourceLabel(source) {
   if (source === "listenbrainz") return "ListenBrainz";
@@ -58,14 +61,15 @@ function renderArtistDiscover() {
   if (!selection) return;
   const key = discoverEntryKey(selection), entry = artistDiscover.entries.get(key), opened = Boolean(entry);
   const source = discoverSource(), effective = entry?.data?.source ?? source;
-  $("#artist-discover-setup").hidden = source !== "lastfm" || lookup.sources.some(s => s.name === "lastfm" && s.enabled);
+  const blocked = lastfmDiscoveryBlocked();
+  $("#artist-discover-setup").hidden = !blocked;
   const results = $("#artist-discover-results");
   $("#artist-discover-label").textContent = TagcastI18n.text("discover.action");
   $("#artist-discover-source").textContent = discoverSourceLabel(effective);
   // Restoring a completed result never starts a provider request.
-  results.hidden = !opened;
+  results.hidden = !opened || blocked;
   $("#artist-discover-refresh").textContent = TagcastI18n.text("discover.refresh");
-  $("#artist-discover-refresh").disabled = Boolean(entry?.loading);
+  $("#artist-discover-refresh").disabled = blocked || Boolean(entry?.loading);
   const intro = {lastfm: "discover.introLastfm", listenbrainz: "discover.introListenBrainz"};
   $("#artist-discover-intro").textContent = TagcastI18n.text(intro[entry?.data?.source] || "discover.intro", {artist: selection.name});
   const fallback = $("#artist-discover-fallback");
@@ -101,7 +105,7 @@ function leaveArtistDiscover() {
 async function loadArtistDiscover() {
   renderArtistDiscover();
   const selection = discoverSelection();
-  if (!selection) return;
+  if (!selection || lastfmDiscoveryBlocked()) return;
   const key = discoverEntryKey(selection), source = discoverSource(), settings = lookup.settingsRevision;
   if (artistDiscover.entries.get(key)?.loading) return;
   const entry = {loading: true, data: null, error: null};

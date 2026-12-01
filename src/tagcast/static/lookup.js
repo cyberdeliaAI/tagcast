@@ -159,6 +159,8 @@ function coverChoices() {
 // The whole Settings content, built from the loaded settings and browser preferences.
 function settingsContentMarkup() {
   const keyed = lookup.sources.filter(s => s.key);
+  const lastfm = lookup.sources.find(s => s.name === "lastfm");
+  const hasLastfmKey = lastfm?.available ?? lastfm?.enabled;
   const freeAccount = live() && state.connection.premium === false;
   const immediate = `<span class="settings-mode">${TagcastI18n.html("settings.mode.immediate")}</span>`;
   const saveRequired = `<span class="settings-mode">${TagcastI18n.html("settings.mode.saveRequired")}</span>`;
@@ -206,7 +208,10 @@ function settingsContentMarkup() {
     <p class="muted">${TagcastI18n.html("settings.devices.note")}</p>
     <button type="button" class="button small" data-queue-reconnect>${TagcastI18n.html("settings.devices.reconnect")}</button></section>
     <section class="artist-discover-settings" data-settings-category="discovery"><h3>${TagcastI18n.html("settings.discover.heading")} ${saveRequired}</h3>
-    <label class="field">${TagcastI18n.html("settings.discover.source")} <select name="discover_source">${["local", "listenbrainz", "lastfm"].map(source => `<option value="${source}" ${lookup.discoverSource === source ? "selected" : ""}>${source === "local" ? TagcastI18n.html("settings.discover.local") : escapeHtml(discoverSourceLabel(source))}</option>`).join("")}</select></label>
+    <label class="field">${TagcastI18n.html("settings.discover.source")} <select name="discover_source">${["local", "listenbrainz", "lastfm"].map(source => {
+      const label = source === "local" ? TagcastI18n.text("settings.discover.local") : source === "lastfm" ? "Last.fm Pro" : discoverSourceLabel(source);
+      return `<option value="${source}"${lookup.discoverSource === source ? " selected" : ""}${source === "lastfm" && !hasLastfmKey ? " disabled" : ""}>${escapeHtml(label)}</option>`;
+    }).join("")}</select></label>
     <p class="muted">${TagcastI18n.html("settings.discover.note")}</p>
     <p class="muted">${TagcastI18n.html("settings.discover.requirements")}</p>
     <p class="muted">${TagcastI18n.html("discover.privacyListenBrainz")}</p>
@@ -223,7 +228,10 @@ function settingsContentMarkup() {
     <p class="muted">${TagcastI18n.html("settings.albumInfo.note")}</p></section>
     <section class="source-settings" data-settings-category="sources"><h3>${TagcastI18n.html("settings.sources.heading")} ${saveRequired}</h3>
     <p class="muted">${TagcastI18n.html("settings.sources.note")}</p>
-    ${lookup.sources.map(s => `<label class="checkline"><input type="checkbox" data-source-toggle="${escapeHtml(s.name)}" ${s.selected !== false ? "checked" : ""}> ${escapeHtml(s.label)}${!(s.available ?? s.enabled) ? ` <span class="muted">· ${TagcastI18n.html("settings.sources.needsKey")}</span>` : ""}</label>`).join("")}
+    ${lookup.sources.map(s => {
+      const locked = s.name === "lastfm" && !hasLastfmKey;
+      return `<label class="checkline"><input type="checkbox" data-source-toggle="${escapeHtml(s.name)}"${locked ? " disabled" : s.selected !== false ? " checked" : ""}> ${escapeHtml(s.name === "lastfm" ? "Last.fm Pro" : s.label)}${!(s.available ?? s.enabled) ? ` <span class="muted">· ${TagcastI18n.html("settings.sources.needsKey")}</span>` : ""}</label>`;
+    }).join("")}
     <p class="muted">${TagcastI18n.html("settings.sources.otherNote")}</p>
     <p class="muted">${TagcastI18n.html("settings.sources.keyless", {sources: lookup.sources.filter(s => !s.key).map(s => s.label).join(", ")})}</p>
     ${keyed.map(s => {
@@ -272,7 +280,9 @@ async function saveSettings(form, clear) {
   updateSettingsSaveState();
   const body = {auto_lookup: form.elements.auto_lookup.checked, auto_updates: form.elements.auto_updates.checked};
   const sources = [...form.querySelectorAll("[data-source-toggle]")];
-  if (sources.length) body.disabled_sources = sources.filter(input => !input.checked).map(input => input.dataset.sourceToggle);
+  if (sources.length) body.disabled_sources = sources.filter(input => input.disabled
+    ? lookup.sources.find(s => s.name === input.dataset.sourceToggle)?.selected === false
+    : !input.checked).map(input => input.dataset.sourceToggle);
   if (form.elements.stream_quality) body.stream_quality = form.elements.stream_quality.value;
   if (form.elements.music_uploads) body.music_uploads = form.elements.music_uploads.checked;
   if (form.elements.queue_sync) body.queue_sync = form.elements.queue_sync.checked;

@@ -10390,14 +10390,17 @@ test('empty replies from an older album lookup cannot hide the newer matches',as
   assert.equal(p.nodes.get('#lookup-empty').hidden,true);
 });
 
-test('Settings offers selected source switches even without keys and keeps saved-key controls when disabled', async () => {
+test('Settings requires a saved key for Last.fm options and keeps the key field available', async () => {
   const p=page(); await settle();
   const sources=selectableSources(); sources[1].selected=false; sources[1].enabled=false;
   sources[3].selected=false; sources[3].enabled=false;
   p.run(`lookup.sources=${JSON.stringify(sources)}; openSettings()`);
   const html=p.nodes.get('#settings-content').innerHTML;
   assert.match(html,/data-source-toggle="itunes" checked/);
-  assert.match(html,/data-source-toggle="lastfm" checked/,'No key does not change the source preference');
+  assert.match(html,/data-source-toggle="lastfm" disabled>/);
+  assert.match(html,/<option value="lastfm" disabled>Last.fm Pro</);
+  assert.doesNotMatch(html,/<input[^>]*name="lastfm_api_key"[^>]*disabled/);
+  assert.match(html,/name="lastfm_api_key"/);
   assert.doesNotMatch(html,/data-source-toggle="deezer" checked/);
   assert.doesNotMatch(html,/data-source-toggle="discogs" checked/);
   assert.match(html,/data-clear-key="discogs_token"/,'Disabling preserves the saved key and its Remove control');
@@ -10406,6 +10409,15 @@ test('Settings offers selected source switches even without keys and keeps saved
   const before=p.requests.length;
   await p.emitDocument('change',{target:{dataset:{sourceToggle:'itunes'},checked:false,closest:()=>null,matches:()=>false}});
   assert.equal(p.requests.length,before,'Changing a checkbox is a draft until Save');
+});
+
+test('an unavailable saved Last.fm discovery choice shows setup without sending a lookup',async()=>{
+  const {p}=await lastfmDiscoverPage();
+  p.run('applyLookupSources([{name:"lastfm",available:false,selected:true,enabled:false}]);openArtistDiscover()');
+  await settle();
+  assert.equal(p.nodes.get('#artist-discover-setup').hidden,false);
+  assert.equal(p.nodes.get('#artist-discover-refresh').disabled,true);
+  assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,0);
 });
 
 test('saving and reenabling sources uses the settings POST, preserving playback and editor draft', async () => {
@@ -15065,8 +15077,7 @@ test('Similar opens from the artist tabs with a separate refresh and source labe
   assert.match(html, /id="artist-tab-similar"[^>]+aria-controls="artist-discover"/);
   assert.match(html, /<section id="artist-discover"[^>]+role="tabpanel"/);
   assert.doesNotMatch(html, /artist-discover-toggle|artist-side/);
-  const {p, data, selection} = await localDiscoverPage({local:false});
-  p.run('applyDiscoverSettings({discover_source:"lastfm"}); renderArtistDiscover()');
+  const {p, data, selection} = await lastfmDiscoverPage();
   assert.equal(p.run('artistPage.tab === "similar"'), false);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Last.fm');
   p.run('renderArtistDiscover()');
