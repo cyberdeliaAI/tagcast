@@ -10,7 +10,7 @@ function inspectMenuTargets(menuId) {
     if (!control.getClientRects().length) continue;
     // Exercise every rendered choice, including those initially clipped inside
     // the scrollable menu. Do not skip an occluded point or retry a failed hit.
-    control.scrollIntoView({block: "nearest", inline: "nearest"});
+    control.scrollIntoView({block: "center", inline: "nearest", behavior: "instant"});
     const r = control.getBoundingClientRect(), t = toolbar.getBoundingClientRect();
     const x = r.x + r.width / 2, y = r.y + r.height / 2;
     const hit = document.elementFromPoint(x, y);
@@ -29,7 +29,7 @@ function inspectMenuTargets(menuId) {
 // Check an actual Settings control underneath a visible notification.
 function inspectToastTarget() {
   const control = document.querySelector('.theme-tiles-section .appearance-switch label:nth-child(2)');
-  control.scrollIntoView({block: "nearest", inline: "nearest"});
+  control.scrollIntoView({block: "center", inline: "nearest", behavior: "instant"});
   const rect = control.getBoundingClientRect(), toast = document.getElementById("toast");
   const point = {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
   // Position this synthetic notification over the measured control at every window size.
