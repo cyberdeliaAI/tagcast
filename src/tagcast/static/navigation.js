@@ -20,14 +20,14 @@ const SIDEBAR_ITEMS = [
   ["show-track-artists", "nav.sidebar.trackArtists", false, true, "library"], ["show-composers", "nav.sidebar.composers", false, true, "library"],
   ["show-tracks", "nav.sidebar.tracks", false, false, "library"], ["show-browse", "nav.sidebar.browse", true, false, "library"],
   ["show-genres", "nav.sidebar.genres", false, true, "library"], ["show-tags", "nav.sidebar.tags", false, true, "library"],
-  ["show-years", "nav.sidebar.releaseYear", false, true, "library"], ["show-decades", "nav.sidebar.decades", false, true, "library"],
+  ["show-years", "nav.sidebar.releaseYear", false, true, "library"],
+  ["show-album-guide", null, false, true, "library"], ["show-latest-uploads", "browse.latestUploads", false, true, "library"],
   ["show-upload-folders", "nav.sidebar.uploadFolders", false, true, "library"], ["show-uploaded", "nav.sidebar.dateUploaded", false, true, "library"],
-  ["show-album-guide", null, false, true, "library"],
   ["show-health", "nav.sidebar.health", false, false, "manage"], ["show-overview", "nav.sidebar.overview", false, false, "manage"],
   ["show-history", "nav.sidebar.changeHistory", true, false, "manage"], ["show-uploads", "nav.sidebar.uploads", false, false, "manage"],
   ["show-downloads", "nav.sidebar.downloads", false, false, "manage"],
 ];
-const SIDEBAR_VERSION = 2;
+const SIDEBAR_VERSION = 3;
 const sidebarItemLabel = key => key ? TagcastI18n.text(key) : "1001 Albums";
 const sidebarItemGroup = id => SIDEBAR_ITEMS.find(item => item[0] === id)?.[4];
 const sidebarLayout = readSidebarLayout();
@@ -36,22 +36,24 @@ function defaultHiddenSidebarItems() {
   return SIDEBAR_ITEMS.filter(item => item[3]).map(([id]) => id);
 }
 
-// Saved layouts keep their order and hidden items. A layout from before the grouped sidebar
-// (no version) also hides the shortcuts that Artists and Browse now hold, once; after that the
-// person's own choices stand.
+// Reset only the sidebar when upgrading to the compact layout. Later choices survive restarts.
 function readSidebarLayout() {
-  const defaults = SIDEBAR_ITEMS.map(([id]) => id), optional = new Set(SIDEBAR_ITEMS.filter(i => !i[2]).map(i => i[0]));
+  const order = SIDEBAR_ITEMS.map(([id]) => id), hidden = defaultHiddenSidebarItems();
+  const defaults = {version: SIDEBAR_VERSION, order, hidden};
   try {
-    const saved = JSON.parse(localStorage.getItem("tagcast-sidebar") || "{}");
-    const legacy = Array.isArray(saved?.order) && saved.order.includes("show-album-favourites");
-    const order = Array.isArray(saved?.order) ? saved.order.map(id => id === "show-album-favourites" ? "show-favourites" : id).filter(id => defaults.includes(id)) : [];
-    let hidden = Array.isArray(saved?.hidden) ? saved.hidden.filter(id => optional.has(id)) : [];
-    // New optional shortcuts stay off for both new and existing profiles.
-    hidden.push(...defaultHiddenSidebarItems().filter(id => !order.includes(id) || saved?.version !== SIDEBAR_VERSION));
-    // Keep the combined shortcut available if either of the old shortcuts was visible.
-    if (legacy && !saved.hidden?.includes?.("show-album-favourites")) hidden = hidden.filter(id => id !== "show-favourites");
-    return {version: SIDEBAR_VERSION, order: [...new Set([...order, ...defaults])], hidden: [...new Set(hidden)]};
-  } catch { return {version: SIDEBAR_VERSION, order: defaults, hidden: defaultHiddenSidebarItems()}; }
+    const raw = localStorage.getItem("tagcast-sidebar");
+    if (!raw) return defaults;
+    const saved = JSON.parse(raw);
+    if (saved?.version !== SIDEBAR_VERSION) {
+      localStorage.setItem("tagcast-sidebar", JSON.stringify(defaults));
+      return defaults;
+    }
+    const known = Array.isArray(saved.order) ? saved.order.filter(id => order.includes(id)) : [];
+    const optional = SIDEBAR_ITEMS.filter(item => !item[2]).map(([id]) => id);
+    return {version: SIDEBAR_VERSION, order: [...new Set([...known, ...order])],
+      hidden: [...new Set([...(Array.isArray(saved.hidden) ? saved.hidden.filter(id => optional.includes(id)) : hidden),
+        ...hidden.filter(id => !known.includes(id))])]};
+  } catch { return defaults; }
 }
 
 // Only describe native scroll geometry; never move the viewport or a focused shortcut.
@@ -102,18 +104,18 @@ function saveSidebarLayout() {
 function sidebarSettingsRows() {
   return SIDEBAR_GROUPS.map(([group, heading]) => {
     const ids = sidebarGroupItems(group);
-    return `<li class="sidebar-setting-group"><span class="sidebar-setting-heading">${TagcastI18n.html(heading)}</span></li>` + ids.map((id, index) => {
+    return `<section class="sidebar-setting-group" aria-labelledby="sidebar-heading-${group}"><h4 id="sidebar-heading-${group}">${TagcastI18n.html(heading)}</h4><ul>` + ids.map((id, index) => {
       const [, key, required] = SIDEBAR_ITEMS.find(item => item[0] === id), label = sidebarItemLabel(key);
       const note = required ? "nav.sidebarSettings.alwaysAvailable" : id === "show-album-guide" && !albumGuide.enabled ? "nav.sidebarSettings.enableGuide"
         : id === "show-uploads" && (typeof musicUploadsView === "undefined" || !musicUploadsView.enabled) ? "nav.sidebarSettings.enableUploads"
         : id === "show-recently-played" && !playReporting.enabled ? "nav.sidebarSettings.enableRecentlyPlayed" : "";
       return `<li class="sidebar-setting-row"><label><input type="checkbox" data-sidebar-item="${id}" ${sidebarLayout.hidden.includes(id) ? "" : "checked"} ${required ? "disabled" : ""}><span>${escapeHtml(label)}${note ? `<small>${TagcastI18n.html(note)}</small>` : ""}</span></label><div><button type="button" class="button small" data-sidebar-move="${id}" data-direction="-1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveUp", {label})}" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="button small" data-sidebar-move="${id}" data-direction="1" aria-label="${TagcastI18n.html("nav.sidebarSettings.moveDown", {label})}" ${index === ids.length - 1 ? "disabled" : ""}>↓</button></div></li>`;
-    }).join("");
+    }).join("") + "</ul></section>";
   }).join("");
 }
 
 function sidebarSettingsPanel() {
-  return `<section class="sidebar-layout-settings" data-settings-category="interface" data-sidebar-settings><h3>${TagcastI18n.html("nav.sidebarSettings.heading")}</h3><p class="muted">${TagcastI18n.html("nav.sidebarSettings.intro")}</p><ul id="sidebar-layout-list">${sidebarSettingsRows()}</ul><button type="button" class="button small" data-sidebar-reset>${TagcastI18n.html("nav.sidebarSettings.restore")}</button></section>`;
+  return `<section class="sidebar-layout-settings" data-settings-category="interface" data-sidebar-settings><h3>${TagcastI18n.html("nav.sidebarSettings.heading")}</h3><p class="muted">${TagcastI18n.html("nav.sidebarSettings.intro")}</p><div id="sidebar-layout-list">${sidebarSettingsRows()}</div><button type="button" class="button small" data-sidebar-reset>${TagcastI18n.html("nav.sidebarSettings.restore")}</button></section>`;
 }
 
 // After a language change: rebuild only this immediate-preference section of Settings, in place,
@@ -221,6 +223,8 @@ function parseRoute(hash) {
   let value = "";
   try { value = decodeURIComponent(rest.join("/")); } catch { return null; }
   if (kind === "settings") return {screen: "settings", category: Object.hasOwn(SETTINGS_CATEGORIES, value) ? value : "interface"};
+  if (kind === "decades" && !value) return {screen: "browse", kind: "years", key: null};
+  if (kind === "latest-uploads" && rest.length) return null;
   if (Object.hasOwn(browseKinds, kind)) return {screen: "browse", kind, key: rest.length ? value : null};
   if (["now-playing", "uploads", "downloads", "artists", "albums", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "overview", "album-guide", "health"].includes(kind)) return {screen: kind};
   if (kind === "playlist" && /^\d+$/.test(value)) return {screen: "playlists", playlist: value};

@@ -3764,7 +3764,7 @@ test('sidebar shortcuts hide independently of feature settings, persist and pres
 });
 
 test('sidebar order changes DOM and keyboard order, restores defaults, and ignores invalid saved items', async () => {
-  const storage = {'tagcast-sidebar':JSON.stringify({order:['unknown','show-genres','show-genres'],hidden:['show-artists','unknown','show-composers']})};
+  const storage = {'tagcast-sidebar':JSON.stringify({version:3,order:['unknown','show-genres','show-genres'],hidden:['show-artists','unknown','show-composers']})};
   const p = page({storage}); await settle();
   assert.equal(p.run('sidebarLayout.order[0]'), 'show-genres');
   const library = node => node.nodes.get('[data-nav-group="library"]');
@@ -3775,7 +3775,7 @@ test('sidebar order changes DOM and keyboard order, restores defaults, and ignor
   await p.click({'[data-sidebar-move]': {dataset:{sidebarMove:'show-genres',direction:'1'}}});
   assert.equal(library(p).children[1], p.nodes.get('#show-genres'));
   assert.equal(p.run('sidebarGroupItems("library")[1]'), 'show-genres');
-  assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 2);
+  assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 3);
   const reloaded = page({storage}); await settle();
   assert.equal(library(reloaded).children[1], reloaded.nodes.get('#show-genres'));
   await p.click({'[data-sidebar-reset]': {}});
@@ -4722,17 +4722,17 @@ test("browse counts include albums for all four groups and count a disc set once
   for (const [kind, key] of [["genres", "rock"], ["track-artists", "9"], ["composers", "55"], ["years", "2000"]]) {
     p.run(`showBrowse(${JSON.stringify(kind)})`); await settle();
     assert.equal(p.run(`browseView.rows.find(g => g.key === ${JSON.stringify(key)}).albums`), 1);
-    assert.match(p.nodes.get("#browse-list").innerHTML, ["genres", "years"].includes(kind) ? /class="browse-card-meta">1 album · 2 tracks<\/span>/
+    assert.match(p.nodes.get("#browse-list").innerHTML, ["genres", "years"].includes(kind) ? /class="browse-card-meta">1 album<\/span>/
       : /class="artist-card-count">1 album<\/span><small class="artist-card-tracks">2 tracks<\/small>/);
   }
   p.run('showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1 album · 1 track<\/span>/);
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1 album<\/span>/);
   p.run('state.albums = state.albums.map(a => ({...a, disc: 1})); resetBrowse(); showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">2 albums · 2 tracks<\/span>/, "Duplicate disc numbers stay separate");
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">2 albums<\/span>/, "Duplicate disc numbers stay separate");
   const live = livePage(); await settle();
   live.setFetch(() => ({ok: true, json: async () => ({groups: [{key: "x", label: "Rock", tracks: 5000, albums: 1234}], total: 1, offset: 0})}));
   live.run('showBrowse("genres")'); await settle();
-  assert.match(live.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1,234 albums · 5,000 tracks<\/span>/);
+  assert.match(live.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1,234 albums<\/span>/);
 });
 
 test("sidebar account status is compact, safe and preserves preview and snapshot explanations", async () => {
@@ -5749,8 +5749,8 @@ test("decades sample unique merged albums, Surprise reshuffles locally and Back 
   const introduction = p.nodes.get("#browse-decade-intro").textContent;
   assert.match(introduction, /Synth-pop/);
   assert.equal(p.nodes.get("#browse-decade-intro").hidden, false);
-  assert.equal(p.nodes.get("#browse-toolbar").hidden, false);
-  assert.equal(p.nodes.get("#browse-per-page").hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
+  assert.notEqual(p.nodes.get("#browse-per-page").hidden, true);
   await p.run(`openAlbum("${selected[0]}")`); p.history.back(); await settle();
   assert.deepEqual(p.json('browseView.randomIds'), selected);
   assert.equal(p.nodes.get("#browse-decade-intro").textContent, introduction);
@@ -5763,28 +5763,25 @@ test("decades sample unique merged albums, Surprise reshuffles locally and Back 
   assert.equal(p.nodes.get("#browse-sort").hidden, true);
 });
 
-test("the decade overview has no toolbar and introductions follow the chosen decade without leaking into other browse pages", async () => {
-  const p = page(); await settle();
-  p.run('showBrowse("decades", null, {sort: "count"})');
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, true);
-  assert.equal(p.nodes.get('#browse-sort').hidden, true);
-  assert.equal(p.nodes.get('#browse-per-page').hidden, true);
-  assert.equal(p.nodes.get('#browse-decade-intro').hidden, true);
-  const keys = p.json('browseView.rows.map(g => Number(g.key))');
-  assert.deepEqual(keys, [...keys].sort((a, b) => b - a));
+test("the former decade overview opens Years and each Explore link opens its decade", async () => {
+  const p = page({hash:"#/decades"}); await settle();
+  assert.equal(p.run("browseView.kind"), "years");
+  p.run('showBrowse("decades")');
+  assert.equal(p.location.hash, "#/years");
+  assert.match(p.nodes.get('#browse-list').innerHTML, /Explore the 1980s/);
   const calls = p.requests.length;
-  await p.click({'[data-browse-key]': {dataset: {browseKey: '1980', browseLabel: '1980s'}}});
+  await p.click({'[data-browse-kind]': {dataset: {browseKind: 'decades', browseKey: '1980', browseLabel: '1980s'}}});
   assert.match(p.nodes.get('#browse-decade-intro').textContent, /Synth-pop/);
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, false);
-  assert.equal(p.nodes.get('#browse-search-field').hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
+  assert.notEqual(p.run('$("#browse-search-field").hidden'), true);
   assert.equal(p.nodes.get('#browse-surprise').hidden, false);
   p.run('showBrowse("decades", "1990", {label: "1990s"})');
   assert.match(p.nodes.get('#browse-decade-intro').textContent, /Grunge/);
   assert.doesNotMatch(p.nodes.get('#browse-decade-intro').textContent, /Synth-pop/);
   p.run('showBrowse("genres")');
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
   assert.equal(p.nodes.get('#browse-sort').hidden, false);
-  assert.equal(p.nodes.get('#browse-per-page').hidden, false);
+  assert.notEqual(p.nodes.get('#browse-per-page').hidden, true);
   assert.equal(p.nodes.get('#browse-decade-intro').hidden, true);
   assert.equal(p.nodes.get('#browse-decade-intro').textContent, '');
   assert.equal(p.requests.length, calls);
@@ -7925,16 +7922,31 @@ test('favourite tabs support keyboard selection and direct links, with safe empt
   assert.ok(p.requests.every(r=>!r.options?.body), 'Navigation never changes any favourites');
 });
 
-test('legacy album-favourites shortcuts merge without losing the only visible favourite entry', async () => {
-  const saved = {order:['show-album-favourites','show-favourites'],hidden:['show-favourites']};
-  const p = page({storage:{'tagcast-sidebar':JSON.stringify(saved)}}); await settle();
-  assert.equal(p.run('sidebarLayout.order[0]'), 'show-favourites');
-  assert.equal(p.run('sidebarLayout.order.filter(id=>id==="show-favourites").length'), 1);
-  assert.equal(p.run('sidebarLayout.order.includes("show-album-favourites")'), false);
-  assert.equal(p.nodes.get('#show-favourites').hidden, false);
-  saved.hidden.push('show-album-favourites');
-  const hidden = page({storage:{'tagcast-sidebar':JSON.stringify(saved)}}); await settle();
-  assert.equal(hidden.nodes.get('#show-favourites').hidden, true);
+test('upgrading resets only sidebar choices once and settings keep moves inside each group', async () => {
+  for (const version of [undefined, 2]) {
+    const saved = {version, order:['show-tags','show-album-favourites'], hidden:['show-favourites']};
+    const storage = {'tagcast-sidebar':JSON.stringify(saved), 'tagcast-palette':'ocean'};
+    const p = page({storage}); await settle();
+    assert.deepEqual(p.json('sidebarLayout.order'), p.json('SIDEBAR_ITEMS.map(item => item[0])'));
+    assert.equal(p.nodes.get('#show-tags').hidden, true);
+    assert.equal(p.nodes.get('#show-favourites').hidden, false);
+    assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 3);
+    const settings = p.run('sidebarSettingsRows()');
+    assert.match(settings, /id="sidebar-heading-listen".*id="sidebar-heading-library".*id="sidebar-heading-manage"/s);
+    assert.match(settings, /data-sidebar-move="all-albums" data-direction="-1"[^>]*disabled/);
+    const order = p.json('sidebarLayout.order');
+    await p.click({'[data-sidebar-move]': {dataset:{sidebarMove:'all-albums',direction:'-1'}}});
+    assert.deepEqual(p.json('sidebarLayout.order'), order);
+    await p.change({checked:true, dataset:{sidebarItem:'show-tags'}, matches:s=>s==='[data-sidebar-item]'});
+    const fresh = page({storage}); await settle();
+    assert.equal(fresh.nodes.get('#show-tags').hidden, false);
+    fresh.run('showBrowse("tags")');
+    assert.equal(fresh.nodes.get('#show-tags').classList.contains('active'), true);
+    assert.equal(fresh.nodes.get('#show-browse').classList.contains('active'), false);
+    fresh.run('showBrowse("genres")');
+    assert.equal(fresh.nodes.get('#show-browse').classList.contains('active'), true);
+    assert.equal(storage['tagcast-palette'], 'ocean');
+  }
 });
 
 test('Settings exports the existing browser history without saving preferences or disturbing playback', async () => {
@@ -15550,13 +15562,58 @@ test("up next: queued tracks move around the current track, which stays playing;
   assert.equal(menu.hidden, true);
 });
 
+test("Latest uploads groups complete albums under their newest upload day using loaded summaries", async () => {
+  const p = page(); await settle();
+  p.run(`useLocal([
+    ["One", 1, "2026-11-23"], ["One", 2, "2026-11-28"], ["Two", 0, "2026-11-23"],
+    ["Three", 0, ""], ["Four", 0, "2026-11-28"]
+  ].map(([name,disc,day], i) => ({id:String(i + 1), name, artist:"Artist", disc,
+    tracks:[{id:String(i + 100), title:"Song", artist:"Artist", uploaded_at:day}]})), "demo");
+    state.mode = "live"; albumGuide.enabled = true;`);
+  const calls = p.requests.length;
+  p.run('showBrowse("latest-uploads")');
+  assert.equal(p.location.hash, "#/latest-uploads");
+  assert.equal(p.run('browseView.total'), 4);
+  const list = p.nodes.get("#browse-list").innerHTML;
+  assert.match(list, /28 November 2026.*>Four<.*>One<.*23 November 2026.*>Two<.*Unknown date.*>Three</s);
+  assert.equal((list.match(/library-section-row/g) || []).length, 3);
+  assert.match(list, /data-album=/);
+  assert.doesNotMatch(list, /col-check/);
+  assert.match(p.nodes.get("#browse-tabs").innerHTML, /album-guide.*latest-uploads.*upload-folders.*uploaded/s);
+  p.nodes.get("#browse-search").value = "two";
+  await p.run('loadBrowse()');
+  assert.equal(p.run('browseView.total'), 1);
+  p.run('browseContinuous().setEnabled(true); renderBrowse()');
+  assert.equal(p.nodes.get("#browse-pagination").innerHTML, "");
+  assert.equal(p.requests.length, calls);
+});
+
+test("Latest uploads keeps day headings on paged lists and groups across continuous batches", async () => {
+  const p = page(); await settle();
+  p.run(`useLocal(Array.from({length:65}, (_, i) => ({id:String(i + 1), name:"Album " + i,
+    artist:"Artist", tracks:[{id:String(i + 100), title:"Song", uploaded_on:"2026-11-28"}]})), "demo");
+    state.mode = "live"; showBrowse("latest-uploads");`);
+  const calls = p.requests.length;
+  await p.click({"[data-browse-page]":{dataset:{browsePage:"1"}}});
+  assert.equal(p.run("browseView.page"), 1);
+  assert.equal((p.nodes.get("#browse-list").innerHTML.match(/row-title/g) || []).length, 24);
+  assert.match(p.nodes.get("#browse-list").innerHTML, /28 November 2026/);
+  p.run('browseContinuous().setEnabled(true); browseView.page = 0; renderBrowse()');
+  assert.match(p.nodes.get("#browse-pagination").innerHTML, /Showing 60 of 65/);
+  await p.run("browseContinuous().more()");
+  assert.equal(p.run("browseContinuous().count"), 65);
+  assert.equal(p.nodes.get("#browse-pagination").innerHTML, "");
+  assert.doesNotMatch(p.run("latestUploadList(browseView.rows.slice(60))"), /library-section-row/);
+  assert.equal(p.requests.length, calls);
+});
+
 test("browse: one card for every label group, Years with decade sections, and no separate Decades tab", async () => {
   const p = page(); await settle();
   p.run('showBrowse("years")'); await settle();
   const html = p.nodes.get("#browse-list").innerHTML;
   assert.match(html, /class="library-section browse-decade-section" data-section="2010s"><span>2010s<\/span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="2010" data-browse-label="2010s">Explore the 2010s →<\/button>/);
   assert.equal((html.match(/browse-decade-section/g) || []).length, p.json('new Set(browseView.rows.map(browseYearDecade)).size'), "One section per decade");
-  assert.match(html, /<strong>2011<\/strong><span class="browse-card-meta">1 album · 10 tracks<\/span>/);
+  assert.match(html, /<strong>2011<\/strong><span class="browse-card-meta">1 album<\/span>/);
   const tabs = p.nodes.get("#browse-tabs").innerHTML;
   assert.doesNotMatch(tabs, /data-section-tab="decades"/);
   assert.match(tabs, /data-section-tab="years" aria-current="page">Years</);

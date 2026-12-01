@@ -17,9 +17,16 @@ when connected. Settings → Interface contains the language choice. Settings �
 Appearance contains the Light, Dark and Auto switch, colour palettes and theme editor.
 Help, the app version and the iBroadcast credit are in the footer.
 
-Settings → Interface still controls which optional shortcuts are visible and
-their order. This is separate from collapsing the whole sidebar. Existing
-mandatory shortcuts, source permission gates and Restore defaults are retained.
+Settings → Interface groups sidebar shortcuts under Listen, Library and Manage.
+Use the checkboxes to show optional shortcuts and the arrows to reorder entries
+within a group. Upgrading to the compact sidebar resets its visibility and order
+once. Subsequent choices are saved in the current browser or Electron profile.
+
+Browse opens the last Browse tab visited in the session. Years includes a link
+to explore each decade. The former Decades overview address opens Years.
+Latest uploads lists each album or combined set once under the most recent
+upload day of its tracks. Albums with no known upload date appear last. Date
+uploaded still finds every album with a track uploaded on the selected day.
 
 ## Fixed sort buttons
 

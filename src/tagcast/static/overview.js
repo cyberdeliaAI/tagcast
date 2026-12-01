@@ -31,9 +31,10 @@ function screenTrail(name) {
   const browse = {label: TagcastI18n.text("nav.sidebar.browse"), hash: `#/${typeof browseHomeKind === "function" ? browseHomeKind() : "genres"}`};
   if (name === "album-guide") return [browse, "1001 Albums"];
   if (name === "browse") {
-    const config = browseKinds[browseView.kind], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
+    const parent = browseView.kind === "decades" ? "years" : browseView.kind;
+    const config = browseKinds[parent], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
     if (browseView.key === null) return [role ? artists.label : browse.label];
-    return [role ? artists : browse, {label: config.label, hash: `#/${browseView.kind}`}, browseGroupTitle()];
+    return [role ? artists : browse, {label: config.label, hash: `#/${parent}`}, browseGroupTitle()];
   }
   if (name === "artists") return [artists.label];
   if (name === "albums") return state.artist ? [artists, state.artist] : [TagcastI18n.text("nav.sidebar.albums")];
@@ -104,13 +105,16 @@ function showScreen(name) {
   $("#show-favourites").classList.toggle("active", Object.values(favouriteViews).includes(name));
   $("#tracks-page").hidden = name !== "tracks";
   $("#browse-page").hidden = name !== "browse";
-  for (const kind of Object.keys(browseKinds)) $("#show-" + kind).classList.toggle("active", name === "browse" && browseView.kind === kind);
+  const kind = browseView.kind === "decades" ? "years" : browseView.kind;
+  for (const shortcutKind of Object.keys(browseKinds)) {
+    if (shortcutKind !== "decades") $("#show-" + shortcutKind).classList.toggle("active", name === "browse" && shortcutKind === kind);
+  }
   $("#show-overview").classList.toggle("active", name === "overview");
   $("#all-albums").classList.toggle("active", name === "albums" && !state.artist);
-  // Artists holds the three artist roles; Browse holds the browse groups and 1001 Albums.
-  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(browseView.kind);
-  $("#show-artists").classList.toggle("active", name === "artists" || artistRole || (name === "albums" && Boolean(state.artist)));
-  $("#show-browse").classList.toggle("active", (name === "browse" && !artistRole) || name === "album-guide");
+  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(kind);
+  const shortcut = name === "browse" ? $("#show-" + kind) : $("#show-album-guide");
+  $("#show-artists").classList.toggle("active", name === "artists" || (artistRole && shortcut.hidden) || (name === "albums" && Boolean(state.artist)));
+  $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut.hidden);
   $("#health-page").hidden = name !== "health";
   $("#search-page").hidden = name !== "search";
   $("#show-health").classList.toggle("active", name === "health");

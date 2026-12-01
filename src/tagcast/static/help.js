@@ -242,6 +242,9 @@ function helpContentFor(context) {
   }
   // Group names (browseView.label) are library data and stay as they are; the kind's label and
   // subtitle are browse.js page texts.
+  if (browseView.kind === "latest-uploads") return {title: browseKinds[browseView.kind].label, scope: "#browse-page", steps: helpSteps([
+    ["browse.latestUploads", "browse.latestUploads.subtitle", ["#browse-list"]],
+  ])};
   if (uploadBrowseKind()) return {title: browseKinds[browseView.kind].label, scope: "#browse-page", steps: helpSteps([
     ["help.browseUploads.history.title", "help.browseUploads.history.body", ["#browse-title", "#browse-subtitle"]],
     ["help.browseUploads.find.title", "help.browseUploads.find.body", ["#browse-toolbar", "#browse-upload-path"]],
