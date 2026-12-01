@@ -40,7 +40,22 @@ body.has-player:not(.listening-page-open) main {padding-bottom:calc(var(--listen
 #gapless-time {display:none}
 #transport-current,#transport-total {display:block}
 #player .player-actions {grid-area:1/3;justify-self:end;max-width:100%;display:flex;align-items:center;gap:7px}
-#player #gapless-options {min-width:0;max-width:165px;border:1px solid var(--bar-track);border-radius:14px;color:inherit;background:transparent;font:inherit;font-size:11px;line-height:18px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#player #gapless-options {
+  min-width:0;
+  max-width:165px;
+  min-height:20px;
+  padding:2px 8px;
+  border:1px solid var(--bar-track);
+  border-radius:14px;
+  color:inherit;
+  background:transparent;
+  font:inherit;
+  font-size:11px;
+  line-height:1.25;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
 #gapless-options:hover,#player-title:hover {text-decoration:underline}
 #player-quality:not([hidden]):not(:empty)+.quality-fallback {display:none}
 #player .player-tools>#player-close {margin-inline-start:5px;padding-inline-start:8px;border-inline-start:1px solid var(--bar-track);border-radius:0}
@@ -67,6 +82,11 @@ body.visual-player-open #player .player-track>:not(#player-rating-slot),body.vis
   #player #player-sound,#player-volume {display:none}
 }
 @container playback-bar (max-width:430px) {
+  /* The quality label can use a full line beneath the track on the smallest bars. */
+  #player #gapless-options {grid-area:2/1/3/-1;margin-inline-start:60px;max-width:calc(100% - 60px)}
+  #player .player-buttons {grid-area:3/2}
+  #player .player-tools {grid-area:3/3}
+  #player .transport-timeline {grid-area:4/1/5/-1}
   #player .player-buttons,#player .player-tools {gap:0}
   #player .player-buttons>.player-button,#player .player-tools>.player-button {min-width:24px;width:24px}
   #player .player-tools>#player-close {margin-inline-start:2px;padding-inline-start:3px}

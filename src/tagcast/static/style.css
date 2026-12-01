@@ -697,6 +697,7 @@ body.visual-player-open{overflow:hidden}
 #sidebar-layout-list{list-style:none;padding:0;margin:16px 0}
 .sidebar-setting-row{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid var(--line);padding:9px 0}
 .sidebar-setting-row label{display:flex;align-items:center;gap:10px;min-width:0}
+.sidebar-setting-row label>span{min-width:0;overflow-wrap:anywhere;hyphens:auto}
 .sidebar-setting-row small{display:block;color:var(--muted);line-height:1.5;font-size:11px;margin-top:3px}
 .sidebar-setting-row>div{display:flex;gap:5px;flex:none}
 
@@ -727,6 +728,10 @@ body.help-open{overflow:hidden}
 .audio-volume-controls output{font-variant-numeric:tabular-nums;text-align:right}
 .audio-volume-controls input{width:100%;min-width:0;accent-color:var(--green);cursor:pointer}
 .audio-volume-controls button{min-width:72px}
+@media(max-width:430px){
+  .audio-volume-controls input,.audio-volume-controls button{grid-column:1/-1}
+  .audio-volume-controls button{justify-self:start}
+}
 
 .audio-output-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0}
 .audio-output-devices{display:flex;flex-direction:column;gap:7px;flex:1;min-width:180px;font-size:12px}
@@ -823,7 +828,7 @@ body.help-open{overflow:hidden}
 @media(hover:none),(pointer:coarse){.artist-choices-menu [role="option"]{min-height:44px}}
 .genre-validation{flex-basis:100%;margin:4px 0;overflow-wrap:anywhere}
 .genre-validation:empty{display:none}
-.browse-options-trigger{display:flex;align-items:center;gap:10px;width:224px;max-width:100%;text-align:left}
+.browse-options-trigger{display:flex;align-items:center;gap:10px;width:max-content;min-width:min(224px,100%);max-width:100%;text-align:left}
 .browse-options-trigger>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .browse-options-trigger>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
 .browse-options-trigger>.browse-filter-icon{width:16px;height:16px;stroke-linejoin:round}
@@ -833,7 +838,7 @@ body.help-open{overflow:hidden}
 .browse-options-menu button:hover:not(:disabled),.browse-options-menu button:focus-visible{background:var(--palette-tint,#edf2e7)}
 .browse-options-menu button>svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;opacity:0}
 .browse-options-menu button[aria-checked="true"]>svg{opacity:1}
-@media(max-width:760px){.toolbar .browse-options-trigger{flex:1 1 224px;min-width:min(100%,180px)}.browse-options-menu button{min-height:44px}}
+@media(max-width:760px){.toolbar .browse-options-trigger{flex:1 1 max-content}.browse-options-menu button{min-height:44px}}
 
 /* Artwork entry points retain the existing comparison and explicit save. */
 .image-edit-button{position:relative;display:block;border:0;padding:0;background:none;border-radius:8px;flex:none;cursor:pointer}
