@@ -5563,6 +5563,7 @@ test("compact player choices survive reloads and work when browser storage is un
 
 test("the pinned Now playing page escapes metadata, supports history and shares queue controls", async () => {
   const p = livePage(); await settle();
+  assert.equal(p.nodes.get("#help-button").hidden, false);
   p.run('$("#now-playing-panel").hidden = true');
   p.run('state.details.get("1").tracks[0].title = "<script>unsafe</script>"; playTracks(state.details.get("1"), "100")');
   const length = p.history.length;
@@ -5572,6 +5573,7 @@ test("the pinned Now playing page escapes metadata, supports history and shares 
   assert.doesNotMatch(p.nodes.get("#now-playing-list").innerHTML, /<script>/);
   assert.equal(p.history.length, length + 1);
   assert.equal(p.location.hash, "#/now-playing");
+  assert.equal(p.nodes.get("#help-button").hidden, true);
   await p.click({"[data-queue-index]": {dataset: {queueIndex: "1"}}});
   assert.equal(p.run("player.index"), 1);
   await p.nodes.get("#queue-clear").emit("click");
@@ -5582,6 +5584,7 @@ test("the pinned Now playing page escapes metadata, supports history and shares 
   assert.equal(p.nodes.get("#queue-clear").disabled, true);
   await p.keydown("Escape");
   assert.equal(p.nodes.get("#now-playing-panel").hidden, true);
+  assert.equal(p.nodes.get("#help-button").hidden, false);
 });
 
 function queueRemoveControl(p, index) {

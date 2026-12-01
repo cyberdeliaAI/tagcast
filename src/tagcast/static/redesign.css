@@ -63,6 +63,7 @@ body.audio-playing .nav-equaliser~b{margin-left:8px}
 /* Top bar: navigation toggle, breadcrumb, details toggle. A one-item trail repeats the page title,
    so it stays for screen readers only and the page header moves up. */
 .topbar{min-height:0;height:auto;padding:14px 0 0;border-bottom:0;flex-wrap:nowrap;flex-direction:row;align-items:center}
+body.listening-page-open:not(.navigation-collapsed) .topbar:not(:has(.top-actions > button:not([hidden]))){padding-block:0}
 .topbar .top-actions{width:auto;justify-content:flex-end}
 .workspace-location{flex:1 1 auto;min-width:0}
 .page-breadcrumbs{min-width:0;overflow:hidden}
