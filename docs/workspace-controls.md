@@ -12,10 +12,11 @@ Resizing between the two layouts never leaves mobile navigation hidden by a
 desktop preference. Opening Playlist or Details never collapses it automatically.
 Collapsing navigation does not change the page or playback.
 
-The account line opens connection details. Reload library and Disconnect sit below it
-when connected. Settings → Interface contains the language choice. Settings →
+The status button opens connection details. Reload library sits beside it when connected.
+Disconnect is below the categories in Settings and asks for confirmation. Settings → Interface contains the language choice. Settings →
 Appearance contains the Light, Dark and Auto switch, colour palettes and theme editor.
-Help, the app version and the iBroadcast credit are in the footer.
+The sidebar footer contains the iBroadcast credit, Settings and the app version.
+Page Help sits immediately before the right panel toggle in the header.
 
 Settings → Interface groups sidebar shortcuts under Listen, Library and Manage.
 Use the checkboxes to show optional shortcuts and the arrows to reorder entries

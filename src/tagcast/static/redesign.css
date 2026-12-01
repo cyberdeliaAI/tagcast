@@ -43,16 +43,19 @@ body.audio-playing .nav-equaliser~b{margin-left:8px}
 
 /* Account actions and workspace preferences in the sidebar footer */
 .sidebar-bottom{position:relative;padding:10px 0 0;margin-top:8px;font-size:12px}
-.connection-status{display:flex;align-items:center;width:100%;min-height:30px;padding:4px 6px;border:0;border-radius:6px;background:none;color:var(--palette-shell-ink,#dce7de);font:inherit;text-align:left;cursor:pointer}
+.connection-status{display:flex;align-items:center;min-width:0;min-height:32px;padding:4px 6px;border:0;border-radius:6px;background:none;color:var(--palette-shell-ink,#dce7de);font:inherit;text-align:left;cursor:pointer}
 .connection-status:hover{background:var(--palette-shell-active,#344b3d)}
 .connection-status .status-dot{flex:none;width:8px;height:8px;margin-right:8px}
 .connection-status-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sidebar-account-actions,.sidebar-footer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:2px 0 0 6px}
-.sidebar-account-actions .text-button{font-size:13px;color:var(--palette-shell-link,var(--accent))}
-.sidebar-account-actions #logout-button{color:var(--palette-shell-muted,#b5c6b8)}
-.sidebar-footer-actions .ibroadcast-branding{min-width:0;margin:0 0 0 auto;width:58px}
-.sidebar-footer-actions .brand-version{color:var(--palette-shell-muted,#b5c6b8)}
-.sidebar-footer-actions .icon-button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;padding:2px;border:0;border-radius:6px;background:none;color:var(--palette-shell-muted,#b5c6b8);font:inherit;cursor:pointer}
+.connection-status.live .connection-context{display:none}
+.connection-status.live{font-weight:600}
+.sidebar-account-actions,.sidebar-footer-actions{display:flex;align-items:center;gap:4px;padding-inline:4px}
+.sidebar-account-actions{justify-content:space-between}
+.sidebar-account-actions .text-button{flex:none;max-width:65%;min-height:32px;text-align:right;font-size:13px;color:var(--palette-shell-link,var(--accent))}
+.sidebar-footer-actions{margin-top:5px}
+.sidebar-footer-actions .ibroadcast-branding{min-width:0;margin-right:auto;width:112px;max-width:48%}
+.sidebar-footer-actions .brand-version{font-size:12px;color:var(--palette-shell-muted,#b5c6b8)}
+.sidebar-footer-actions .icon-button{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:4px;border:0;border-radius:6px;background:none;color:var(--palette-shell-muted,#b5c6b8);cursor:pointer}
 .sidebar-footer-actions .icon-button:hover{background:var(--palette-shell-active,#344b3d);color:var(--palette-shell-ink,#eef6ea)}
 .sidebar-footer-actions .icon-button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .connection-status:focus-visible,.sidebar-footer-actions .icon-button:focus-visible,.nav:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
@@ -60,6 +63,7 @@ body.audio-playing .nav-equaliser~b{margin-left:8px}
 /* Top bar: navigation toggle, breadcrumb, details toggle. A one-item trail repeats the page title,
    so it stays for screen readers only and the page header moves up. */
 .topbar{min-height:0;height:auto;padding:14px 0 0;border-bottom:0;flex-wrap:nowrap;flex-direction:row;align-items:center}
+.topbar .top-actions{width:auto;justify-content:flex-end}
 .workspace-location{flex:1 1 auto;min-width:0}
 .page-breadcrumbs{min-width:0;overflow:hidden}
 #breadcrumb{display:flex;align-items:center;min-width:0;white-space:nowrap;font-size:13px;color:var(--muted)}
@@ -442,3 +446,9 @@ body.has-trail .page-back{display:none}
 .theme-tile-preview b{margin:10px 10px 0;border-radius:4px;background:var(--tile-surface)}
 .theme-tile-preview b+b{margin:6px 40% 10px 10px;background:var(--tile-primary)}
 .theme-tile-name{font-size:13px;font-weight:600}
+
+/* Keep the account action below the category links as the settings page scrolls. */
+.settings-navigation{position:sticky;top:20px;min-width:0}
+.settings-navigation #settings-nav{position:static}
+.settings-navigation #logout-button{margin:14px 0 0 10px}
+@media(max-width:760px){.settings-navigation{position:static}.settings-navigation #logout-button{margin-left:0}}

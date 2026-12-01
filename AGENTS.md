@@ -1080,12 +1080,11 @@ their shared browsing/player state; a fast local response can otherwise race the
   proportions. Keep Tagcast's independent identity explicit; do not imply endorsement.
   The sidebar header shows Tagcast with an accent-coloured dot and the small, muted
   Metadata editor & player subtitle directly below the name, alongside the icon.
-  Omit the for iBroadcast subtitle. Keep the version beside
-  Settings at the bottom and the original Powered by logo on its right; Reload library
-  and Disconnect share the row above. Keep these controls outside sidebar customization.
-  Render the entire version as neutral text without a pill background, including in
-  dark mode. The account status uses regular weight. The vendor logo is 78px wide,
-  preserving the source SVG, original colours and aspect ratio.
+  Omit the for iBroadcast subtitle. The sidebar footer shows connection status and
+  Reload library (or Connect), followed by the original Powered by logo, Settings and
+  the neutral version text. Keep account details accessible from the status button.
+  Disconnect sits below the Settings categories. Page Help precedes the right panel
+  toggle in the header. Keep these controls outside sidebar customization.
   Album artists uses a microphone, Genres a label and Tags a hash icon. One heart
   shortcut opens all three favourite lists.
 - Streaming quality is a local server setting (`stream_quality`), default 128. It

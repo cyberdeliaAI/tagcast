@@ -1611,7 +1611,7 @@ function paintChrome() {
   badge.classList.add("operation-status");
   badge.setAttribute("data-working", String(checking > 0 && !state.loading && live() && c.connected));
   badge.classList.toggle("live", live());
-  // The status line in the sidebar footer: "Live · Cyberdelia · iBroadcast". It opens connection details.
+  // The compact Live badge keeps the account name in its accessible label and tooltip.
   $("#mode-badge-label").textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
   badge.title = !c.connected ? TagcastI18n.text("connection.badge.connect")
     : c.account ? TagcastI18n.text("connection.badge.as", {account: c.account}) : TagcastI18n.text("connection.badge.asYourAccount");
