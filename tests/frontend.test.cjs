@@ -3412,7 +3412,7 @@ test("artist header puts its image action on the photo and demo cards keep navig
   assert.match(html, /<button type="button" class="artist-photo image-edit-button" id="change-artist-page-image"/);
   assert.equal((html.match(/Change image/g)||[]).length, 2, 'One accessible label and one overlay label');
   assert.doesNotMatch(html, /artist-meta|albums<|tracks</, 'The redundant header counts are removed');
-  assert.match(p.nodes.get('#results-count').textContent, /2 albums by Kate Bush/);
+  assert.equal(p.run('filteredAlbums().length'), 2);
   p.run('state.mode="demo"; showArtistBrowse()');
   assert.doesNotMatch(p.nodes.get('#artists-grid').innerHTML, /data-artist-image=/);
   assert.match(p.nodes.get('#artists-grid').innerHTML, /data-browse-artist=/);
@@ -4255,7 +4255,7 @@ test("Health artist-image check opens only the missing album artists and preserv
   await p.click({'[data-browse-artist]': {dataset: {browseArtist: 'Missing 040'}}});
   assert.equal(p.run('state.artist'), 'Missing 040');
   assert.equal(p.nodes.get('#filter').value, 'all', 'Opening an artist shows all of their albums');
-  assert.equal(p.nodes.get('#results-count').textContent, '1 album by Missing 040');
+  assert.equal(p.run('filteredAlbums().length'), 1);
   p.history.back(); await settle();
   assert.equal(p.location.hash, '#/artists');
   assert.equal(p.run('artistBrowse.page'), 1);
@@ -15657,6 +15657,7 @@ test("playlists: one New menu, a paused imports chip only when there are some, a
   paused = [{id: "a", state: "paused"}, {id: "b", state: "paused"}, {id: "c", state: "submitted"}];
   p.run("forgetPausedImportCount(); renderPlaylistPage(collectionsView.data)"); await settle();
   html = p.nodes.get("#collections-page").innerHTML;
+  assert.doesNotMatch(html, /<p>\d+ (?:playlist|folder)/);
   assert.match(html, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button><\/div>\s*<div class="toolbar playlist-catalogue-toolbar">/);
   const posts = p.requests.filter(r => r.options?.method === "POST" && !r.url.includes("/api/playlist-import/paused")).length;
   assert.equal(posts, 0);
