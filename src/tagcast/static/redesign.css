@@ -6,6 +6,11 @@
 
 /* Sidebar */
 .sidebar{padding:20px 14px 14px}
+#navigation-reopen-slot{display:contents}
+@media(min-width:761px){
+  main{padding-inline:24px}
+  .sidebar-header .brand{min-width:0}
+}
 .sidebar-menu{display:flex;flex-direction:column;flex:1;min-height:0}
 .global-search{margin:18px 0 6px;flex:none}
 .global-search-field{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px 0 10px;border-radius:8px;border:1px solid var(--palette-shell-line,#3a4e40);background:#ffffff0d;color:var(--palette-shell-muted,#b5c6b8);cursor:text}

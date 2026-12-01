@@ -9,11 +9,15 @@ try { navigationCollapsed = localStorage.getItem("tagcast-navigation-collapsed")
 function syncNavigationToggle() {
   const desktop = globalThis.matchMedia?.("(min-width: 761px)").matches ?? true;
   const closed = desktop && navigationCollapsed;
-  if (closed && $("#sidebar").contains?.(document.activeElement)) $("#navigation-toggle").focus({preventScroll: true});
-  $("#sidebar").hidden = closed;
+  const sidebar = $("#sidebar"), toggle = $("#navigation-toggle");
+  const host = desktop && !closed ? $(".sidebar-header") : $("#navigation-reopen-slot");
+  const restoreFocus = document.activeElement === toggle || (closed && sidebar.contains?.(document.activeElement));
+  sidebar.hidden = closed;
   document.body.classList.toggle("navigation-collapsed", closed);
-  $("#navigation-toggle").setAttribute("aria-expanded", String(!closed));
-  $("#navigation-toggle").setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (toggle.parentElement !== host) host.appendChild(toggle);
+  toggle.setAttribute("aria-expanded", String(!closed));
+  toggle.setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (restoreFocus) (desktop ? toggle : $("#menu-toggle")).focus({preventScroll: true});
 }
 $("#navigation-toggle").addEventListener("click", () => {
   navigationCollapsed = !navigationCollapsed;
