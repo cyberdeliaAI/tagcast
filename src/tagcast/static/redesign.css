@@ -204,12 +204,11 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 .album-table td:nth-last-child(2){max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .album-table td .album-artist-links,.album-table td:nth-child(4){white-space:nowrap}
 
-/* Artists: round avatars in a denser grid */
+/* Artist portraits in the compact grid */
 .artists-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 18px}
 .artists-grid .artist-card{padding:14px 10px;border-color:transparent;background:transparent}
 .artists-grid .artist-card:hover{background:var(--palette-tint,color-mix(in srgb,var(--green) 12%,var(--white)))}
-.artist-card .artist-card-photo{width:min(120px,100%);margin:0 auto 10px;border-radius:50%;aspect-ratio:1}
-.artist-card .artist-card-photo img{border-radius:50%}
+.artist-card .artist-card-photo{width:min(120px,100%);margin:0 auto 10px}
 .artist-card strong{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .artist-card-count{font-size:12px}
 @media(max-width:760px){.jump-index{display:none}#selection-bar:not([hidden]){left:50%;max-width:calc(100vw - 24px);bottom:96px}.artists-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
@@ -224,13 +223,11 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
   :root[data-cover-size="l"] #albums.album-grid,:root[data-cover-size="l"] #albums .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Phase 4: artist page. Hero with a round photo, actions and tabs; About and Similar sit in a
-   side column next to the albums on wide windows. */
+/* Artist page with photo, actions and tabs. About and Similar sit beside the albums on wide windows. */
 body.artist-view #albums-page>.page-intro{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:28px;padding:8px 0 18px}
 body.artist-view #albums-page>.page-intro>div:first-child{grid-column:2;grid-row:1;min-width:0}
 body.artist-view #artist-panel{grid-column:1;grid-row:1}
-body.artist-view #artist-panel .artist-photo{width:168px;height:168px;border-radius:50%;font-size:56px}
-body.artist-view #artist-panel .artist-photo img{border-radius:50%}
+body.artist-view #artist-panel .artist-photo{width:168px;height:168px;font-size:56px}
 body.artist-view #page-eyebrow{display:block;margin-bottom:6px}
 body.artist-view #page-title{font-size:44px;letter-spacing:-1px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 body.artist-view #artist-rating{display:inline-flex;margin:6px 0 0}
