@@ -175,5 +175,8 @@ document.addEventListener("click", event => {
   if (!button) return;
   const value = applyCoverSize(button.dataset.coverSize);
   try { localStorage.setItem("tagcast-cover-size", value); } catch { /* private window */ }
-  albumContinuous.resize?.();
+  for (const browser of [albumContinuous, artistContinuous]) {
+    browser.width = -1;
+    browser.resize?.();
+  }
 });

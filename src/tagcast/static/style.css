@@ -663,7 +663,7 @@ body.visual-player-open{overflow:hidden}
 #player-repeat{min-width:36px;font-size:13px}.now-playing-footer{gap:8px;flex-wrap:wrap}
 .collection-search,#favourite-albums-display,#playlist-form input:not([type=checkbox]),#playlist-form textarea,#playlist-form select,#remote-controls input:not([type=range]),#remote-controls select,.playback-settings select{font:inherit;background:var(--palette-surface,#fff);color:var(--ink);border:1px solid var(--palette-line,#d7dfd0);border-radius:6px;padding:11px 13px;min-height:40px}
 #collections-page>.clearable-search+.track-results{margin-top:16px}
-.collection-search{width:min(560px,100%)}#playlist-form textarea{min-height:80px;resize:vertical}.playback-settings>label:has(select){display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.collection-search{width:min(560px,100%)}#playlist-form textarea{min-height:80px;resize:vertical}
 .page-intro p.decade-intro{max-width:75ch;margin-bottom:12px;color:var(--ink)}
 .guide-card .guide-status{font-size:12px;color:var(--green);margin-bottom:10px}
 .guide-card .guide-possible{color:var(--ink);font-weight:700}
@@ -1012,6 +1012,13 @@ body.help-open{overflow:hidden}
 #settings-content p:last-child{margin-bottom:0}
 #settings-content .checkline{line-height:1.6;align-items:flex-start}
 #settings-content .checkline input{margin-top:4px;flex-shrink:0}
+#settings-content label:not(.field):has(> select) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 16px;
+}
+#settings-content label:has(> select) + label:has(> select) { margin-block-start:14px; }
 #settings-content select{max-width:100%;font:inherit;background:var(--palette-surface,#fff);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:9px 11px}
 #settings-content .settings-details{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 #settings-content summary{cursor:pointer;font-size:12px;font-weight:600}

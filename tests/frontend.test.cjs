@@ -4510,7 +4510,8 @@ test("Tracks searches every track by title, artist, album or composer and opens 
   assert.equal(p.run("state.screen"), "tracks");
   assert.equal(p.location.hash, "#/tracks");
   assert.equal(p.nodes.get("#tracks-page").hidden, false);
-  assert.match(p.nodes.get("#tracks-list").innerHTML, /at least two letters/);
+  assert.equal(p.nodes.get("#tracks-results").textContent, "Recently added tracks");
+  assert.match(p.nodes.get("#tracks-list").innerHTML, /data-track-open/);
   const search = async query => {
     p.nodes.get("#tracks-search").value = query;
     await p.nodes.get("#tracks-search").emit("input");
@@ -6230,7 +6231,7 @@ test("fullscreen Now playing reuses audio and queue, updates metadata safely and
   assert.equal(p.run('document.activeElement === $("#player-fullscreen")'), true);
   assert.equal(p.history.length, history);
   await p.nodes.get("#player-fullscreen").emit("click");
-  await p.nodes.get("#player-close").emit("click");
+  await p.nodes.get("#queue-clear").emit("click");
   assert.equal(p.run('visualPlayer.open'), false);
   assert.equal(p.run('player.queue.length'), 0);
   assert.equal(p.run('document.activeElement === $("#home")'), true);
@@ -6363,11 +6364,11 @@ test("native fullscreen handles browser Escape, rejection and a late request aft
 
 test("fullscreen keyboard focus stays on its controls and failed artwork falls back without retrying", async () => {
   const p = livePage(); await settle();
-  p.run('const visualAlbum = state.details.get("1"); visualAlbum.artwork = "https://example.test/cover-300"; playTracks(visualAlbum); openVisualPlayer(); $("#player-stage").querySelectorAll = () => [$("#visual-player-close"), audio, $("#player-close")]; for (const node of $("#player-stage").querySelectorAll()) node.getClientRects = () => [1]');
+  p.run('const visualAlbum = state.details.get("1"); visualAlbum.artwork = "https://example.test/cover-300"; playTracks(visualAlbum); openVisualPlayer(); $("#player-stage").querySelectorAll = () => [$("#visual-player-close"), audio, $("#player-fullscreen")]; for (const node of $("#player-stage").querySelectorAll()) node.getClientRects = () => [1]');
   let prevented = false;
   await p.emitDocument("keydown", {key: "Tab", shiftKey: true, preventDefault() { prevented = true; }});
   assert.equal(prevented, true);
-  assert.equal(p.run('document.activeElement === $("#player-close")'), true);
+  assert.equal(p.run('document.activeElement === $("#player-fullscreen")'), true);
   await p.emitDocument("keydown", {key: "Tab", shiftKey: false, preventDefault() {}});
   assert.equal(p.run('document.activeElement === $("#visual-player-close")'), true);
   await p.nodes.get("#visual-player-art").emit("error");
@@ -6542,7 +6543,7 @@ test("track format labels use existing metadata in album rows and search, hide u
   const count = p.requests.length;
   await p.run('openAlbum("1")');
   const html = p.nodes.get("#album-page").innerHTML;
-  assert.match(html, /track-list-summary">5 tracks · FLAC \/ MP3 \(known files\)/);
+  assert.match(html, /5 tracks · FLAC \/ MP3 \(known files\)/);
   assert.match(html, /track-format-exception"[^>]*>MP3/);
   assert.equal((html.match(/class="pill missing track-format-exception"/g)||[]).length,2,"Tied formats are both identified; missing data stays blank");
   assert.equal(p.requests.length,count,"Format labels do not fetch more data");
@@ -7673,7 +7674,7 @@ test("album format summaries distinguish a common format, ties and missing file 
   const before = p.requests.length;
   await p.run('openAlbum("1")');
   const html=p.nodes.get('#album-page').innerHTML;
-  assert.match(html,/track-list-summary">5 tracks · 5:00 · FLAC · mixed formats/);
+  assert.match(html,/5 tracks · 5:00 · FLAC · mixed formats/);
   assert.equal((html.match(/track-format-exception/g)||[]).length,1);
   assert.match(html,/title="File format: MP3 · album mainly FLAC">MP3/);
   assert.doesNotMatch(html,/class="track-format"/,'Repeated file labels are absent from ordinary time cells');
@@ -8334,6 +8335,16 @@ test('genre input accepts 200 characters and keeps oversized input instead of tr
   assert.doesNotMatch(p.run('genreField("genres", "Genres", [])'), /maxlength=/);
 });
 
+test('cancelling one star for an unrated track sends no iBroadcast write', async () => {
+  const p = livePage(); await settle();
+  p.run('confirm = message => { globalThis.oneStarQuestion = message; return false; }');
+  let writes = 0;
+  p.setFetch(() => { writes++; throw new Error("Unexpected request"); });
+  await p.run('toggleFavourite("42", 0, "My Girl", 1)');
+  assert.match(p.run('oneStarQuestion'), /My Girl.*one star on iBroadcast/i);
+  assert.equal(writes, 0);
+});
+
 test('track thumbs-down waits for read-back, clears a heart and can be removed without touching playback', async () => {
   const p = livePage(); await settle();
   p.run('const dislikedTrack=state.details.get(state.albums[0].id).tracks[0]; dislikedTrack.rating=5; playTracks(state.details.get(state.albums[0].id))');
@@ -8695,6 +8706,28 @@ test('album menu counts merged albums in the current artist scope and keeps sear
   assert.equal(p.nodes.get('#filter').value,'all');
 });
 
+test('artist album toolbar scopes filter counts and exposes title sorting while preserving the overview', async () => {
+  const p = livePage(); await settle();
+  p.run(`setArtist(null); $("#sort").value = "artist_za"; $("#filter").value = "year";
+    setArtist("Kate Bush"); $("#albums-browse-options").dataset.browseOptions = "albums"`);
+  const trigger = p.nodes.get('#albums-browse-options'), sorts = p.nodes.get('#albums-sort-buttons');
+  assert.match(trigger.innerHTML, />Filters<\/span>/);
+  assert.doesNotMatch(sorts.innerHTML, /data-sort-value="artist(?:_za)?"/);
+  assert.match(sorts.innerHTML, /data-sort-value="title_za" aria-pressed="true"/);
+  p.run('openBrowseOptions($("#albums-browse-options")); chooseBrowseOption("filter:genre")');
+  assert.match(trigger.innerHTML, />Missing genre · 1<\/span>/);
+  assert.deepEqual(p.json('filteredAlbums().map(a => a.artist)'), ['Kate Bush']);
+  p.run('setArtist("Pink Floyd")');
+  assert.equal(p.nodes.get('#filter').value, 'all');
+  assert.match(trigger.innerHTML, />Filters<\/span>/);
+  p.run('showRoute({screen:"albums", artist:"Kate Bush"}, {sort:"artist",filter:"genre"})');
+  assert.match(trigger.innerHTML, />Missing genre · 1<\/span>/);
+  p.run('setArtist(null)');
+  assert.equal(p.nodes.get('#filter').value, 'year');
+  assert.match(sorts.innerHTML, /data-sort-value="artist_za" aria-pressed="true"/);
+  assert.match(trigger.innerHTML, />Missing year<\/span>/);
+});
+
 test('browse menus support keyboard focus, dismissal, navigation and stale-library guards without changing playback', async () => {
   const p=livePage(); await settle();
   p.run(`playTracks(state.details.get('1')); showArtistBrowse();
@@ -8879,7 +8912,8 @@ test('missing album text stays compact, uncertain matches stay unresolved and un
     const html=p.nodes.get('#album-information').innerHTML;
     assert.doesNotMatch(html,/javascript:/);
     if(status==='ready') assert.match(html,/href="https:\/\/www.theaudiodb.com\/"/);
-    else {assert.doesNotMatch(html,/<details/);assert.match(html,/No matching album|Album found on TheAudioDB|More than one album/);}
+    else if (status === 'missing') { assert.equal(html, ''); assert.equal(p.nodes.get('#album-information').hidden, true); }
+    else {assert.doesNotMatch(html,/<details/);assert.match(html,/Album found on TheAudioDB|More than one album/);}
   }
 });
 
@@ -15541,7 +15575,7 @@ test('album page: side column with details and album checks next to the tracks',
   assert.match(html, /class="album-body"><aside class="album-side">/);
   assert.match(html, /<h2>Album checks <span class="muted album-checks-summary">/);
   assert.match(html, /class="album-detail-actions">[\s\S]*album-actions-divider[\s\S]*<\/div>/, 'Rating sits at the end of the action row');
-  assert.match(html, /album-tracks-footer/);
+  assert.doesNotMatch(html, /album-tracks-footer|track-list-summary/);
   const checks = p.json('albumChecks(joinDiscs(shelfIds("1").map(id => state.details.get(id)))).map(c => c.key)');
   assert.deepEqual(checks, ['genre', 'year', 'cover', 'artistImage', 'composer']);
 });
@@ -15559,7 +15593,7 @@ test("search everything: one page with tabs, a top result, songs from the server
   p.run('state.albums = state.albums.map(a => a.artist === "Pink Floyd" ? {...a, artist_image: "/artist-150"} : a)');
   p.run('showGlobalSearch("pink floyd")'); await settle();
   assert.equal(p.location.hash, "#/search/pink%20floyd");
-  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd"]);
+  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd&order=relevance"]);
   assert.equal(p.nodes.get("#search-page").hidden, false);
   const html = p.nodes.get("#search-page").innerHTML;
   assert.match(html, /search-avatar large" aria-hidden="true"><img src="\/artist-150"[^>]+data-image-error="remove">PF</);
@@ -15588,6 +15622,20 @@ test("search overview shows the artist section for multiple matches and keeps al
   const albumOnly = p.nodes.get("#search-page").innerHTML;
   assert.match(albumOnly, /class="search-top-album"/);
   assert.doesNotMatch(albumOnly, /class="search-artists"/);
+});
+
+test("Undo clear restores the same queued occurrences and ignores a replaced playback session", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); player.index = 1; playCurrent()');
+  const before = p.json('player.queue.map(t => t.id)'), current = p.run('player.queue[1]');
+  p.run('clearQueueWithUndo()');
+  assert.equal(p.run('player.queue.length'), 0);
+  assert.match(p.nodes.get('#toast').innerHTML, /data-toast-action/);
+  p.run('toastAction()');
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), before);
+  assert.equal(p.run('player.queue[player.index]'), current);
+  p.run('clearQueueWithUndo(); state.connection.playback_session = "replacement"; toastAction()');
+  assert.equal(p.run('player.queue.length'), 0);
 });
 
 test("Queued tracks move around the playing track and Now playing keeps its queue actions", async () => {

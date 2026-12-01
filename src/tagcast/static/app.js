@@ -120,7 +120,7 @@ let saving = false;
 let reloadOnApply = false;
 let editing = null;
 let pending = null;
-let toastTimer;
+let toastTimer, toastAction;
 let searchTimer;
 let opening = false;
 let checking = 0; // background read-backs still running
@@ -174,7 +174,7 @@ function demoLibrary() {
   ];
   return examples.map(([artist, name, year, genre, titles], i) => ({
     id: i + 1, artist, name, year, disc: 1, color: colors[i],
-    tracks: titles.map((title, t) => ({id: (i + 1) * 100 + t, title, artist, year, genre, track: t + 1})),
+    tracks: titles.map((title, t) => ({id: (i + 1) * 100 + t, title, artist, year, genre, uploaded_on: `2025-01-0${i + 1}`, track: t + 1})),
   }));
 }
 
@@ -291,12 +291,23 @@ async function albumDetails(ids) {
   return ids.map(id => details.get(String(id))).filter(Boolean);
 }
 
-function toast(text) {
+function toast(text, action = null) {
   clearTimeout(toastTimer);
-  $("#toast").textContent = text;
-  $("#toast").hidden = false;
-  toastTimer = setTimeout(() => { $("#toast").hidden = true; }, Math.max(6000, text.length * 70));
+  const box = $("#toast");
+  toastAction = action;
+  box.textContent = text;
+  if (action) box.innerHTML = `${escapeHtml(text)} <button type="button" class="button small" data-toast-action>${TagcastI18n.html("history.undo")}</button>`;
+  box.hidden = false;
+  toastTimer = setTimeout(() => { box.hidden = true; toastAction = null; }, Math.max(action ? 15000 : 6000, text.length * 70));
 }
+$("#toast").addEventListener("click", event => {
+  if (!event.target.closest("[data-toast-action]") || !toastAction) return;
+  const action = toastAction;
+  toastAction = null;
+  clearTimeout(toastTimer);
+  $("#toast").hidden = true;
+  action();
+});
 
 function largeArtworkUrl(url) {
   // Known iBroadcast sizes only; keep other providers' URLs intact.
@@ -391,11 +402,15 @@ function syncBrowseChoices(kind, filters, sorts, defaultSort) {
   ];
   browseChoices.views.set(kind, options);
   const trigger = $(`#${kind}-browse-options`);
+  const scoped = kind === "albums" && state.artist;
+  const filterLabel = TagcastI18n.text("workspace.filters");
+  let current = filter.label;
+  if (scoped) current = filter.value === "all" ? filterLabel : options.find(option => option.key === `filter:${filter.value}`).label;
   const label = `<svg class="browse-filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>
-    <span id="${kind}-current-filter">${escapeHtml(filter.label)}</span>
+    <span id="${kind}-current-filter">${escapeHtml(current)}</span>
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
   if (trigger.innerHTML !== label) trigger.innerHTML = label;
-  trigger.title = `${TagcastI18n.text("workspace.filters")} · ${filter.label}`;
+  trigger.title = scoped && filter.value === "all" ? filterLabel : `${filterLabel} · ${current}`;
   if (typeof syncWorkspaceSort === "function") syncWorkspaceSort(kind);
   if (browseChoices.kind === kind) {
     if (browseChoices.details !== state.details) closeBrowseOptions(true);
@@ -592,19 +607,34 @@ function artistGroups() {
     rating: group.ids.size ? Math.min(...[...group.ids].map(id => ratings.get(id) || 0)) : 0}]).sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+let albumOverviewFilter = "all";
+function setAlbumArtistScope(artist) {
+  if (artist === state.artist) return;
+  if (!state.artist) albumOverviewFilter = $("#filter").value;
+  state.artist = artist;
+  $("#filter").value = artist ? "all" : albumOverviewFilter;
+  $("#search").value = "";
+  closeBrowseOptions();
+}
+
+function currentAlbumSort() {
+  const sort = $("#sort").value;
+  return state.artist && (sort === "artist" || sort === "artist_za") ? "title" : sort;
+}
+
 function setArtist(artist) {
   if (artist !== state.artist) {
     artistPage.tab = "albums";
     leaveArtistDiscover();
   }
-  state.artist = artist; state.selected.clear(); state.page = 0;
+  setAlbumArtistScope(artist); state.selected.clear(); state.page = 0;
   $("#search").value = "";
   if (state.screen && state.screen !== "albums") showScreen("albums");
   render();
 }
 
 function resetAlbumOrder() {
-  albumOrder.ids = []; albumOrder.library += 1;
+  albumOverviewFilter = "all"; albumOrder.ids = []; albumOrder.library += 1;
 }
 
 function randomAlbumSummaries(albums) {
@@ -623,10 +653,10 @@ function randomAlbumSummaries(albums) {
 
 function filteredAlbums() {
   const query = $("#search").value.toLocaleLowerCase().trim(), keep = (FILTERS[$("#filter").value] || FILTERS.all)[1];
-  const random = $("#sort").value === "random", all = albumShelf();
+  const sort = currentAlbumSort(), random = sort === "random", all = albumShelf();
   const items = (random ? randomAlbumSummaries(all) : all).filter(a => (!state.artist || albumHasArtist(a, state.artist)) && keep(a)
     && (!query || [a.name, albumArtistsText(a), ...a.genres].join(" ").toLocaleLowerCase().includes(query)));
-  return random ? items : items.sort(SORTS[$("#sort").value] || SORTS.artist);
+  return random ? items : items.sort(SORTS[sort] || SORTS.artist);
 }
 
 function badge(a) {
@@ -661,9 +691,9 @@ function selectBox(a) {
   return state.artist || live() ? `<label class="album-select"><input type="checkbox" data-select="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.select.album", {name: a.name})}" ${isSelected(a) ? "checked" : ""}></label>` : "";
 }
 
-function gridView(items) {
+function gridView(items, selectable = true) {
   const header = typeof albumSectionHeader === "function" ? albumSectionHeader : () => "";
-  return items.map(a => `${header(a)}<article class="album-card ${isSelected(a) ? "selected" : ""}">${selectBox(a)}<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${cover(a)}<span class="album-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
+  return items.map(a => `${header(a)}<article class="album-card ${selectable && isSelected(a) ? "selected" : ""}">${selectable ? selectBox(a) : ""}<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${cover(a)}<span class="album-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
 }
 
 function listView(items, {selectable = Boolean(state.artist) || live(), header = typeof albumSectionHeader === "function" ? albumSectionHeader : null} = {}) {
@@ -702,8 +732,8 @@ function libraryCountsPending() { return Boolean(state.loading && !state.albums.
 function renderLibrary(relabel = false) {
   const scope = albumShelf().filter(a => !state.artist || albumHasArtist(a, state.artist));
   syncBrowseChoices("albums", Object.entries(FILTERS).map(([value, [label, keep]]) => ({value, label: TagcastI18n.text(label), count: scope.filter(keep).length})), albumSortLabels, "artist");
-  $("#cleanup-filter").hidden = !live() || $("#filter").value !== "combined";
-  $("#duplicate-cleanup-open").hidden = !live() || $("#filter").value !== "duplicates";
+  $("#cleanup-filter").hidden = Boolean(state.artist) || !live() || $("#filter").value !== "combined";
+  $("#duplicate-cleanup-open").hidden = Boolean(state.artist) || !live() || $("#filter").value !== "duplicates";
   // While the first copy of a library loads there is nothing to count yet: show a dash, not 0.
   const pending = libraryCountsPending(), count = value => pending ? "–" : TagcastI18n.number(value);
   $("#browse-artist-count").textContent = count(artistGroups().length);
@@ -728,7 +758,7 @@ function renderLibrary(relabel = false) {
   const items = filteredAlbums(), size = pageSize(), maxPage = Math.max(0, Math.ceil(items.length / size) - 1);
   $("#per-page").value = albumContinuous.enabled ? "continuous" : String(size);
   state.page = Math.min(state.page, maxPage);
-  if (typeof planAlbumSections === "function") planAlbumSections(items, $("#sort").value);
+  if (typeof planAlbumSections === "function") planAlbumSections(items, currentAlbumSort());
   const sectioned = view => typeof sectionedAlbumView === "function" ? sectionedAlbumView(view) : view;
   const empty = state.loading ? `<div class="empty"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>` : `<div class="empty">${TagcastI18n.html("library.empty.noMatch")}</div>`;
   if (albumContinuous.enabled) {
@@ -1283,7 +1313,7 @@ function applyDraft() {
   state.history.unshift({...structuredClone(pending), created: new Date().toISOString(), status: "preview_only", source: state.mode});
   pending = null; editing = null; state.selected.clear();
   if (next) setTimeout(() => openEditor(shelfIds(next)), 0);
-  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) state.artist = null;
+  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) setAlbumArtistScope(null);
   $("#review").close(); $("#editor").close(); render();
   toast(TagcastI18n.text("review.toast.previewApplied"));
 }
@@ -1330,7 +1360,7 @@ function dropTracks(ids) {
   }
   state.albums = state.albums.flatMap(a => !touched.has(String(a.id)) ? [a]
     : state.details.get(String(a.id)).tracks.length ? [{...summarize(state.details.get(String(a.id))), color: a.color}] : []);
-  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) state.artist = null;
+  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) setAlbumArtistScope(null);
 }
 
 // What Change history shows besides the entries: a cleared note and a status key.
@@ -1608,6 +1638,7 @@ function paintChrome() {
   $("#connect-button").hidden = c.connected;
   $("#reload-button").hidden = !c.connected;
   $("#logout-button").hidden = !c.connected;
+  $("#settings-account-status").textContent = TagcastI18n.text(c.connected ? "connection.title.asYourAccount" : "connection.title.none");
   const badge = $("#mode-badge");
   badge.classList.add("operation-status");
   badge.setAttribute("data-working", String(checking > 0 && !state.loading && live() && c.connected));
@@ -1760,7 +1791,7 @@ async function loadLive(refresh = false, tryStartup = false) {
       return;
     }
     state.loading = false;
-    if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) state.artist = null;
+    if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) setAlbumArtistScope(null);
     if (replaced || switchedToDemo) state.page = 0;
     updateChrome(); render();
     if (!replaced && !switchedToDemo) return;
@@ -1900,7 +1931,7 @@ async function connectAction(target) {
       await api("/api/auth/logout", {});
       state.connection = {...state.connection, connected: false, account: "", device: null, playback_session: ""};
       if ($("#connect").open) $("#connect").close();
-      useLocal(demoLibrary(), "demo"); state.artist = null; state.selected.clear();
+      useLocal(demoLibrary(), "demo"); setAlbumArtistScope(null); state.selected.clear();
       updateChrome(); render(); toast(TagcastI18n.text("connection.disconnected"));
     }
   } catch (error) {
@@ -1978,7 +2009,7 @@ async function saveDraft() {
     else applyLocally(pending.changes.filter(c => byId.get(`${c.kind}:${c.id}`) === "sent"));
     pending = null; editing = null; state.selected.clear();
     if (newArtist) state.artist = newArtist;
-    if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) state.artist = null;
+    if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) setAlbumArtistScope(null);
     $("#review").close(); $("#editor").close(); render();
     if (overall === "failed" || !statuses.length || result.error) showResults(result, overall, entry);
     else toast(TagcastI18n.text("review.saved", {count: statuses.length}));
@@ -2134,7 +2165,7 @@ function flushPendingAlbums() {
   if (order !== saveOrder || !readBackLibraryCurrent(owner)) return;
   applyEditorNames(editorNames);
   state.albums = colorize(albums); state.details = new Map();
-  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) state.artist = null;
+  if (state.artist && !state.albums.some(a => albumHasArtist(a, state.artist))) setAlbumArtistScope(null);
   render();
 }
 $("#editor").addEventListener("close", flushPendingAlbums);

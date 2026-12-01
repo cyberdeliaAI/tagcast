@@ -9,6 +9,13 @@ const fmt = n => TagcastI18n.number(Number(n || 0));
 
 const bytes = n => fileSize(Number(n || 0));
 
+function overviewRevisionDate(value) {
+  if (!value) return "—";
+  const stamp = String(value).trim().replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?: \(UTC\)| UTC)?$/, "$1T$2Z");
+  const parsed = Date.parse(stamp);
+  return Number.isFinite(parsed) ? TagcastI18n.dateTime(parsed, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : value;
+}
+
 function duration(seconds) {
   const days = seconds / 86400;
   if (days >= 2) return TagcastI18n.html("overview.duration.days", {count: Math.round(days)});
@@ -174,7 +181,7 @@ function statTile(label, value, note = "") {
 function renderOverview({account: a, stats: s}) {
   const plan = a.premium ? escapeHtml(`Premium${a.subscription?.frequency ? ` · ${a.subscription.frequency}` : ""}`) : TagcastI18n.html("overview.intro.freeAccount");
   const user = a.username ? escapeHtml(a.username) : TagcastI18n.html("overview.intro.yourAccount");
-  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: a.lastmodified || "—"})}`)
+  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: overviewRevisionDate(a.lastmodified)})}`)
     + `<div class="kpi-row">${[
       // Albums count merged disc sets once, as on the Albums page; the note names the discs behind them.
       statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), Number(s.album_discs) > Number(s.albums)
@@ -319,7 +326,7 @@ document.addEventListener("click", event => {
       $("#artists-search").value = ""; $("#artists-filter").value = "no_image"; artistBrowse.page = 0;
       showArtistBrowse(); return;
     }
-    $("#filter").value = health.dataset.health; $("#search").value = ""; state.artist = null; state.page = 0;
+    setAlbumArtistScope(null); $("#filter").value = health.dataset.health; $("#search").value = ""; state.page = 0;
     showScreen("albums"); render(); return;
   }
   const artist = event.target.closest("[data-overview-artist]");

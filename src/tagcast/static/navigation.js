@@ -65,6 +65,11 @@ function updateSidebarOverflow() {
   else container.removeAttribute("data-more");
 }
 
+$("#nav-scroll-more").addEventListener("click", () => {
+  const nav = $("#workspace-nav");
+  nav.scrollBy({top: Math.max(100, nav.clientHeight * 0.7)});
+});
+
 const sidebarGroupItems = group => sidebarLayout.order.filter(id => sidebarItemGroup(id) === group);
 
 function applySidebarLayout() {
@@ -489,7 +494,7 @@ function showRoute(route, saved = {}) {
   } else {
     const artist = route.artist && state.albums.some(a => albumHasArtist(a, route.artist)) ? route.artist : null;
     if (artist !== state.artist) state.selected.clear();
-    state.artist = artist;
+    setAlbumArtistScope(artist);
     if (saved.search !== undefined) $("#search").value = saved.search;
     if (saved.filter) $("#filter").value = saved.filter;
     if (saved.sort) $("#sort").value = saved.sort;

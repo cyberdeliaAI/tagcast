@@ -12,6 +12,7 @@ where the other edit came from.
 """
 
 import hashlib
+import heapq
 import math
 import re
 import unicodedata
@@ -298,6 +299,7 @@ class Library:
         self._playlist_browse = None
         self._playlist_browse_lock = Lock()
         self._stats = None
+        self._latest_tracks = None
         self._search = None
         self._search_lock = Lock()
         self._favourites = None
@@ -711,9 +713,20 @@ class Library:
             self._genre_labels = [{**item, "albums": len(item["albums"])} for item in labels.values()]
         return self._genre_labels
 
-    def search_tracks(self, query, limit=MAX_TRACK_RESULTS):
+    def latest_tracks(self):
+        """Keep only the 50 newest dated active tracks in this library snapshot."""
+        with self._search_lock:
+            if self._latest_tracks is None:
+                dated = ((stamp, track_id, album_id) for album_id in self.album_ids()
+                         for track_id in self.active_track_ids(album_id)
+                         if (stamp := uploaded_at(self.tracks[track_id])))
+                self._latest_tracks = heapq.nlargest(50, dated)
+        rows = [self.track_row(track_id, album_id) for _, track_id, album_id in self._latest_tracks]
+        return {"tracks": rows, "total": len(rows)}
+
+    def search_tracks(self, query, limit=MAX_TRACK_RESULTS, *, relevance=False):
         """Active tracks whose title, artist, album or composers hold every word of the query,
-        in album order. The search text is worked out once per library copy."""
+        in album order within each requested relevance group. The index is snapshot-local."""
         words = fold(query).split()
         if not words:
             return {"tracks": [], "total": 0}
@@ -721,9 +734,31 @@ class Library:
             with self._search_lock:
                 if self._search is None:
                     self._search = self._search_index()
-        found = [(track_id, album_id) for haystack, track_id, album_id in self._search
-                 if all(word in haystack for word in words)]
-        return {"tracks": [self.track_row(*f) for f in found[:limit]], "total": len(found)}
+        phrase = " ".join(words)
+        groups = [[] for _ in range(6)]
+        total = 0
+        for haystack, title, artists, album_title, track_id, album_id in self._search:
+            if not all(word in haystack for word in words):
+                continue
+            rank = 0
+            if relevance:
+                if title == phrase:
+                    rank = 0
+                elif all(word in title for word in words):
+                    rank = 1
+                elif phrase in artists:
+                    rank = 2
+                elif all(any(word in artist for artist in artists) for word in words):
+                    rank = 3
+                elif all(word in album_title for word in words):
+                    rank = 5
+                else:
+                    rank = 4
+            if len(groups[rank]) < limit:
+                groups[rank].append((track_id, album_id))
+            total += 1
+        found = [pair for group in groups for pair in group][:limit]
+        return {"tracks": [self.track_row(*pair) for pair in found], "total": total}
 
     def _search_index(self):
         rows, names = [], {}
@@ -736,15 +771,19 @@ class Library:
         for album_id in self.album_ids():
             album = self.albums[album_id]
             title, album_artist = fold(album.get("name")), name(number(album.get("artist_id")))
+            album_names = tuple(name(i) for i in self.album_artist_ids(album))
             order = (sort_key(album_artist), sort_key(title), number(album.get("disc")), album_id)
             for track_id in self.active_track_ids(album_id):
                 track = self.tracks[track_id]
                 track_title = fold(track.get("title"))
-                words = " ".join([track_title, name(number(track.get("artist_id"))), title, album_artist,
-                                  *(name(i) for i in self.album_artist_ids(album)),
-                                  *(name(e["artist_id"]) for e in self.extra_artists(track))])
+                credits = self.extra_artists(track)
+                artists = tuple(dict.fromkeys([name(number(track.get("artist_id"))), *album_names,
+                                               *(name(e["artist_id"]) for e in credits
+                                                 if e.get("type") != "composer")]))
+                words = " ".join([track_title, title, *artists,
+                                  *(name(e["artist_id"]) for e in credits if e.get("type") == "composer")])
                 rows.append((order + (number(track.get("track")) or 9999, track_title, track_id),
-                             words, track_id, album_id))
+                             words, track_title, artists, title, track_id, album_id))
         rows.sort(key=lambda row: row[0])
         return [row[1:] for row in rows]
 

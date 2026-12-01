@@ -1,7 +1,7 @@
 "use strict";
 
 // Album artists come from compact album summaries; opening this view loads no tracks.
-const artistBrowse = {page: 0, pageSize: storedPageSize("tagcast-artists-per-page") || 24, randomNames: [], library: 0};
+const artistBrowse = {view: storedArtistView(), page: 0, pageSize: storedPageSize("tagcast-artists-per-page") || 24, randomNames: [], library: 0};
 const artistProfile = {enabled: false, revision: 0, serverRevision: null, entries: new Map(), favourite: null, rating: null};
 const favouriteArtists = {page: 0, pageSize: storedPageSize("tagcast-favourite-artists-per-page") || 24};
 let artistBrowseTimer, artistBiographyRetryTimer;
@@ -260,6 +260,21 @@ function orderArtistGroups(groups, sort) {
     || (sort === "za" ? compareLibraryNames(b[0], a[0]) : compareLibraryNames(a[0], b[0])));
 }
 
+function storedArtistView() {
+  try { return localStorage.getItem("tagcast-artist-view") === "list" ? "list" : "grid"; }
+  catch { return "grid"; }
+}
+
+document.addEventListener("click", event => {
+  const view = event.target.closest?.("[data-artist-view]")?.dataset.artistView;
+  if (!["list", "grid"].includes(view) || artistBrowse.view === view) return;
+  artistBrowse.view = view;
+  try { localStorage.setItem("tagcast-artist-view", view); } catch { /* Memory-only fallback. */ }
+  artistContinuous.heights.clear();
+  artistContinuous.estimate = 0;
+  renderArtistBrowse();
+});
+
 function artistCard([name, group]) {
   const image = group.image ? `<img src="${escapeHtml(group.image.replace(/-150$/, "-300"))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
   return `<button class="artist-card" data-browse-artist="${escapeHtml(name)}" aria-label="${TagcastI18n.html("artists.card.open", {name})}">
@@ -311,6 +326,10 @@ function renderArtistBrowse() {
   artistContinuous.discardStale(state.details);
   if (state.screen !== "artists") return;
   updateArtistSearchClear();
+  const layout = artistBrowse.view === "list" ? "artists-grid artist-list" : "artists-grid";
+  for (const button of document.querySelectorAll("[data-artist-view]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.artistView === artistBrowse.view));
+  }
   const all = artistGroups();
   syncBrowseChoices("artists", [
     {value: "all", label: TagcastI18n.text("artists.filter.all"), count: all.length},
@@ -329,9 +348,9 @@ function renderArtistBrowse() {
   const empty = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("artists.list.loading")}</div>` : `<div class="empty">${TagcastI18n.html("artists.list.empty")}</div>`;
   if (artistContinuous.enabled) {
     artistContinuous.update({items: groups, key: JSON.stringify([$("#artists-search").value, $("#artists-filter").value, $("#artists-sort").value]),
-      scope: state.details, host: $("#artists-grid"), footer: $("#artists-pagination"), layout: "artists-grid", showCompletedCount: false, render: items => items.map(artistCard).join(""), empty, changed: renderArtistBrowse});
+      scope: state.details, host: $("#artists-grid"), footer: $("#artists-pagination"), layout, showCompletedCount: false, render: items => items.map(artistCard).join(""), empty, changed: renderArtistBrowse});
   } else {
-    $("#artists-grid").className = "artists-grid";
+    $("#artists-grid").className = layout;
     $("#artists-grid").innerHTML = groups.slice(artistBrowse.page * size, (artistBrowse.page + 1) * size).map(artistCard).join("") || empty;
     $("#artists-pagination").innerHTML = maxPage > 0 ? `<button class="button small" data-artist-page="-1" ${artistBrowse.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: artistBrowse.page + 1, pages: maxPage + 1})}</span><button class="button small" data-artist-page="1" ${artistBrowse.page === maxPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
   }
@@ -394,7 +413,6 @@ document.addEventListener("click", event => {
   }
   const artist = event.target.closest("[data-browse-artist]");
   if (artist) {
-    $("#filter").value = "all";
     setArtist(artist.dataset.browseArtist);
     window.scrollTo?.({top: 0});
     return;

@@ -85,10 +85,10 @@ function renderAlbumInformation(restoreFocus = "", quiet = false) {
     const missing = data?.reason === "missing_identity" ? "albumInfo.missingIdentity"
       : data?.status === "ambiguous" ? "albumInfo.ambiguous"
       : data?.status === "unavailable" ? "albumInfo.unavailable"
-      : data?.status === "missing" ? "albumInfo.missing" : "";
+      : "";
     const source = data?.status === "unavailable" && /^https:\/\/www\.theaudiodb\.com\/album\/[0-9]{1,20}$/.test(data.url || "")
       ? ` <a href="${escapeHtml(data.url)}" target="_blank" rel="noopener noreferrer">${TagcastI18n.html("albumInfo.view")} ↗</a>` : "";
-    box.innerHTML = `${missing ? `<p class="muted">${TagcastI18n.html(missing)}${source}</p>` : ""}${note}`;
+    box.innerHTML = `${missing && !note ? `<p class="muted">${TagcastI18n.html(missing)}${source}</p>` : ""}${note}`;
     box.hidden = !box.innerHTML;
   }
   if (focused) box.querySelector(focused)?.focus();

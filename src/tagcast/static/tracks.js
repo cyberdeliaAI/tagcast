@@ -11,19 +11,28 @@ let trackSearchTimer;
 // As on the server: case, accents and spacing don't count ("bjork" finds "Björk").
 const foldText = value => String(value || "").normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().split(/\s+/).filter(Boolean).join(" ");
 
-// The demo's search, in the server's order: album artist, album, disc, track number.
-function localTracks(query) {
-  const words = foldText(query).split(" "), found = [];
+// Preserve library order within equal relevance or upload-date groups.
+function localTracks(query, order = "") {
+  const phrase = foldText(query), words = phrase.split(" "), found = [];
   const albums = [...state.details.values()].sort((a, b) => compareLibraryNames(a.artist, b.artist)
     || compareLibraryNames(a.name, b.name) || (a.disc || 0) - (b.disc || 0));
   for (const album of albums) {
     for (const t of [...album.tracks].sort((a, b) => (a.track || 9999) - (b.track || 9999))) {
-      const text = foldText([t.title, t.artist, ...(t.performers || []).map(p => p.name), album.name, album.artist, ...(t.composers || [])].join(" "));
+      const artists = [t.artist, album.artist, ...albumArtistEntries(album).map(a => a.name),
+        ...(t.performers || []).map(p => p.name)].map(foldText);
+      const title = foldText(t.title), text = foldText([title, ...artists, album.name, ...(t.composers || [])].join(" "));
+      const rank = title === phrase ? 0 : words.every(w => title.includes(w)) ? 1 : artists.includes(phrase) ? 2
+        : words.every(w => artists.some(a => a.includes(w))) ? 3 : words.every(w => foldText(album.name).includes(w)) ? 5 : 4;
       if (words.every(word => text.includes(word))) found.push({id: String(t.id), album_id: String(album.id), title: t.title,
-        artist: t.artist, performers: t.performers || [], composers: t.composers || [], album: album.name, disc: album.disc, track: t.track,
+        rank, uploaded_at: t.uploaded_at || t.uploaded_on || "", artist: t.artist, performers: t.performers || [], composers: t.composers || [], album: album.name, disc: album.disc, track: t.track,
         year: t.year || album.year, length: t.length || 0, format: t.format || "", rating: t.rating || 0});
     }
   }
+  if (order === "latest") {
+    const tracks = found.filter(t => t.uploaded_at).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at)).slice(0, 50);
+    return {tracks, total: tracks.length};
+  }
+  if (order === "relevance") found.sort((a, b) => a.rank - b.rank);
   return {tracks: found, total: found.length};
 }
 
@@ -31,16 +40,16 @@ async function runTrackSearch() {
   const query = $("#tracks-search").value.trim(), request = ++trackSearch.request;
   if (query !== trackSearch.query) trackSearch.page = 0;
   Object.assign(trackSearch, {query, details: state.details, error: "", waiting: state.loading, loading: false});
-  if (query.length < 2 || state.loading) {
+  if (query.length === 1 || state.loading) {
     trackSearch.results = []; trackSearch.total = 0;
   } else if (!live()) {
-    const found = localTracks(query);
+    const found = localTracks(query, query ? "" : "latest");
     trackSearch.results = found.tracks; trackSearch.total = found.total;
   } else {
     trackSearch.loading = true;
     renderTrackSearch();
     try {
-      const data = await api(`/api/tracks?q=${encodeURIComponent(query)}`);
+      const data = await api(query ? `/api/tracks?q=${encodeURIComponent(query)}` : "/api/tracks?order=latest");
       if (request !== trackSearch.request) return;
       trackSearch.results = data.tracks || []; trackSearch.total = data.total || 0;
     } catch (error) {
@@ -85,23 +94,23 @@ function updateTrackSearchScrollFocus() {
 function renderTrackSearch() {
   if (state.screen !== "tracks") return;
   // A library that loaded or changed since the last search is searched again.
-  if ($("#tracks-search").value.trim().length >= 2 && !state.loading && !trackSearch.loading
+  if ($("#tracks-search").value.trim().length !== 1 && !state.loading && !trackSearch.loading
       && (trackSearch.waiting || trackSearch.details !== state.details)) { runTrackSearch(); return; }
   const query = trackSearch.query, rows = trackSearch.results, size = trackSearch.pageSize, maxPage = Math.max(0, Math.ceil(rows.length / size) - 1);
   trackSearch.page = Math.max(0, Math.min(trackSearch.page, maxPage));
   $("#tracks-per-page").value = String(size);
-  $("#tracks-results").textContent = query.length < 2 || trackSearch.error ? "" : trackSearch.loading ? TagcastI18n.text("tracks.search.searching")
-    : trackSearch.total > rows.length ? TagcastI18n.text("tracks.search.limited", {count: trackSearch.total, shown: rows.length})
+  $("#tracks-results").textContent = query.length === 1 || trackSearch.error ? "" : trackSearch.loading ? TagcastI18n.text("tracks.search.searching")
+    : !query ? TagcastI18n.text("tracks.latest") : trackSearch.total > rows.length ? TagcastI18n.text("tracks.search.limited", {count: trackSearch.total, shown: rows.length})
     : TagcastI18n.text("browse.count.tracks", {count: trackSearch.total});
   const page = rows.slice(trackSearch.page * size, (trackSearch.page + 1) * size);
-  $("#tracks-results").hidden = state.loading || query.length < 2 || Boolean(trackSearch.error) || (trackSearch.loading && !page.length);
+  $("#tracks-results").hidden = state.loading || query.length === 1 || Boolean(trackSearch.error) || (trackSearch.loading && !page.length);
   $("#tracks-list").innerHTML = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("tracks.list.loadingLibrary")}</div>`
-    : query.length < 2 ? `<div class="empty">${TagcastI18n.html("tracks.list.prompt")}</div>`
+    : query.length === 1 ? `<div class="empty">${TagcastI18n.html("tracks.list.prompt")}</div>`
     : trackSearch.error ? `<p class="error-box" role="alert">${escapeHtml(TagcastI18n.errorText(trackSearch.error))}</p>`
     : page.length ? trackResultsTable(page)
     : trackSearch.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("tracks.list.searching")}</div>`
-    : `<div class="empty">${TagcastI18n.html("tracks.list.empty", {query})}</div>`;
-  $("#tracks-pagination").innerHTML = maxPage > 0 && !state.loading && query.length >= 2 ? `<button class="button small" data-track-page="-1" ${trackSearch.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: trackSearch.page + 1, pages: maxPage + 1})}</span><button class="button small" data-track-page="1" ${trackSearch.page === maxPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
+    : `<div class="empty">${query ? TagcastI18n.html("tracks.list.empty", {query}) : TagcastI18n.html("tracks.latestEmpty")}</div>`;
+  $("#tracks-pagination").innerHTML = maxPage > 0 && !state.loading && query.length !== 1 ? `<button class="button small" data-track-page="-1" ${trackSearch.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: trackSearch.page + 1, pages: maxPage + 1})}</span><button class="button small" data-track-page="1" ${trackSearch.page === maxPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
   updateTrackSearchScrollFocus();
   markPlaying();
   if (typeof syncHistory === "function") syncHistory();
@@ -173,7 +182,7 @@ document.addEventListener("click", event => {
 // newer library is left to run on its own.
 TagcastI18n.subscribe(() => {
   if (state.screen !== "tracks") return;
-  const stale = $("#tracks-search").value.trim().length >= 2 && !state.loading && !trackSearch.loading
+  const stale = $("#tracks-search").value.trim().length !== 1 && !state.loading && !trackSearch.loading
     && (trackSearch.waiting || trackSearch.details !== state.details);
   if (!stale) keepFocusWhile($("#tracks-page"), renderTrackSearch);
 });

@@ -5,10 +5,17 @@
 // come from the Overview data, read once on request like the Overview page. Nothing here writes.
 const HEALTH_CHECKS = ["genre", "year", "artist_image", "cover", "composer", "combined", "small", "incomplete", "duplicates"];
 
+const mutedHealthChecks = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("tagcast-muted-health-checks") || "[]");
+    return new Set(HEALTH_CHECKS.filter(key => Array.isArray(saved) && saved.includes(key)));
+  } catch { return new Set(); }
+})();
+
 function healthChecks() {
   if (libraryCountsPending()) return [];
   const shelf = albumShelf();
-  return HEALTH_CHECKS.map(key => ({key, label: TagcastI18n.text(FILTERS[key][0]), count: shelf.filter(FILTERS[key][1]).length}));
+  return HEALTH_CHECKS.filter(key => !mutedHealthChecks.has(key)).map(key => ({key, label: TagcastI18n.text(FILTERS[key][0]), count: shelf.filter(FILTERS[key][1]).length}));
 }
 
 // The sidebar badge: how many checks currently report a problem.
@@ -35,13 +42,27 @@ function renderHealth() {
   if (state.screen !== "health") return;
   const checks = healthChecks(), total = albumShelf().length, open = checks.filter(check => check.count > 0).length;
   const head = `<header class="page-intro page-head"><h1>${TagcastI18n.html("health.heading")}<span>.</span></h1>
-    <span class="page-head-count">${libraryCountsPending() ? "" : TagcastI18n.html(open ? "health.summary" : "health.summaryClear", {count: open})}</span></header>`;
+    <span class="page-head-count">${libraryCountsPending() ? "" : TagcastI18n.html(!checks.length ? "health.noneEnabled" : open ? "health.summary" : "health.summaryClear", {count: open})}</span></header>`;
+  const choosing = $("#health-library .health-options")?.open;
+  const options = `<details class="health-options"${choosing ? " open" : ""}><summary>${TagcastI18n.html("health.chooseChecks")}</summary>
+    ${HEALTH_CHECKS.map(key => `<label><input type="checkbox" data-health-toggle="${key}" ${mutedHealthChecks.has(key) ? "" : "checked"}> ${TagcastI18n.html(FILTERS[key][0])}</label>`).join("")}</details>`;
   const list = libraryCountsPending() ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>`
-    : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2><p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
+    : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2>${options}<p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
   const meters = live() && overview.data ? healthCard(overview.data.stats) : "";
   $("#health-library").innerHTML = head + `<div class="health-layout">${list}${meters}</div>`;
   if (live() && !overview.data && !overview.loading && !overview.error) loadOverview().then(() => { if (state.screen === "health") renderHealth(); });
 }
+
+$("#health-library").addEventListener("change", event => {
+  const key = event.target.dataset.healthToggle;
+  if (!HEALTH_CHECKS.includes(key)) return;
+  if (event.target.checked) mutedHealthChecks.delete(key);
+  else mutedHealthChecks.add(key);
+  try { localStorage.setItem("tagcast-muted-health-checks", JSON.stringify([...mutedHealthChecks])); } catch {}
+  renderHealth();
+  $("#health-library .health-options").open = true;
+  $(`[data-health-toggle="${key}"]`).focus({preventScroll: true});
+});
 
 function showHealth() {
   showScreen("health");

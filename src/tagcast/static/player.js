@@ -68,7 +68,7 @@ function setPlayerDisplay(key, visible) {
   renderPlayerDisplay();
 }
 
-// These browser-local preferences affect only the compact player, without touching audio.
+// These browser-local preferences affect only the player bar, without touching audio.
 function renderPlayerDisplay() {
   const track = player.queue[player.index];
   $("#player-quality").hidden = !playerDisplay.quality;
@@ -607,6 +607,7 @@ function renderNowPlaying() {
   $("#up-next-clear").disabled = !player.queue.length;
   $("#queue-clear").disabled = !player.queue.length;
   renderNowPlayingQueue(list, focused);
+  if (typeof revealListeningEntry === "function") revealListeningEntry(list, track);
   if (typeof syncWorkspacePanel === "function") syncWorkspacePanel();
 }
 
@@ -669,7 +670,7 @@ function addToQueue(albumId, trackId = null, next = false) {
 
 function queueButton(albumId, track = null, compact = false, plainLabel = false) {
   const label = track ? TagcastI18n.html("player.queueMenu.trackLabel", {title: track.title}) : TagcastI18n.html("player.queueMenu.albumLabel");
-  return `<button type="button" class="queue-add ${compact ? "queue-compact" : track ? "" : "button small"} queue-menu-trigger" data-queue-album="${escapeHtml(albumId)}" ${track ? `data-queue-track="${escapeHtml(track.id)}"` : ""} aria-label="${label}" title="${label}" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-action-menu" ${!live() || state.loading ? "disabled" : ""}>${compact ? '<svg class="queue-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>' : `<span aria-hidden="true">${track ? "+" : TagcastI18n.html(plainLabel ? "player.queueMenu.button" : "player.queueMenu.buttonAdd")}</span>`}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m3 4.5 3 3 3-3"/></svg></button>`;
+  return `<button type="button" class="queue-add ${compact ? "queue-compact" : track ? "" : "button small"} queue-menu-trigger" data-queue-album="${escapeHtml(albumId)}" ${track ? `data-queue-track="${escapeHtml(track.id)}" data-track-rating="${Number(track.rating) || 0}" data-track-title="${escapeHtml(track.title)}"` : ""} aria-label="${label}" title="${label}" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-action-menu" ${!live() || state.loading ? "disabled" : ""}>${compact ? '<svg class="queue-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg>' : `<span aria-hidden="true">${track ? "+" : TagcastI18n.html(plainLabel ? "player.queueMenu.button" : "player.queueMenu.buttonAdd")}</span>`}<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m3 4.5 3 3 3-3"/></svg></button>`;
 }
 
 function albumCardActions(album) {
@@ -720,6 +721,13 @@ function openQueueActions(trigger, last = false) {
   trigger.setAttribute("aria-expanded", "true");
   $("#queue-action-playlist").hidden = trigger.dataset.queueTrack === undefined;
   for (const id of ["tags", "like", "dislike", "remove"]) $("#queue-action-" + id).hidden = !row;
+  const trackRating = row ? row.entry.rating : trigger.dataset.trackRating;
+  if (trackRating !== undefined) {
+    const dislike = $("#queue-action-dislike");
+    dislike.hidden = false;
+    dislike.textContent = TagcastI18n.text(Number(trackRating) === 1 ? "player.queueMenu.clearDislike" : "player.queueMenu.dislike");
+    dislike.disabled = Boolean(favourites.busy || saving || checking);
+  }
   if (row) {
     const rating = Number(row.entry.rating) || 0;
     $("#queue-action-remove").textContent = TagcastI18n.text("player.queue.removeTitle");
@@ -727,7 +735,6 @@ function openQueueActions(trigger, last = false) {
     $("#queue-action-remove").disabled = typeof localPlaybackAllowed === "function" && !localPlaybackAllowed();
     $("#queue-action-tags").textContent = TagcastI18n.text("tags.track.manageTitle");
     $("#queue-action-like").textContent = TagcastI18n.text(rating >= 5 ? "player.queueMenu.unlike" : "player.queueMenu.like");
-    $("#queue-action-dislike").textContent = TagcastI18n.text(rating === 1 ? "player.queueMenu.clearDislike" : "player.queueMenu.dislike");
     for (const id of ["like", "dislike"]) $("#queue-action-" + id).disabled = Boolean(favourites.busy || saving || checking);
   }
   menu.hidden = false;
@@ -769,7 +776,14 @@ $("#queue-action-playlist").addEventListener("click", () => {
 function chooseQueuedTrackAction(action) {
   const {trigger, details, row} = queueActions;
   closeQueueActions(true);
-  if (!row || !queueActionCurrent(trigger, details, row)) return;
+  if (!queueActionCurrent(trigger, details, row)) return;
+  if (!row) {
+    if (action === "dislike" && trigger.dataset.trackRating !== undefined) {
+      const rating = Number(trigger.dataset.trackRating);
+      return toggleFavourite(trigger.dataset.queueTrack, rating, trigger.dataset.trackTitle, rating === 1 ? 0 : 1);
+    }
+    return;
+  }
   const track = row.entry;
   if (action === "remove") return removeQueueEntry(row.index, row.revision);
   if (action === "tags") return openTrackTags(track.album.id, track.id);
@@ -826,6 +840,33 @@ function step(delta) {
   player.index = next; playCurrent();
 }
 
+function clearQueueWithUndo() {
+  if (!player.queue.length || !localPlaybackAllowed()) return;
+  const queue = player.queue.slice(), index = player.index, position = playerTrackPosition();
+  const playing = !audio.paused, pending = player.resumePending, details = state.details;
+  const session = state.connection.playback_session;
+  stopPlayer();
+  const epoch = player.epoch, emptyQueue = player.queue;
+  toast(TagcastI18n.text("player.queue.cleared"), () => {
+    if (!live() || state.loading || session !== state.connection.playback_session || details !== state.details
+        || epoch !== player.epoch || emptyQueue !== player.queue || player.queue.length || !localPlaybackAllowed()) return;
+    player.queue = queue;
+    player.epoch += 1;
+    player.index = index;
+    if (pending || !queue[index]) {
+      player.index = queue[index] ? index : queue.length - 1;
+      renderCurrentPlayerTrack();
+      player.index = index;
+      player.resumePending = Boolean(pending);
+      markPlaying();
+    } else {
+      gaplessTrial.offset = Math.max(0, position || 0);
+      playCurrent(playing);
+      if (!playing && position && !gaplessTrial.active) audio.load();
+    }
+  });
+}
+
 function stopPlayer() {
   if (typeof clearAudioRecovery === "function") { clearAudioRecovery(); clearMp3PlaybackBuffer(); audioRecovery.generation++; }
   if (typeof gaplessCancel === "function") gaplessCancel();
@@ -869,9 +910,8 @@ audio.addEventListener("error", () => {
 });
 $("#player-prev").addEventListener("click", () => step(-1));
 $("#player-next").addEventListener("click", () => step(1));
-$("#player-close").addEventListener("click", stopPlayer);
-$("#queue-clear").addEventListener("click", stopPlayer);
-$("#up-next-clear").addEventListener("click", stopPlayer);
+$("#queue-clear").addEventListener("click", clearQueueWithUndo);
+$("#up-next-clear").addEventListener("click", clearQueueWithUndo);
 $("#player-queue").addEventListener("click", () => showScreen("now-playing"));
 for (const id of ["#player-cover-button", "#player-title"]) {
   $(id).addEventListener("click", () => showScreen("now-playing"));
@@ -885,7 +925,6 @@ document.addEventListener("keydown", event => {
 $("#player-artist").addEventListener("click", () => {
   const artist = player.album?.artist;
   if (!artist) return;
-  $("#filter").value = "all";
   setArtist(artist);
   window.scrollTo?.({top: 0});
 });

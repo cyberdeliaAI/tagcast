@@ -19,6 +19,7 @@
 .global-search-field input::placeholder{color:var(--palette-shell-muted,#b5c6b8);opacity:1}
 .global-search-field input::-webkit-search-cancel-button{filter:invert(.6)}
 .global-search-field:focus-within{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
+.global-search-shortcut:empty{display:none}
 .global-search-shortcut{flex:none;font:inherit;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--palette-shell-line,#3a4e40);border-radius:5px;color:var(--palette-shell-muted,#b5c6b8)}
 .workspace-nav{flex:1;min-height:0;overflow:auto;margin:0 -4px;padding:0 4px}
 .nav-group{margin:0}
@@ -200,7 +201,7 @@ body.root-page main:has(> :not([hidden]) .page-intro):not(:has(> :is(#library-lo
 @media(max-width:760px),(pointer:coarse){
   #albums-page>.toolbar,#artists-page>.toolbar{--browse-control-height:44px}
 }
-#artists-page>.toolbar .browse-sort-buttons{flex:0 1 auto;order:2}
+#artists-page>.toolbar .browse-sort-buttons{flex:1 0 100%;order:2}
 #artists-page>.toolbar>.search{flex:1 1 280px;max-width:420px}
 #albums-page>.toolbar>.search{flex:1 1 240px;min-width:0;max-width:420px}
 .album-toolbar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-inline-start:auto}
@@ -252,18 +253,17 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 /* Album cards: two-line title, one meta line, play and queue on hover or focus */
 .album-card .album-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:10px;font-size:14px;line-height:1.35}
 .album-card .album-artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
-#albums .album-card .card-meta{margin-top:0;padding-top:4px;font-size:12px}
-#albums .album-card-meta-text{min-width:0;min-height:0;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;line-height:1.4}
-#albums .album-card-meta-text>.pill{margin-top:0}
+:is(#albums,.search-albums) .album-card .card-meta{margin-top:0;padding-top:4px;font-size:12px;justify-content:flex-start}
+:is(#albums,.search-albums) .album-card-meta-text{min-width:0;min-height:0;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;line-height:1.4}
+:is(#albums,.search-albums) .album-card-meta-text>.pill{margin-top:0}
 .album-card-meta-text>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#albums .album-card{container-type:inline-size}
-#albums .album-card .card-meta{justify-content:flex-start}
-#albums .album-card .album-card-actions{position:absolute;inset-inline:10px;justify-content:space-between;pointer-events:none;top:calc(100cqw - 54px);z-index:2;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
-#albums .album-card .album-card-actions>button{pointer-events:auto}
-#albums .album-card:hover .album-card-actions,#albums .album-card:focus-within .album-card-actions{opacity:1}
-@media(hover:none){#albums .album-card .album-card-actions{opacity:1}}
-#albums .album-card .album-card-play{width:44px;height:44px;border-radius:50%;background:var(--palette-primary,#2d654d);color:var(--palette-primary-ink,#fff);border:0;box-shadow:0 6px 16px #0005}
-#albums .album-card .album-card-play svg{width:24px;height:24px;fill:currentColor}
+:is(#albums,.search-albums) .album-card{container-type:inline-size}
+:is(#albums,.search-albums) .album-card .album-card-actions{position:absolute;inset-inline:10px;justify-content:space-between;pointer-events:none;top:calc(100cqw - 54px);z-index:2;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+:is(#albums,.search-albums) .album-card .album-card-actions>button{pointer-events:auto}
+:is(#albums,.search-albums) .album-card:hover .album-card-actions,:is(#albums,.search-albums) .album-card:focus-within .album-card-actions{opacity:1}
+@media(hover:none){:is(#albums,.search-albums) .album-card .album-card-actions{opacity:1}}
+:is(#albums,.search-albums) .album-card .album-card-play{width:44px;height:44px;border-radius:50%;background:var(--palette-primary,#2d654d);color:var(--palette-primary-ink,#fff);border:0;box-shadow:0 6px 16px #0005}
+:is(#albums,.search-albums) .album-card .album-card-play svg{width:24px;height:24px;fill:currentColor}
 
 /* List view: one line per album, about 48 px per row */
 .album-table td{height:48px;padding-top:4px;padding-bottom:4px}
@@ -285,9 +285,9 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 .cover-size button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:1px}
 
 @media(min-width:1101px){
-  :root[data-cover-size="s"] #albums.album-grid,:root[data-cover-size="s"] #albums .album-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
-  :root[data-cover-size="m"] #albums.album-grid,:root[data-cover-size="m"] #albums .album-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
-  :root[data-cover-size="l"] #albums.album-grid,:root[data-cover-size="l"] #albums .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  :root[data-cover-size="s"] :is(#albums.album-grid,#albums .album-grid,.search-albums){grid-template-columns:repeat(6,minmax(0,1fr))}
+  :root[data-cover-size="m"] :is(#albums.album-grid,#albums .album-grid,.search-albums){grid-template-columns:repeat(5,minmax(0,1fr))}
+  :root[data-cover-size="l"] :is(#albums.album-grid,#albums .album-grid,.search-albums){grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
 /* Artist page with a portrait beside the header and tabs below. */
@@ -338,8 +338,9 @@ body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,.indexed
   body.artist-view #page-title{font-size:30px}
   .artist-tabs{overflow-x:auto}
 }
-/* The artist's albums need only Sort and Select: search, smart filters and cover size stay on Albums. */
-body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-browse-options,body.artist-view #albums-page .cover-size{display:none}
+/* Keep the scoped filter alongside view, selection and sort on artist pages. */
+body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-page .cover-size{display:none}
+body.artist-view #albums-page>.toolbar>#albums-browse-options{min-width:0;flex:0 1 auto;height:var(--artist-control-height)}
 body.artist-view #pagination:empty{display:none}
 body.artist-view #albums-page>.toolbar{--artist-control-height:40px;margin-block:0 6px;padding-block-end:10px}
 body.artist-view #albums-page>.toolbar :is(.browse-sort-button,#select-mode){min-height:var(--artist-control-height)}
@@ -430,9 +431,8 @@ body.artist-view #albums-sort-buttons{flex:1 1 auto}
 .search-song-album{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search-song-time{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
 .search-via{display:inline-block;margin-left:6px;padding:0 8px;border:1px solid var(--palette-primary,var(--green));border-radius:10px;color:var(--palette-link,var(--green));font-size:11px;line-height:18px}
-.search-albums{grid-template-columns:repeat(6,minmax(0,1fr))!important}
-@media(max-width:1100px){.search-top-row{grid-template-columns:1fr}.search-albums{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
-@media(max-width:760px){.search-song{grid-template-columns:32px minmax(0,1fr) 48px}.search-song-album{display:none}.search-albums{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:1100px){.search-top-row{grid-template-columns:1fr}}
+@media(max-width:760px){.search-song{grid-template-columns:32px minmax(0,1fr) 48px}.search-song-album{display:none}}
 
 /* Phase 6: Now playing without lyrics, and Up next. */
 #listening-lyrics-slot .visual-lyrics.lyrics-empty{height:auto;padding:10px 14px;gap:4px;flex-direction:row;flex-wrap:wrap;align-items:baseline}
@@ -508,8 +508,36 @@ body.has-trail .page-back{display:none}
 .theme-tile-preview b+b{margin:6px 40% 10px 10px;background:var(--tile-primary)}
 .theme-tile-name{font-size:13px;font-weight:600}
 
-/* Keep the account action below the category links as the settings page scrolls. */
+/* Keep the Settings categories in reach on desktop. */
 .settings-navigation{position:sticky;top:20px;min-width:0}
 .settings-navigation #settings-nav{position:static}
-.settings-navigation #logout-button{margin:14px 0 0 10px}
-@media(max-width:760px){.settings-navigation{position:static}.settings-navigation #logout-button{margin-left:0}}
+@media(max-width:760px){.settings-navigation{position:static}}
+
+/* Place keyboard focus around the full search control in every theme. */
+.search:focus-within{outline:2px solid var(--palette-focus,var(--accent));outline-offset:1px}
+.search input:focus-visible,#global-search:focus-visible{outline:0!important}
+
+.workspace-nav .nav-warning{min-width:0;padding:0;position:relative;isolation:isolate;background:transparent}
+.workspace-nav .nav-warning::before{content:"";position:absolute;z-index:-1;inset:0 -6px;border-radius:20px;background:#3a2f17}
+.nav-scroll-more{display:none}
+@media(min-width:761px){
+  .workspace-nav[data-more~="end"]+.sidebar-bottom .nav-scroll-more{display:block;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);width:40px;height:20px;padding:0;border:0;border-radius:12px;background:var(--sidebar);color:var(--palette-shell-muted,#b5c6b8);cursor:pointer;line-height:16px}
+}
+.health-options{margin:8px 0}
+.health-options summary{color:var(--palette-link,var(--green));cursor:pointer;width:fit-content}
+.health-options label{display:block;margin:6px 0}
+#toast button{pointer-events:auto;margin-inline-start:8px}
+#settings-save-bar{position:static;margin-top:16px}
+#settings-nav a:hover:not([aria-current]){background:transparent;text-decoration:underline}
+#settings-nav a:focus-visible{outline:2px dashed var(--palette-focus,var(--accent));outline-offset:-2px}
+#settings-account{padding:16px 0}
+#artists-page .artist-list{grid-template-columns:1fr;gap:2px}
+#artists-page .artist-list .artist-card{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;text-align:start;gap:12px;padding:5px 8px}
+#artists-page .artist-list .artist-card-photo{width:42px;height:42px;align-self:center;margin:0}
+#artists-page .artist-list .artist-card strong{min-width:0}
+#artists-page .artist-list .artist-card-count{text-align:end}
+:root[data-cover-size="s"] #artists-page .artists-grid:not(.artist-list){grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr))}
+:root[data-cover-size="l"] #artists-page .artists-grid:not(.artist-list){grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))}
+:root[data-cover-size="s"] #artists-page .artists-grid:not(.artist-list) .artist-card-photo{width:min(90px,100%)}
+:root[data-cover-size="l"] #artists-page .artists-grid:not(.artist-list) .artist-card-photo{width:min(165px,100%)}
+body.listening-page-open.has-player main{padding-bottom:calc(var(--listening-player-height,100px) + 18px)}

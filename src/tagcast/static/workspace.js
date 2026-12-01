@@ -44,10 +44,11 @@ const workspaceSortGroups = {
 function syncWorkspaceSort(kind) {
   const host = $(`#${kind}-sort-buttons`), groups = workspaceSortGroups[kind];
   if (!host || !groups) return;
-  const current = browseChoiceInputs(kind).sort.value;
+  const current = kind === "albums" ? currentAlbumSort() : browseChoiceInputs(kind).sort.value;
   const labels = kind === "albums" ? albumSortLabels : artistSortLabels;
   const focused = host.contains?.(document.activeElement) ? document.activeElement.dataset.sortGroup : null;
   const markup = groups.map(([key, first, second, up, down], index) => {
+    if (kind === "albums" && state.artist && first === "artist") return "";
     const selected = [first, second].includes(current), next = current === first ? second : first;
     const random = kind === "albums" && first === "random";
     const label = random ? TagcastI18n.text("page.albums.randomOrderTitle") : labels[next];

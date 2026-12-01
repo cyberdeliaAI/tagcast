@@ -39,7 +39,15 @@ function globalSearchArtists(words) {
     || compareLibraryNames(a.name, b.name));
 }
 function globalSearchAlbums(words) {
-  return albumShelf().filter(album => globalSearchMatches(words, album.name, albumArtistsText(album))).sort(SORTS.artist);
+  const query = words.join(" ");
+  function rank(album) {
+    if (foldText(album.name) === query) return 0;
+    if (albumArtistEntries(album).some(a => foldText(a.name) === query)) return 1;
+    return globalSearchMatches(words, album.name) ? 2 : 3;
+  }
+  return albumShelf().filter(album => globalSearchMatches(words, album.name, albumArtistsText(album)))
+    .map(album => ({album, rank: rank(album)}))
+    .sort((a, b) => a.rank - b.rank || SORTS.artist(a.album, b.album)).map(item => item.album);
 }
 
 function artistRoleText(person) {
@@ -76,7 +84,7 @@ function renderGlobalSearch() {
     : globalSearch.error ? `<p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(globalSearch.error))}</p>` : "";
   const showAll = key => `<button type="button" class="text-action" data-search-tab="${key}">${TagcastI18n.html("search.showAll")}</button>`;
   const songList = list => `<ol class="search-songs">${list.map(track => globalSongRow(track, words)).join("")}</ol>`;
-  const albumGrid = list => `<div class="album-grid search-albums">${gridView(list)}</div>`;
+  const albumGrid = list => `<div class="album-grid search-albums">${gridView(list, false)}</div>`;
   let body = "";
   if (tab === "all") {
     const top = artists.find(person => foldText(person.name) === foldText(query)) || artists[0];
@@ -105,13 +113,13 @@ async function runGlobalSearch() {
   Object.assign(globalSearch, {details: state.details, error: null, tracks: [], total: 0});
   if (query.length < 2 || state.loading) { globalSearch.loading = false; renderGlobalSearch(); return; }
   if (!live()) {
-    const found = localTracks(query);
+    const found = localTracks(query, "relevance");
     Object.assign(globalSearch, {tracks: found.tracks, total: found.total, loading: false});
     renderGlobalSearch(); return;
   }
   globalSearch.loading = true; renderGlobalSearch();
   try {
-    const data = await api(`/api/tracks?q=${encodeURIComponent(query)}`);
+    const data = await api(`/api/tracks?q=${encodeURIComponent(query)}&order=relevance`);
     if (request !== globalSearch.request) return;
     globalSearch.tracks = data.tracks || []; globalSearch.total = data.total || 0;
   } catch (error) {

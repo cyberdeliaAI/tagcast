@@ -632,6 +632,41 @@ class SearchTests(unittest.TestCase):
     def titles(self, query, **options):
         return [t["title"] for t in self.library().search_tracks(query, **options)["tracks"]]
 
+    def test_global_relevance_orders_title_then_artist_before_album_only_even_with_a_limit(self):
+        library = Library({"library": {
+            "artists": {"1": {"name": "Camel"}, "2": {"name": "Madness"}, "3": {"name": "Muse"}},
+            "albums": {
+                "10": {"name": "Moonmadness", "artist_id": 1, "tracks": [1]},
+                "20": {"name": "One Step Beyond", "artist_id": 2, "tracks": [2]},
+                "30": {"name": "Singles", "artist_id": 3, "tracks": [3, 4]}},
+            "tracks": {
+                "1": {"title": "Aristillus", "album_id": 10, "artist_id": 1},
+                "2": {"title": "My Girl", "album_id": 20, "artist_id": 2},
+                "3": {"title": "Madness", "album_id": 30, "artist_id": 3},
+                "4": {"title": "A Kind of Madness", "album_id": 30, "artist_id": 3}}}})
+        found = library.search_tracks("madness", relevance=True)
+        self.assertEqual([row["id"] for row in found["tracks"]], ["3", "4", "2", "1"])
+        limited = library.search_tracks("madness", relevance=True, limit=1)
+        self.assertEqual((limited["total"], limited["tracks"][0]["id"]), (4, "3"))
+        self.assertEqual(library.search_tracks("madness", limit=1)["tracks"][0]["title"], "Aristillus")
+
+    def test_recent_tracks_uses_only_dated_active_tracks_and_caps_the_snapshot(self):
+        from datetime import date, timedelta
+
+        tracks = {str(i): {"title": f"Song {i}", "album_id": 10, "artist_id": 4,
+                           "uploaded_on": str(date(2025, 1, 1) + timedelta(days=i))}
+                  for i in range(1, 61)}
+        tracks["59"]["trashed"] = True
+        tracks["58"]["uploaded_on"] = "unknown"
+        library = Library({"library": {"artists": {"4": {"name": "Artist"}},
+                           "albums": {"10": {"name": "Album", "artist_id": 4, "tracks": list(range(1, 61))}},
+                           "tracks": tracks}})
+        result = library.latest_tracks()
+        ids = [row["id"] for row in result["tracks"]]
+        self.assertEqual(result["total"], 50)
+        self.assertEqual(ids, ["60"] + [str(i) for i in range(57, 8, -1)])
+        self.assertEqual(library.latest_tracks(), result)
+
     def test_every_word_must_match_title_artist_album_or_composer(self):
         self.assertEqual(self.titles("army"), ["Army of Me"])  # not trashed tracks or albums
         self.assertEqual(self.titles("bjork post"), ["Army of Me", "Hyper-Ballad"])  # accents don't count

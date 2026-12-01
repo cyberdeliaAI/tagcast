@@ -14,7 +14,7 @@ const nowPlayingPresentation = {page: false, ratings: $("#player-ratings"), soun
 
 function nowPlayingSettings() {
   const select = (id, value, choices) => `<select id="${id}">${choices.map(([key, label]) => `<option value="${key}" ${value === key ? "selected" : ""}>${TagcastI18n.html(label)}</option>`).join("")}</select>`;
-  return `<div class="listening-settings"><label>${TagcastI18n.html("listening.settings.meter")} ${select("now-playing-meter", nowPlayingPreferences.meter, [["off", "visualizer.mode.off"], ["spectrum", "listening.settings.spectrum"], ["vu", "listening.settings.vu"]])}</label></div>`;
+  return `<label>${TagcastI18n.html("listening.settings.meter")} ${select("now-playing-meter", nowPlayingPreferences.meter, [["off", "visualizer.mode.off"], ["spectrum", "listening.settings.spectrum"], ["vu", "listening.settings.vu"]])}</label>`;
 }
 
 function listeningEmptyState() {
@@ -60,8 +60,33 @@ document.addEventListener("click", event => {
   if (button && !button.disabled) void editListeningTrack(button.dataset.listeningEdit, button.dataset.listeningAlbum);
 });
 
+let lastListeningEntry = null, lastListeningIndex = -1, queueBrowseUntil = 0;
+for (const gesture of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+  $("#now-playing-list").addEventListener(gesture, () => { queueBrowseUntil = Date.now() + 3000; }, {passive: true});
+}
+function revealListeningEntry(list, track) {
+  if (state.screen !== "now-playing" || !track || visualPlayer.open) return;
+  if (track === lastListeningEntry && player.index === lastListeningIndex) return;
+  lastListeningEntry = track; lastListeningIndex = player.index;
+  if (Date.now() < queueBrowseUntil || typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    if (state.screen !== "now-playing" || visualPlayer.open || player.queue[player.index] !== track || Date.now() < queueBrowseUntil) return;
+    const row = list.querySelector(".queue-current");
+    if (!row) return;
+    const frame = list.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+    if (bounds.top < frame.top) list.scrollTop += bounds.top - frame.top;
+    else if (bounds.bottom > frame.bottom) list.scrollTop += bounds.bottom - frame.bottom;
+    const visible = row.getBoundingClientRect(), bottom = $("#player").getBoundingClientRect().top;
+    if (visible.bottom > bottom) window.scrollBy({top: visible.bottom - bottom + 8});
+    else if (visible.top < 0) window.scrollBy({top: visible.top - 8});
+  });
+}
+
 function syncNowPlayingPage() {
   const page = state.screen === "now-playing", host = $("#listening-page"), panel = $("#now-playing-panel");
+  if (!page || !nowPlayingPresentation.page) {
+    lastListeningEntry = null; lastListeningIndex = -1; queueBrowseUntil = 0;
+  }
   host.hidden = !page;
   document.body.classList.toggle("listening-page-open", page);
   $("#player-queue").classList.toggle("active", page);
