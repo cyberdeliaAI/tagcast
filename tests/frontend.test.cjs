@@ -7978,7 +7978,7 @@ test('Settings exports the existing browser history without saving preferences o
   p.run('state.history=[]; openSettings()');
   assert.match(p.nodes.get('#settings-content').innerHTML, /id="export-button" disabled/);
   const html = readFileSync(path.join(staticDir, 'index.html'),'utf8');
-  assert.doesNotMatch(html.match(/<header class="topbar">.*?<\/header>/)[0], /export-button|Export changes/);
+  assert.doesNotMatch(html.match(/<header class="topbar">.*?<\/header>/s)[0], /export-button|Export changes/);
 });
 
 test('albums sort by native rating and latest upload, with unknown values last and all set discs included', async () => {

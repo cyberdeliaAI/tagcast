@@ -35,8 +35,7 @@ function renderHealth() {
   if (state.screen !== "health") return;
   const checks = healthChecks(), total = albumShelf().length, open = checks.filter(check => check.count > 0).length;
   const head = `<header class="page-intro page-head"><h1>${TagcastI18n.html("health.heading")}<span>.</span></h1>
-    <span class="page-head-count">${libraryCountsPending() ? "" : TagcastI18n.html(open ? "health.summary" : "health.summaryClear", {count: open})}</span>
-    <div class="page-head-actions">${live() ? `<button type="button" class="button" data-cleanup-open>${TagcastI18n.html("overview.health.cleanup")}</button><button type="button" class="button" data-artist-cleanup-open>${TagcastI18n.html("artistCleanup.open")}</button>` : ""}</div></header>`;
+    <span class="page-head-count">${libraryCountsPending() ? "" : TagcastI18n.html(open ? "health.summary" : "health.summaryClear", {count: open})}</span></header>`;
   const list = libraryCountsPending() ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>`
     : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2><p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
   const meters = live() && overview.data ? healthCard(overview.data.stats) : "";

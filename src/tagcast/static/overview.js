@@ -116,6 +116,7 @@ function showScreen(name) {
   $("#show-artists").classList.toggle("active", name === "artists" || (artistRole && shortcut.hidden) || (name === "albums" && Boolean(state.artist)));
   $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut.hidden);
   $("#health-page").hidden = name !== "health";
+  $("#health-cleanup-actions").hidden = name !== "health" || !live();
   $("#search-page").hidden = name !== "search";
   $("#show-health").classList.toggle("active", name === "health");
   $("#show-tracks").classList.toggle("active", name === "tracks");

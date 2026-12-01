@@ -93,7 +93,6 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 .page-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
 .page-head h1{margin:0}
 .page-head-count{color:var(--muted);font-size:15px}
-.page-head-actions{display:flex;gap:8px;margin-left:auto}
 
 /* Root pages share one title line with the workspace controls. Floats reserve the
    actual button widths (including the update or reopen button). The flex heading
@@ -138,6 +137,22 @@ body.root-page main:has(> :not([hidden]) .page-intro):not(:has(> :is(#library-lo
 .section-tab:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:2px}
 
 /* Health */
+#health-library .page-head{min-inline-size:min(100%,22rem)}
+#health-cleanup-actions{display:contents}
+.top-actions:has(#health-cleanup-actions:not([hidden])){
+  display:grid;
+  grid-auto-flow:column;
+  align-items:stretch;
+  max-width:100%;
+  gap:8px;
+}
+.top-actions:has(#health-cleanup-actions:not([hidden])) .button{
+  height:auto;
+  min-height:36px;
+  padding-block:6px;
+}
+#health-cleanup-actions .button{min-width:0;overflow-wrap:anywhere}
+
 .health-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;padding-bottom:30px}
 .health-checks{list-style:none;margin:14px 0 0;padding:0}
 .health-check{display:grid;grid-template-columns:minmax(0,1fr) max-content 110px 64px;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
