@@ -12,6 +12,11 @@ Resizing between the two layouts never leaves mobile navigation hidden by a
 desktop preference. Opening Playlist or Details never collapses it automatically.
 Collapsing navigation does not change the page or playback.
 
+The account line opens connection details. Reload library and Disconnect sit below it
+when connected. Settings → Interface contains the language choice. Settings →
+Appearance contains the Light, Dark and Auto switch, colour palettes and theme editor.
+Help, the app version and the iBroadcast credit are in the footer.
+
 Settings → Interface still controls which optional shortcuts are visible and
 their order. This is separate from collapsing the whole sidebar. Existing
 mandatory shortcuts, source permission gates and Restore defaults are retained.

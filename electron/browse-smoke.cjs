@@ -26,13 +26,15 @@ function inspectMenuTargets(menuId) {
   return {ok: checked > 0, checked, overlaps};
 }
 
-// Keep the notification painted over a connection menu control (the Light choice of the
-// appearance switch). Test the actual pointer target rather than waiting for a toast to expire.
+// Check an actual Settings control underneath a visible notification.
 function inspectToastTarget() {
-  const control = document.querySelector('#theme-menu label:nth-child(2)');
+  const control = document.querySelector('.theme-tiles-section .appearance-switch label:nth-child(2)');
   control.scrollIntoView({block: "nearest", inline: "nearest"});
   const rect = control.getBoundingClientRect(), toast = document.getElementById("toast");
   const point = {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
+  // Position this synthetic notification over the measured control at every window size.
+  toast.style.left = point.x + "px"; toast.style.top = point.y + "px";
+  toast.style.bottom = "auto"; toast.style.transform = "translate(-50%, -50%)";
   const notification = toast.getBoundingClientRect(), hit = document.elementFromPoint(point.x, point.y);
   return {point, hit: hit?.id || hit?.tagName, receivesPointer: control.contains(hit),
     visible: !toast.hidden && getComputedStyle(toast).display !== "none" && notification.height > 0,
@@ -45,8 +47,7 @@ async function checkToastPointerInput(window) {
   const run = code => owner.executeJavaScript(code);
   for (const width of [420, 760, 768, 1280]) for (const height of [656, 800]) for (const appearance of ["light", "dark"]) {
     window.setContentSize(width, height);
-    await run(`document.documentElement.dataset.theme='${appearance}';showBrowse('years');window.scrollTo(0,0);
-      ${OPEN_CONNECTION_MENU};toast('Synthetic notification: upstream service unavailable')`);
+    await run(`document.documentElement.dataset.theme='${appearance}';showSettings('appearance');toast('Synthetic notification: upstream service unavailable')`);
     await run("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
     const before = await run(`(${inspectToastTarget.toString()})()`);
     assert.equal(before.visible, true, "Notification remains visible during pointer testing");
@@ -58,19 +59,14 @@ async function checkToastPointerInput(window) {
     owner.sendInputEvent({type:"mouseDown", ...before.point, button:"left", clickCount:1});
     owner.sendInputEvent({type:"mouseUp", ...before.point, button:"left", clickCount:1});
     await run("new Promise(resolve=>requestAnimationFrame(resolve))");
-    assert.equal(await run("localStorage.getItem('tagcast-theme') === 'light' && document.querySelector('#appearance-light').checked"), true, "Real pointer input reaches the switch");
+    assert.equal(await run("localStorage.getItem('tagcast-theme') === 'light' && document.querySelector('[name=settings-appearance][value=light]').checked"), true, "Real pointer input reaches the switch");
     assert.equal(await run("document.querySelector('#toast').hidden"), false, "Clicking does not dismiss the notification");
-    await run(CLOSE_CONNECTION_MENU);
+    await run("document.getElementById('toast').removeAttribute('style')");
     samples.push({width, height, appearance, ...before});
   }
   assert.ok(samples.some(sample => sample.width === 420 && sample.overlap), "Exercise the reported physical toast/control overlap");
   return samples;
 }
-
-// The appearance switch and the language menu live in the sidebar's connection menu; on narrow
-// windows that sits inside the mobile navigation menu.
-const OPEN_CONNECTION_MENU = "if(!matchMedia('(min-width: 761px)').matches)setSidebarMenu(true);setConnectionMenu(true)";
-const CLOSE_CONNECTION_MENU = "setHeaderLanguageMenu(false);setConnectionMenu(false);setSidebarMenu(false)";
 
 // Real hit testing catches menus painted behind other controls.
 async function checkBrowseMenus(window) {
@@ -81,27 +77,19 @@ async function checkBrowseMenus(window) {
   try {
     for (const width of [420, 761, 1280]) for (const appearance of ["light", "dark"]) {
       window.setContentSize(width, 800);
-      await run(`document.documentElement.dataset.theme='${appearance}';showBrowse('years');window.scrollTo(0,0)`);
-      for (const menu of ["theme", "language"]) {
-        await run(`${OPEN_CONNECTION_MENU};${menu === "language" ? "setHeaderLanguageMenu(true)" : ""}`);
-        await run("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
-        const result = await run(`(${inspectMenuTargets.toString()})('${menu}-menu')`);
-        assert.equal(result.ok, true, `${width}/${appearance}/${menu}: menu choices receive pointer input ${JSON.stringify(result)}`);
-        owner.sendInputEvent({type:"keyDown", keyCode:"Escape"});
-        owner.sendInputEvent({type:"keyUp", keyCode:"Escape"});
-        await run("new Promise(resolve=>requestAnimationFrame(resolve))");
-        // Escape closes the innermost open list first: the language list, else the connection menu.
-        assert.equal(await run(menu === "theme" ? "document.querySelector('#connection-menu').hidden" : "document.querySelector('#language-menu').hidden"), true);
-        assert.equal(await run("document.activeElement.id"), menu === "theme" ? "mode-badge" : "language-button");
-        await run(CLOSE_CONNECTION_MENU);
-        samples.push({width, appearance, menu, ...result});
-      }
+      await run(`document.documentElement.dataset.theme='${appearance}';showSettings('appearance')`);
+      const result = await run(`(${inspectMenuTargets.toString()})('theme-tiles')`);
+      assert.ok(result.ok, JSON.stringify(result));
+      await run("showSettings('interface');document.querySelector('#interface-language').scrollIntoView({block:'center'})");
+      assert.ok(await run(`(()=>{const control=document.querySelector('#interface-language'),r=control.getBoundingClientRect();
+        return control.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`));
+      samples.push({width, appearance, ...result});
     }
     samples[0].toastPointer = await checkToastPointerInput(window);
     return samples;
   } finally {
     window.setBounds(bounds);
-    await run(`${CLOSE_CONNECTION_MENU};showScreen(${JSON.stringify(before.screen)});
+    await run(`showScreen(${JSON.stringify(before.screen)});
       ${before.appearance ? `document.documentElement.dataset.theme=${JSON.stringify(before.appearance)}` : "delete document.documentElement.dataset.theme"}`);
   }
 }

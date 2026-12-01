@@ -1602,7 +1602,7 @@ function paintChrome() {
   badge.classList.add("operation-status");
   badge.setAttribute("data-working", String(checking > 0 && !state.loading && live() && c.connected));
   badge.classList.toggle("live", live());
-  // The status line in the sidebar footer: "Live · Cyberdelia · iBroadcast". It opens the connection menu.
+  // The status line in the sidebar footer: "Live · Cyberdelia · iBroadcast". It opens connection details.
   $("#mode-badge-label").textContent = TagcastI18n.text(state.loading ? "connection.badge.loading" : checking ? "connection.badge.checking" : live() ? "connection.badge.live" : "connection.badge.demo");
   badge.title = !c.connected ? TagcastI18n.text("connection.badge.connect")
     : c.account ? TagcastI18n.text("connection.badge.as", {account: c.account}) : TagcastI18n.text("connection.badge.asYourAccount");
@@ -2115,30 +2115,7 @@ document.addEventListener("click", event => {
   if (target) connectAction(target);
 });
 $("#connect-button").addEventListener("click", openConnect);
-// The connection menu on the sidebar status line: connection details, Disconnect, appearance
-// and language. It is a disclosure: Escape and an outside click close it and return focus.
-let connectionMenuOpen = false;
-function setConnectionMenu(open, restoreFocus = false) {
-  const menu = $("#connection-menu"), button = $("#mode-badge");
-  if (connectionMenuOpen === open) return;
-  connectionMenuOpen = open; menu.hidden = !open;
-  button.setAttribute("aria-expanded", String(open));
-  if (!open) {
-    if (typeof setHeaderLanguageMenu === "function") setHeaderLanguageMenu(false);
-    if (restoreFocus) button.focus();
-  } else (menu.querySelector("button:not([hidden]):not(:disabled)") || button).focus?.({preventScroll: true});
-}
-$("#mode-badge").addEventListener("click", () => setConnectionMenu(!connectionMenuOpen));
-$("#connection-details").addEventListener("click", () => { setConnectionMenu(false); openConnect(); });
-document.addEventListener("click", event => {
-  if (connectionMenuOpen && !event.target.closest?.(".connection-controls")) setConnectionMenu(false);
-});
-document.addEventListener("keydown", event => {
-  // An open language list inside the menu closes first, on its own Escape.
-  if (event.key !== "Escape" || !connectionMenuOpen || event.defaultPrevented
-    || $("#language-panel")?.hidden === false) return;
-  event.preventDefault(); setConnectionMenu(false, true);
-});
+$("#mode-badge").addEventListener("click", openConnect);
 
 function flushPendingAlbums() {
   if (!pendingAlbums || $("#editor").open || $("#review").open || (typeof settingsView !== "undefined" && settingsView.editor)) return;
@@ -2190,18 +2167,10 @@ document.addEventListener("click", event => {
   openEditor(set.map(a => String(a.id)));
 });
 
-// Appearance and colour palette are independent, local-only preferences. The connection menu
-// holds the Light/Dark/Auto switch; colours are tiles in Settings > Appearance.
+// Appearance and palette are independent, local preferences in Settings > Appearance.
 const THEME_PALETTE_LABELS = {forest: "app.theme.forest", ocean: "app.theme.ocean", warm: "app.theme.warm", ibroadcast: "app.theme.ibroadcast", apple: "app.theme.apple", amber: "app.theme.amber"};
 function showTheme() {
   TagcastThemes.apply();
-  const theme = document.documentElement.dataset.theme || "auto";
-  const palette = document.documentElement.dataset.palette || "forest";
-  const label = TagcastI18n.text({auto: "app.theme.auto", light: "app.theme.light", dark: "app.theme.dark"}[theme]);
-  // A custom theme's name is the user's own text; built-in palette names follow the interface language.
-  const colour = TagcastThemes.active()?.name || (Object.hasOwn(THEME_PALETTE_LABELS, palette) ? TagcastI18n.text(THEME_PALETTE_LABELS[palette]) : undefined);
-  $("#theme-menu").title = TagcastI18n.text("app.theme.buttonTitle", {colour, appearance: label});
-  for (const value of ["auto", "light", "dark"]) $("#appearance-" + value).checked = theme === value;
   renderThemeTiles();
 }
 
@@ -2228,7 +2197,6 @@ function renderThemeTiles() {
   for (const input of document.querySelectorAll("[data-appearance-choice]")) input.checked = input.value === theme;
 }
 
-document.addEventListener("click", event => { if (event.target.closest?.("[data-open-theme-editor]")) { setConnectionMenu(false); showSettings("appearance"); } });
 document.addEventListener("change", event => {
   const target = event.target;
   if (!target?.dataset) return;
