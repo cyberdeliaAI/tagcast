@@ -2194,7 +2194,6 @@
   "player.error.track": "「{{title}}」を再生できませんでした。iBroadcastへの接続を確認してください。",
   "player.error.trackStatus": "この曲を再生できませんでした。iBroadcastへの接続を確認してください。",
   "player.error.trackUnknown": "「この曲」を再生できませんでした。iBroadcastへの接続を確認してください。",
-  "player.nowPlaying.addToPlaylist": "この曲をプレイリストに追加…",
   "player.nowPlaying.chooseQueued": "再生を開始するには、キュー内の曲を選んでください。",
   "player.nowPlaying.close": "再生中画面を閉じる",
   "player.nowPlaying.empty": "曲を再生するか、アルバムをキューに追加してください。",

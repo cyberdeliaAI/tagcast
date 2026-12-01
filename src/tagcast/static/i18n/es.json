@@ -2368,7 +2368,6 @@
   "player.error.track": "No se pudo reproducir “{{title}}”. Comprueba la conexión con iBroadcast.",
   "player.error.trackStatus": "No se pudo reproducir esta canción. Comprueba la conexión con iBroadcast.",
   "player.error.trackUnknown": "No se pudo reproducir “esta canción”. Comprueba la conexión con iBroadcast.",
-  "player.nowPlaying.addToPlaylist": "Añadir esta canción a una playlist…",
   "player.nowPlaying.chooseQueued": "Elige una canción de la cola para empezar a reproducir.",
   "player.nowPlaying.close": "Cerrar el panel Reproduciendo",
   "player.nowPlaying.empty": "Reproduce una canción o añade un álbum a la cola.",

@@ -2281,7 +2281,6 @@
   "player.error.track": "Could not play “{{title}}”. Check the connection to iBroadcast.",
   "player.error.trackStatus": "Could not play this track. Check the connection to iBroadcast.",
   "player.error.trackUnknown": "Could not play “this track”. Check the connection to iBroadcast.",
-  "player.nowPlaying.addToPlaylist": "Add this track to playlist…",
   "player.nowPlaying.chooseQueued": "Choose a queued track to start playing.",
   "player.nowPlaying.close": "Close Now playing",
   "player.nowPlaying.empty": "Play a track or add an album to your queue.",

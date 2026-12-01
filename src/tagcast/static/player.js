@@ -472,8 +472,7 @@ TagcastI18n.subscribe(() => {
   if (player.queue[player.index]) { renderPlayerTrackLabels(); renderStreamQuality(); }
   renderVisualPlayerLabels();
   if (visualPlayer.open && visualPlayer.status) setVisualPlayerStatus(visualPlayer.status);
-  if (typeof repaintWithoutLyricsRequests === "function") repaintWithoutLyricsRequests(renderNowPlaying);
-  else renderNowPlaying();
+  renderNowPlaying();
 });
 
 function nowPlayingFocusTarget() {
@@ -547,7 +546,6 @@ function renderNowPlaying() {
   const list = $("#now-playing-list"), active = document.activeElement;
   const focused = queueActions.row && $("#queue-action-menu").contains?.(active) ? queueActions.trigger : active;
   if (queueActions.row) closeQueueActions();
-  const lyricsOpen = $("#now-playing-current").querySelector(".listening-lyrics")?.open;
   const track = player.queue[player.index], album = track?.album;
   $("#now-playing-close").hidden = state.screen === "now-playing";
   const page = state.screen === "now-playing", title = listeningTitleParts(track?.title || "");
@@ -564,11 +562,13 @@ function renderNowPlaying() {
     <div class="now-playing-info">${page ? "" : `<h3>${escapeHtml(track.title)}</h3>`}<p class="now-playing-artist">${page && track.artist !== album.artist ? performerLinks(track) : albumArtistLinks(album)}</p>
     <p class="listening-album"><button class="text-action" data-album="${escapeHtml(album.id)}">${escapeHtml(album.name)}</button>${page && album.artist !== track.artist ? ` <span aria-hidden="true"> · </span><span class="listening-album-artist">${albumArtistLinks(album)}</span>` : ""}</p>
     ${page ? listeningTrackMetadata(track) : ""}<div id="listening-meter" class="listening-meter" hidden role="img" aria-label="${TagcastI18n.html("listening.meter.label")}"></div>
-    <div class="now-playing-track-actions">${page ? `<button class="button small" data-listening-edit="${escapeHtml(track.id)}" data-listening-album="${escapeHtml(album.id)}" ${!live() || state.loading ? "disabled" : ""}>${TagcastI18n.html("listening.track.edit")}</button>` : ""}<button class="button small" data-playlist-track="${escapeHtml(track.id)}" data-playlist-source="${escapeHtml(album.id)}">${TagcastI18n.html(page ? "listening.track.playlist" : "player.nowPlaying.addToPlaylist")}</button></div></div><details class="listening-lyrics" ${!page ? "open" : ""}><summary>${TagcastI18n.html("page.visualPlayer.lyrics")}</summary><section id="now-playing-lyrics" class="track-lyrics" hidden></section></details>` : emptyPage ? listeningEmptyState() : `<p class="empty">${TagcastI18n.html(player.queue.length ? "player.nowPlaying.chooseQueued" : "player.nowPlaying.empty")}</p>`;
-  if (lyricsOpen) { const details = $("#now-playing-current").querySelector(".listening-lyrics"); if (details) details.open = true; }
+    ${page ? `<div class="now-playing-track-actions"><button class="button small" data-listening-edit="${escapeHtml(track.id)}" data-listening-album="${escapeHtml(album.id)}" ${!live() || state.loading ? "disabled" : ""}>${TagcastI18n.html("listening.track.edit")}</button><button class="button small" data-playlist-track="${escapeHtml(track.id)}" data-playlist-source="${escapeHtml(album.id)}">${TagcastI18n.html("listening.track.playlist")}</button></div>` : ""}</div>` : emptyPage ? listeningEmptyState() : `<p class="empty">${TagcastI18n.html(player.queue.length ? "player.nowPlaying.chooseQueued" : "player.nowPlaying.empty")}</p>`;
   if (typeof renderListeningExtras === "function") renderListeningExtras(track, focused);
-  if (state.screen !== "now-playing") renderLyrics("player", lyricsSelection(track));
   $("#now-playing-count").textContent = page && track ? TagcastI18n.text("listening.queue.position", {position: player.index + 1, count: player.queue.length}) : TagcastI18n.text("player.queue.count", {count: player.queue.length});
+  $("#queue-save").hidden = !page;
+  $(".queue-more").hidden = !page;
+  $("#up-next-clear").hidden = page;
+  $("#up-next-clear").disabled = !player.queue.length;
   $("#queue-clear").disabled = !player.queue.length;
   renderNowPlayingQueue(list, focused);
   if (typeof syncWorkspacePanel === "function") syncWorkspacePanel();
@@ -835,6 +835,7 @@ $("#player-prev").addEventListener("click", () => step(-1));
 $("#player-next").addEventListener("click", () => step(1));
 $("#player-close").addEventListener("click", stopPlayer);
 $("#queue-clear").addEventListener("click", stopPlayer);
+$("#up-next-clear").addEventListener("click", stopPlayer);
 $("#player-queue").addEventListener("click", () => showScreen("now-playing"));
 $("#player-cover-button").addEventListener("click", () => {
   if (typeof nowPlayingPreferences !== "undefined" && nowPlayingPreferences.open === "page") showScreen("now-playing");

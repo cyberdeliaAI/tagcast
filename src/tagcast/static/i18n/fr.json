@@ -2368,7 +2368,6 @@
   "player.error.track": "Impossible de lire « {{title}} ». Vérifiez la connexion à iBroadcast.",
   "player.error.trackStatus": "Impossible de lire ce morceau. Vérifiez la connexion à iBroadcast.",
   "player.error.trackUnknown": "Impossible de lire ce morceau. Vérifiez la connexion à iBroadcast.",
-  "player.nowPlaying.addToPlaylist": "Ajouter ce morceau à une playlist…",
   "player.nowPlaying.chooseQueued": "Choisissez un morceau de la file d’attente pour lancer la lecture.",
   "player.nowPlaying.close": "Fermer la vue À l’écoute",
   "player.nowPlaying.empty": "Lancez un morceau ou ajoutez un album à votre file d’attente.",

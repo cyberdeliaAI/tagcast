@@ -3,10 +3,6 @@
 // Native lyrics are lazy and account/session-bound. Public lookup is always explicit.
 const trackLyrics = {details: null, entries: new Map(), cacheRead: null, review: null, viewer: null, busy: false, revision: 0};
 let albumLyricsCheck = null;
-// Errors are kept as Error objects (or server text) and shown through TagcastI18n.errorText(),
-// so a coded error follows the interface language whenever its panel is drawn again.
-let lyricsRepaintOnly = false;
-
 function resetTrackLyrics() {
   if (typeof resetPlaybackLyrics === "function") resetPlaybackLyrics();
   cancelAlbumLyricsCheck();
@@ -220,28 +216,24 @@ function lyricsEntry(selection) {
   return entry;
 }
 
-function visibleLyricsSelection(context) {
-  if (context === "track") {
-    if (!editing || editing.tab === "album" || !$("#editor").open) return null;
-    const id = $("#track-inline").dataset.track;
-    return lyricsSelection(editing.originals.flatMap(a => a.tracks).find(t => String(t.id) === id));
-  }
-  return $("#now-playing-panel").hidden || (typeof workspacePanel !== "undefined" && workspacePanel.tab === "details" && state.screen !== "now-playing") ? null : lyricsSelection(player.queue[player.index]);
+function visibleLyricsSelection() {
+  if (!editing || editing.tab === "album" || !$("#editor").open) return null;
+  const id = $("#track-inline").dataset.track;
+  return lyricsSelection(editing.originals.flatMap(a => a.tracks).find(t => String(t.id) === id));
 }
 
-function renderLyrics(context, selection = visibleLyricsSelection(context)) {
-  // A comparison correction draft is initially metadata-only. Background cache,
-  // language or player repaints must not start a read or expand its form either.
-  if (context === "track" && typeof editing !== "undefined" && editing?.deferTrackLyrics) selection = null;
-  const box = $(context === "track" ? "#track-lyrics" : "#now-playing-lyrics");
+function renderLyrics(selection = visibleLyricsSelection()) {
+  // A comparison correction draft is initially metadata-only.
+  if (editing?.deferTrackLyrics) selection = null;
+  const box = $("#track-lyrics");
   if (!box) return;
   box.hidden = !selection;
   if (!selection) { box.innerHTML = ""; return; }
   const entry = lyricsEntry(selection), data = entry.data;
-  if (!data && !entry.loading && !entry.error && !lyricsRepaintOnly) loadTrackLyrics(selection, entry);
-  const focused = document.activeElement?.closest?.(context === "track" ? "#track-lyrics" : "#now-playing-lyrics");
+  if (!data && !entry.loading && !entry.error) loadTrackLyrics(selection, entry);
+  const focused = document.activeElement?.closest?.("#track-lyrics");
   const focusAction = focused ? document.activeElement?.dataset?.lyricsAction : null;
-  const action = (name, label, disabled = false) => `<button type="button" class="button small" data-lyrics-action="${name}" data-lyrics-context="${context}" ${disabled ? "disabled" : ""}>${label}</button>`;
+  const action = (name, label, disabled = false) => `<button type="button" class="button small" data-lyrics-action="${name}" ${disabled ? "disabled" : ""}>${label}</button>`;
   const status = entry.loading ? `<p class="operation-status muted" data-working="true" role="status">${TagcastI18n.html("lyrics.status.checking")}</p>`
     : entry.error ? `<p class="error-text" role="status">${escapeHtml(TagcastI18n.errorText(entry.error))}</p>${action("retry", TagcastI18n.html("lyrics.action.checkAgain"))}` : "";
   const note = data?.status === "instrumental" ? TagcastI18n.html("lyrics.note.instrumental")
@@ -249,8 +241,8 @@ function renderLyrics(context, selection = visibleLyricsSelection(context)) {
       : data?.status === "not_cached" ? TagcastI18n.html("lyrics.note.notCached") : "";
   const find = data?.can_lookup ? action("find", TagcastI18n.html("lyrics.action.find"), entry.loading) : "";
   const refresh = data ? action("retry", TagcastI18n.html("lyrics.action.checkIbroadcast"), entry.loading) : "";
-  const text = data?.text ? `<details data-lyrics-expanded="${context}" ${entry.open ? "open" : ""}><summary>${data.source === "lrclib" ? "LRCLIB" : "iBroadcast"}</summary><div class="lyrics-text">${escapeHtml(data.text)}</div>${data.source === "lrclib" ? `<p class="muted lyrics-source">${lyricsSavedSource(data)}</p>` : ""}</details>` : "";
-  if (context === "track" && canEditTrackLyrics(entry)) {
+  const text = data?.text ? `<details data-lyrics-expanded="track" ${entry.open ? "open" : ""}><summary>${data.source === "lrclib" ? "LRCLIB" : "iBroadcast"}</summary><div class="lyrics-text">${escapeHtml(data.text)}</div>${data.source === "lrclib" ? `<p class="muted lyrics-source">${lyricsSavedSource(data)}</p>` : ""}</details>` : "";
+  if (canEditTrackLyrics(entry)) {
     const draft = entry.draft ?? data?.native_text ?? "";
     const field = TagcastI18n.html("lyrics.editor.field");
     box.innerHTML = `<h4>${TagcastI18n.html("lyrics.heading")}</h4><label class="field"><span>${field}</span><textarea id="track-lyrics-text" rows="8" maxlength="50000" aria-label="${field}" ${entry.loading ? "disabled" : ""}>${escapeHtml(draft)}</textarea></label><p class="muted">${TagcastI18n.html("lyrics.editor.note")}</p><div class="lyrics-actions">${find}${data?.source === "lrclib" && data.text ? action("use", TagcastI18n.html("lyrics.action.use"), entry.loading) : ""}${action("review", TagcastI18n.html("lyrics.action.review"), entry.loading || draft === data?.native_text)}${refresh}</div>${status}${note ? `<p class="muted">${note}</p>` : ""}${data?.source === "lrclib" ? text : ""}`;
@@ -261,14 +253,8 @@ function renderLyrics(context, selection = visibleLyricsSelection(context)) {
 }
 
 function repaintLyrics() {
-  for (const context of ["track", "player"]) renderLyrics(context);
+  renderLyrics();
   refreshAlbumLyricsLabels();
-}
-
-// Language changes repaint lyrics from memory only: no lyrics request starts while they run.
-function repaintWithoutLyricsRequests(render) {
-  lyricsRepaintOnly = true;
-  try { render(); } finally { lyricsRepaintOnly = false; }
 }
 
 function loadTrackLyrics(selection, entry, lookup = false, refresh = false) {
@@ -293,7 +279,7 @@ async function readTrackLyrics(selection, entry, lookup, refresh) {
     if (current()) {
       entry.pending = null;
       entry.loading = false; repaintLyrics();
-      if (entry.focusAfterLoad && lyricsKey(visibleLyricsSelection("track")) === lyricsKey(selection)) {
+      if (entry.focusAfterLoad && lyricsKey(visibleLyricsSelection()) === lyricsKey(selection)) {
         $("#track-lyrics-text")?.focus({preventScroll: true});
       }
       entry.focusAfterLoad = false;
@@ -312,23 +298,23 @@ async function reviewTrackLyrics(selection, entry) {
         || selection.session !== state.connection.playback_session || entry.error) return;
     if (entry.data.native_text !== before) {
       entry.error = playbackFailure("errors.lyrics.changed_since_cache");
-      renderLyrics("track", selection); return;
+      renderLyrics(selection); return;
     }
   }
-  entry.loading = true; renderLyrics("track", selection);
+  entry.loading = true; renderLyrics(selection);
   try {
     const data = await api("/api/lyrics/review", {...selection,
       before_token: entry.data.before_token, lyrics: entry.draft ?? entry.data.native_text});
     if (details !== state.details || revision !== trackLyrics.revision
         || selection.session !== state.connection.playback_session || !$("#editor").open
-        || lyricsKey(visibleLyricsSelection("track")) !== lyricsKey(selection)) return;
+        || lyricsKey(visibleLyricsSelection()) !== lyricsKey(selection)) return;
     trackLyrics.review = {data, entry, selection, details, revision};
     const none = TagcastI18n.html("lyrics.review.none");
     $("#lyrics-review-content").innerHTML = `<h3>${escapeHtml(data.title)}</h3><p>${TagcastI18n.html("lyrics.review.intro")}</p><details><summary>${TagcastI18n.html("lyrics.review.before")}</summary><div class="lyrics-text">${data.before ? escapeHtml(data.before) : none}</div></details><details open><summary>${TagcastI18n.html(data.after ? "lyrics.review.after" : "lyrics.review.afterRemove")}</summary><div class="lyrics-text">${data.after ? escapeHtml(data.after) : none}</div></details>`;
     $("#lyrics-save-status").textContent = ""; $("#lyrics-save").disabled = false;
     $("#lyrics-review").showModal();
   } catch (error) { if (details === state.details && revision === trackLyrics.revision) entry.error = error; }
-  finally { entry.loading = false; if (details === state.details) renderLyrics("track"); }
+  finally { entry.loading = false; if (details === state.details) renderLyrics(); }
 }
 
 async function saveTrackLyrics() {
@@ -363,7 +349,7 @@ async function saveTrackLyrics() {
 
 document.addEventListener("input", event => {
   if (event.target.id !== "track-lyrics-text") return;
-  const selection = visibleLyricsSelection("track");
+  const selection = visibleLyricsSelection();
   if (!selection) return;
   const entry = lyricsEntry(selection); entry.draft = event.target.value;
   const button = $("#track-lyrics").querySelector('[data-lyrics-action="review"]');
@@ -371,7 +357,7 @@ document.addEventListener("input", event => {
 });
 document.addEventListener("toggle", event => {
   const context = event.target.dataset?.lyricsExpanded;
-  const selection = context && visibleLyricsSelection(context);
+  const selection = context && visibleLyricsSelection();
   if (selection) lyricsEntry(selection).open = event.target.open;
 }, true);
 document.addEventListener("click", event => {
@@ -380,12 +366,12 @@ document.addEventListener("click", event => {
   if (label) { openLyricsViewer(label); return; }
   const button = event.target.closest("[data-lyrics-action]");
   if (!button || button.disabled) return;
-  const selection = visibleLyricsSelection(button.dataset.lyricsContext);
+  const selection = visibleLyricsSelection();
   if (!selection) return;
   const entry = lyricsEntry(selection);
   if (entry.loading) return;
   const action = button.dataset.lyricsAction;
-  if (action === "use" && canEditTrackLyrics(entry)) { entry.draft = entry.data.text; renderLyrics("track", selection); }
+  if (action === "use" && canEditTrackLyrics(entry)) { entry.draft = entry.data.text; renderLyrics(selection); }
   else if (action === "review") reviewTrackLyrics(selection, entry);
   else if (action === "find" || action === "retry") {
     loadTrackLyrics(selection, entry, action === "find", action === "retry"); repaintLyrics();
@@ -399,7 +385,7 @@ $("#lyrics-review").addEventListener("close", () => {
   trackLyrics.review = null;
   if (!trackLyrics.busy) {
     repaintLyrics();
-    if (visibleLyricsSelection("track")) $("#track-lyrics-text")?.focus({preventScroll: true});
+    if (visibleLyricsSelection()) $("#track-lyrics-text")?.focus({preventScroll: true});
   }
 });
 

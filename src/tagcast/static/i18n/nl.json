@@ -2281,7 +2281,6 @@
   "player.error.track": "Kan “{{title}}” niet afspelen. Controleer de verbinding met iBroadcast.",
   "player.error.trackStatus": "Kan dit nummer niet afspelen. Controleer de verbinding met iBroadcast.",
   "player.error.trackUnknown": "Kan “dit nummer” niet afspelen. Controleer de verbinding met iBroadcast.",
-  "player.nowPlaying.addToPlaylist": "Dit nummer aan een afspeellijst toevoegen…",
   "player.nowPlaying.chooseQueued": "Kies een nummer in de wachtrij om het af te spelen.",
   "player.nowPlaying.close": "Nu aan het afspelen sluiten",
   "player.nowPlaying.empty": "Speel een nummer af of voeg een album toe aan je wachtrij.",

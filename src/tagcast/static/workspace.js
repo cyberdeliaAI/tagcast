@@ -207,8 +207,6 @@ function setWorkspaceTab(tab, focus = false) {
   workspacePanel.tab = tab;
   syncWorkspacePanel();
   if (tab === "playlist") renderNowPlaying();
-  // Existing native reads retire their player context when it is no longer visible.
-  if (typeof renderLyrics === "function") renderLyrics("player");
   if (focus) $(`#workspace-tab-${tab}`).focus({preventScroll: true});
 }
 $("#workspace-panel-toggle").addEventListener("click", () => {

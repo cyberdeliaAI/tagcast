@@ -2281,7 +2281,6 @@
   "player.error.track": "„{{title}}“ konnte nicht abgespielt werden. Prüfe die Verbindung zu iBroadcast.",
   "player.error.trackStatus": "Dieser Titel konnte nicht abgespielt werden. Prüfe die Verbindung zu iBroadcast.",
   "player.error.trackUnknown": "„Dieser Titel“ konnte nicht abgespielt werden. Prüfe die Verbindung zu iBroadcast.",
-  "player.nowPlaying.addToPlaylist": "Diesen Titel zu einer Playlist hinzufügen…",
   "player.nowPlaying.chooseQueued": "Wähle einen Titel aus der Warteschlange, um die Wiedergabe zu starten.",
   "player.nowPlaying.close": "„Läuft gerade“ schließen",
   "player.nowPlaying.empty": "Spiele einen Titel ab oder füge ein Album zu deiner Warteschlange hinzu.",

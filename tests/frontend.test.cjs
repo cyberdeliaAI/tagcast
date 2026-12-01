@@ -10584,21 +10584,26 @@ test('revisiting an album restores saved labels after the bounded memory cache e
   assert.equal(p.requests.filter(r=>r.url.startsWith('/api/lyrics?')).length,0);
 });
 
+function openTestTrackLyrics(p) {
+  p.run('editing = { originals: [state.details.get("1")] }; $("#track-inline").dataset.track = String(editing.originals[0].tracks[0].id); $("#editor").showModal(); renderLyrics()');
+}
+
 test('changing lyrics sources during a read starts a fresh read and keeps late completion separate', async () => {
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   const pending=[];
   p.setFetch(()=>new Promise(resolve=>pending.push(resolve)));
-  p.run('setNowPlaying(true); lyricsEntry(visibleLyricsSelection("player")).draft="Keep my draft"; invalidateLyricsSource()');
+  openTestTrackLyrics(p);
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="Keep my draft"; invalidateLyricsSource()');
   assert.equal(pending.length,2);
   const reply=text=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text,native_text:text,can_save:true,can_lookup:false})});
   pending[0](reply('Old source result')); await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).loading'),true);
-  p.run('loadTrackLyrics(visibleLyricsSelection("player"),lyricsEntry(visibleLyricsSelection("player")))');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).loading'),true);
+  p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.equal(pending.length,2,'The current request remains coalesced after an old request finishes');
   pending[1](reply('Current result')); await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).data.text'),'Current result');
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).draft'),'Keep my draft');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).data.text'),'Current result');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),'Keep my draft');
 });
 
 test('reviewing disk-cached lyrics first checks current native text and preserves a changed draft', async () => {
@@ -10710,12 +10715,12 @@ test('album checking coalesces an open track read and never exceeds the existing
   let release;
   p.setFetch(()=>new Promise(resolve=>{release=resolve;}));
   const work=p.run('checkAlbumLyrics()');
-  p.run('setNowPlaying(true)'); await settle();
+  openTestTrackLyrics(p); await settle();
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,1);
   p.run('stopAlbumLyricsCheck()');
   release({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'Preview verse'})});
   await work; await settle();
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Preview verse/);
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Preview verse/);
   p.run('setNowPlaying(false); state.details.get("1").tracks=Array.from({length:101},(_,i)=>({id:String(1000+i),title:"Preview "+i,artist:"Preview"}));');
   await p.run('checkAlbumLyrics()');
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,1);
@@ -10730,8 +10735,8 @@ test('album Lyrics labels reuse known text and open a read-only dialog without r
   assert.equal(p.run('trackLyrics.entries.size'),0);
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,0);
   p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'<b>Preview verse</b>\nNext line',native_text:'Preview verse',can_save:true,can_lookup:false})}));
-  p.run('setNowPlaying(true)'); await settle();
-  p.run('setNowPlaying(false); renderAlbumView()');
+  openTestTrackLyrics(p); await settle();
+  p.run('$("#editor").close(); renderAlbumView()');
   assert.match(p.nodes.get('#album-page').innerHTML,/data-lyrics-view="100"[^>]*title="Lyrics saved in iBroadcast"/);
   const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index,paused:audio.paused,time:audio.currentTime,history:history.length})');
   const reads=p.requests.length;
@@ -10790,60 +10795,60 @@ test('free accounts can read native and public lyrics but have no lyrics editing
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Stored preview/);
   assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics|Use these lyrics|Save lyrics|Premium/);
   response={status:'not_cached',source:'ibroadcast',text:'',native_text:'',can_save:false,can_lookup:true};
-  await p.run('loadTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   response={status:'ready',source:'lrclib',text:'Public preview',native_text:'',can_save:false,can_lookup:false};
-  await p.run('loadTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")),true)');
+  await p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()),true)');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Public preview|LRCLIB/);
   assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics|Use these lyrics/);
-  p.run('lyricsEntry(visibleLyricsSelection("track")).data.can_save=true; renderLyrics("track")');
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  p.run('lyricsEntry(visibleLyricsSelection()).data.can_save=true; renderLyrics()');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/review').length,0,'Known free account overrides old cached capability');
   p.run('lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; lookup.streamQuality="orig"; openSettings()');
   assert.match(p.nodes.get('#settings-content').innerHTML,/MP3 128 kbps/);
   assert.doesNotMatch(p.nodes.get('#settings-content').innerHTML,/name="stream_quality"|Original file \(Premium\)|MP3 320/);
   assert.equal(p.run('lookup.streamQuality'),'orig','Opening settings does not rewrite a saved preference');
-  p.run('state.connection.premium=true; openSettings(); renderLyrics("track")');
+  p.run('state.connection.premium=true; openSettings(); renderLyrics()');
   assert.match(p.nodes.get('#settings-content').innerHTML,/name="stream_quality"|Original file \(Premium\)/);
-  p.run('closeSettings(); renderLyrics("track")');
+  p.run('closeSettings(); renderLyrics()');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics/);
 });
 
-test('Now playing reads native lyrics lazily, escapes text and leaves audio and queue intact', async () => {
-  const p=page(); await settle();
-  p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
-  assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,0);
-  const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})');
-  p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'<script>Verse</script>\nNext',native_text:'Verse',can_save:true,can_lookup:false,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  const html=p.nodes.get('#now-playing-lyrics').innerHTML;
-  assert.match(html,/&lt;script&gt;Verse&lt;\/script&gt;/);
-  assert.doesNotMatch(html,/<script>|Find lyrics/);
-  assert.match(html,/<summary>iBroadcast<\/summary>/);
-  p.run('renderNowPlaying()'); await settle();
-  assert.equal(p.requests.filter(r=>r.url.startsWith('/api/lyrics?')).length,1);
-  assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
-  assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})'),before);
+test('Up next shows the queue directly and clears it without fetching lyrics', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); setNowPlaying(true); setWorkspaceTab("details"); setWorkspaceTab("playlist")');
+  await settle();
+  assert.doesNotMatch(p.nodes.get('#now-playing-current').innerHTML, /lyrics|data-playlist-track/i);
+  assert.equal(p.requests.some(r => r.url.startsWith('/api/lyrics')), false);
+  assert.equal(p.nodes.get('#queue-save').hidden, true);
+  assert.equal(p.nodes.get('.queue-more').hidden, true);
+  const clear = p.nodes.get('#up-next-clear');
+  assert.equal(clear.hidden, false);
+  assert.equal(clear.disabled, false);
+  await clear.emit('click');
+  assert.equal(p.run('player.queue.length'), 0);
+  assert.equal(p.nodes.get('#audio').paused, true);
+  assert.equal(clear.disabled, true);
 });
 
 test('LRCLIB lookup is explicit and a late reply cannot fill a replacement library', async () => {
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   p.setFetch(()=>({ok:true,json:async()=>({status:'not_cached',source:'ibroadcast',native_text:'',text:'',can_save:true,can_lookup:true,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Find lyrics on LRCLIB/);
+  openTestTrackLyrics(p); await settle();
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
   p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'lrclib',text:'Public verse',native_text:'',can_save:true,can_lookup:false,before_token:'before'})}));
-  await p.run('loadTrackLyrics(visibleLyricsSelection("player"), lyricsEntry(visibleLyricsSelection("player")), true)');
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Public verse|LRCLIB/);
+  await p.run('loadTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()), true)');
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Public verse|LRCLIB/);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics').length,1);
   let release;
   p.setFetch(()=>new Promise(resolve=>{release=resolve;}));
-  p.run('loadTrackLyrics(visibleLyricsSelection("player"), lyricsEntry(visibleLyricsSelection("player")), true)');
-  const html=p.nodes.get('#now-playing-lyrics').innerHTML;
+  p.run('loadTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()), true)');
+  const html=p.nodes.get('#track-lyrics').innerHTML;
   p.run('state.details=new Map(); resetTrackLyrics()');
   release({ok:true,json:async()=>({status:'ready',source:'lrclib',text:'Stale verse'})}); await settle();
-  assert.equal(p.nodes.get('#now-playing-lyrics').innerHTML,html);
+  assert.equal(p.nodes.get('#track-lyrics').innerHTML,html);
   assert.equal(p.run('trackLyrics.entries.size'),0);
 });
 
@@ -10860,14 +10865,14 @@ test('found LRCLIB text requires Use, Review and Save without filling ordinary m
   p.run('editTrack(String(editing.originals[0].tracks[0].id))');await settle();
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
   await p.click({'[data-lyrics-action]':{dataset:{lyricsAction:'find',lyricsContext:'track'}}});await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).data.text'),plain);
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).draft'),null);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).data.text'),plain);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),null);
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Use these lyrics/);
   assert.equal(p.requests.filter(r=>/\/lyrics\/(review|save)/.test(r.url)).length,0);
   await p.click({'[data-lyrics-action]':{dataset:{lyricsAction:'use',lyricsContext:'track'}}});
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).draft'),plain);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),plain);
   assert.equal(p.requests.filter(r=>/\/lyrics\/(review|save)/.test(r.url)).length,0);
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   const review=p.requests.find(r=>r.url==='/api/lyrics/review');
   assert.equal(JSON.parse(review.options.body).lyrics,plain);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/save').length,0);
@@ -10888,14 +10893,14 @@ test('track lyrics use a separate editable field and explicit review, without no
   assert.match(html,/textarea id="track-lyrics-text"/);
   assert.match(html,/Old verse/);
   assert.doesNotMatch(html,/data-key="lyrics"/);
-  p.run('lyricsEntry(visibleLyricsSelection("track")).draft="New verse"');
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="New verse"');
   const beforeClick=p.nodes.get('#track-inline').innerHTML;
   p.run('let lyricsReopened=0; const lyricsOriginalEdit=editTrack; editTrack=()=>{lyricsReopened+=1;}');
   await p.click({'[data-track]':p.nodes.get('#track-inline')});
   assert.equal(p.run('lyricsReopened'),0);
   p.run('editTrack=lyricsOriginalEdit');
   assert.equal(p.nodes.get('#track-inline').innerHTML,beforeClick,'Clicks inside the track pane must not reopen the editor');
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"), lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()))');
   assert.equal(p.nodes.get('#lyrics-review').open,true);
   assert.match(p.nodes.get('#lyrics-review-content').innerHTML,/Old verse|New verse/);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/save').length,0);
@@ -10910,11 +10915,11 @@ test('changing the lyrics source invalidates public results while preserving a t
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   p.setFetch(()=>({ok:true,json:async()=>({status:'not_cached',source:'ibroadcast',native_text:'',text:'',can_save:true,can_lookup:false,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  p.run('lyricsEntry(visibleLyricsSelection("player")).draft="Keep typed lyrics"; lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; applyLookupSources([{name:"lrclib",enabled:false,selected:false}]);');
+  openTestTrackLyrics(p); await settle();
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="Keep typed lyrics"; lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; applyLookupSources([{name:"lrclib",enabled:false,selected:false}]);');
   await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).draft'),'Keep typed lyrics');
-  assert.doesNotMatch(p.nodes.get('#now-playing-lyrics').innerHTML,/Find lyrics on LRCLIB/);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),'Keep typed lyrics');
+  assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
 });
 
@@ -15550,7 +15555,7 @@ test("search overview shows the artist section for multiple matches and keeps al
   assert.doesNotMatch(albumOnly, /class="search-artists"/);
 });
 
-test("up next: queued tracks move around the current track, which stays playing; Clear sits in the ••• menu", async () => {
+test("Queued tracks move around the playing track and Now playing keeps its queue actions", async () => {
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); player.index = 1; playCurrent(); setNowPlaying(true)');
   const ids = p.json('player.queue.map(t => t.id)'), current = p.run('player.queue[player.index]');
@@ -15561,6 +15566,11 @@ test("up next: queued tracks move around the current track, which stays playing;
   assert.equal(p.run('player.queue[player.index]'), current);
   assert.equal(p.run('player.index'), 0);
   assert.equal(p.run('moveQueueEntry(2, 1, -5)'), false, "A stale list cannot move entries");
+  p.run('showScreen("now-playing"); renderNowPlaying()');
+  assert.equal(p.nodes.get("#up-next-clear").hidden, true);
+  assert.equal(p.nodes.get("#queue-save").hidden, false);
+  assert.equal(p.nodes.get(".queue-more").hidden, false);
+  assert.match(p.nodes.get("#now-playing-current").innerHTML, /data-playlist-track/);
   const menu = p.run('$("#queue-more-menu")');
   menu.hidden = true;
   await p.nodes.get("#queue-more").emit("click");
