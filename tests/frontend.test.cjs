@@ -12340,10 +12340,21 @@ test('Download review focuses its heading and escapes filenames without replacin
   p.run(`state.screen="downloads";audioDownloadsView.session="download-session";audioDownloadsView.data=${JSON.stringify(data)};audioDownloadsView.expectReview=true;renderAudioDownloads();`);
   assert.equal(p.run('document.activeElement'),p.nodes.get('#audio-download-review-heading'));
   assert.match(p.nodes.get('#audio-download-review').innerHTML,/&lt;script&gt;bad&lt;\/script&gt;/);
+  assert.equal(p.nodes.get('#audio-download-setup').hidden,true);
+  assert.equal(p.nodes.get('#audio-download-review').hidden,false);
   const form=p.nodes.get('#downloads-page').innerHTML;
   p.nodes.get('#audio-download-out').value='/my/unsent/change';
   p.run('renderAudioDownloads();');
   assert.equal(p.nodes.get('#downloads-page').innerHTML,form);
+  assert.equal(p.nodes.get('#audio-download-out').value,'/my/unsent/change');
+  const edit={hasAttribute:key=>key==='data-audio-download-edit'};
+  await p.nodes.get('#downloads-page').emit('click',{target:{closest:()=>edit}});
+  assert.equal(p.nodes.get('#audio-download-review').hidden,true);
+  assert.equal(p.run('document.activeElement'),p.nodes.get('#audio-download-out'));
+  p.setFetch(()=>({ok:true,json:async()=>data}));
+  await p.run('loadAudioDownloads()');
+  assert.equal(p.nodes.get('#audio-download-setup').hidden,false);
+  assert.equal(p.nodes.get('#audio-download-review').hidden,true);
   assert.equal(p.nodes.get('#audio-download-out').value,'/my/unsent/change');
 });
 
