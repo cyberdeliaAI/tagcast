@@ -212,6 +212,7 @@ function renderFavourites() {
   if (live() && !state.loading && !favourites.loading && favourites.details !== state.details) { loadFavourites(); return; }
   $("#favourites-per-page").value = String(favourites.pageSize);
   $("#favourites-results").textContent = !live() || state.loading ? "" : favourites.loading ? TagcastI18n.text("favourites.list.loading") : TagcastI18n.text("browse.count.tracks", {count: favourites.total});
+  $("#favourites-results").hidden = !live() || state.loading || favourites.loading || Boolean(favourites.error) || favourites.total === favourites.count;
   $("#favourites-list").innerHTML = !live() ? `<div class="empty">${TagcastI18n.html("favourites.list.connect")}</div>`
     : state.loading || favourites.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("favourites.list.loading")}</div>`
     : favourites.error ? `<p class="error-box" role="alert">${escapeHtml(TagcastI18n.errorText(favourites.error))}</p>`
@@ -313,6 +314,7 @@ function renderRecentlyPlayed() {
   $("#recently-played-refresh").disabled = !live() || !playReporting.enabled || state.loading || recentlyPlayed.loading;
   $("#recently-played-results").textContent = recentlyPlayed.loading ? TagcastI18n.text("favourites.recent.checking")
     : recentlyPlayed.available ? TagcastI18n.text("favourites.recent.count", {count: recentlyPlayed.total}) : "";
+  $("#recently-played-results").hidden = state.loading || recentlyPlayed.loading || !recentlyPlayed.available;
   $("#recently-played-list").innerHTML = !live() ? `<div class="empty">${TagcastI18n.html("favourites.recent.connect")}</div>`
     : !playReporting.enabled ? `<div class="empty">${TagcastI18n.html("favourites.recent.enable")}</div>`
     : state.loading || recentlyPlayed.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("favourites.recent.checking")}</div>`

@@ -3008,7 +3008,7 @@
   "sections.artistRoles": "Función del artista",
   "sections.browse": "Explorar por",
   "serviceStatus.checking": "Comprobando…",
-  "serviceStatus.details.cadence": "Se comprueba aproximadamente cada cinco minutos mientras Resumen está visible. Los informes de más de 15 minutos se consideran desconocidos. Las horas se muestran en tu zona horaria local. Que falte el estado no significa que iBroadcast esté caído.",
+  "serviceStatus.details.cadence": "Se comprueba aproximadamente cada cinco minutos mientras Estado está visible. Los informes de más de 15 minutos se consideran desconocidos. Las horas se muestran en tu zona horaria local. Que falte el estado no significa que iBroadcast esté caído.",
   "serviceStatus.details.expand": "Detalles",
   "serviceStatus.details.official": "Página de estado oficial ↗",
   "serviceStatus.line.checked": "comprobado a las {{time}}",

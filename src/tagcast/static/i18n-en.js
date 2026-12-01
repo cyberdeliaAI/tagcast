@@ -2913,7 +2913,7 @@ globalThis.TagcastI18nEnglish = Object.freeze({
   "sections.artistRoles": "Artist role",
   "sections.browse": "Browse by",
   "serviceStatus.checking": "Checking…",
-  "serviceStatus.details.cadence": "Checks about every five minutes while Overview is visible. Reports older than 15 minutes are treated as unknown. Times are shown in your local time zone. Missing status does not mean iBroadcast is down.",
+  "serviceStatus.details.cadence": "Checks about every five minutes while Health is visible. Reports older than 15 minutes are treated as unknown. Times are shown in your local time zone. Missing status does not mean iBroadcast is down.",
   "serviceStatus.details.expand": "Details",
   "serviceStatus.details.official": "Official status page ↗",
   "serviceStatus.line.checked": "checked {{time}}",

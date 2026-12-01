@@ -94,6 +94,7 @@ function renderTrackSearch() {
     : trackSearch.total > rows.length ? TagcastI18n.text("tracks.search.limited", {count: trackSearch.total, shown: rows.length})
     : TagcastI18n.text("browse.count.tracks", {count: trackSearch.total});
   const page = rows.slice(trackSearch.page * size, (trackSearch.page + 1) * size);
+  $("#tracks-results").hidden = state.loading || query.length < 2 || Boolean(trackSearch.error) || (trackSearch.loading && !page.length);
   $("#tracks-list").innerHTML = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("tracks.list.loadingLibrary")}</div>`
     : query.length < 2 ? `<div class="empty">${TagcastI18n.html("tracks.list.prompt")}</div>`
     : trackSearch.error ? `<p class="error-box" role="alert">${escapeHtml(TagcastI18n.errorText(trackSearch.error))}</p>`

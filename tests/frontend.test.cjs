@@ -4238,8 +4238,8 @@ test("Health artist-image check opens only the missing album artists and preserv
     return {ok: true, json: async () => ({account: {preferences: {}, linked: {}}, stats})};
   });
   p.run('showHealth()'); await settle();
-  assert.match(p.nodes.get('#health-page').innerHTML, /72 album artists without an image/);
-  assert.match(p.nodes.get('#health-page').innerHTML, /data-health="artist_image">Show album artists →/);
+  assert.match(p.nodes.get('#health-library').innerHTML, /72 album artists without an image/);
+  assert.match(p.nodes.get('#health-library').innerHTML, /data-health="artist_image">Show album artists →/);
   const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), requests = p.requests.length;
   await p.click({'[data-health]': {dataset: {health: 'artist_image'}}});
   assert.equal(p.run('state.screen'), 'artists');
@@ -7845,12 +7845,16 @@ test('one Favourites shortcut switches three independent lists without writes, d
   assert.equal(p.nodes.get('#favourites-tab-albums').getAttribute('aria-selected'), 'true');
   assert.equal(p.nodes.get('#favourites-tab-tracks').getAttribute('tabindex'), '-1');
   assert.match(p.nodes.get('#collections-page').innerHTML, /data-album="1"/);
+  assert.equal(p.nodes.get('#favourite-album-count').hidden, true);
   p.run('showFavouriteView("artists")');
   assert.equal(p.location.hash, '#/artist-favourites');
   assert.equal(p.nodes.get('#collections-page').hidden, true);
   assert.equal(p.nodes.get('#artist-favourites-page').hidden, false);
   assert.match(p.nodes.get('#favourite-artists-grid').innerHTML, /Open albums by Pink Floyd/);
   assert.equal(p.nodes.get('#favourite-artists-count').textContent, '1');
+  assert.equal(p.nodes.get('#favourite-artists-results').hidden, true);
+  p.run('$("#favourite-artists-search").value="No match"; renderFavouriteArtists()');
+  assert.equal(p.nodes.get('#favourite-artists-results').hidden, false);
   assert.equal(p.requests.length, count, 'Album and artist tabs use only compact summaries');
   p.run('showFavouriteView("tracks")'); await settle();
   assert.equal(p.location.hash, '#/favourites');
@@ -11731,14 +11735,17 @@ function publicStatusFixture(mode='operational') {
 }
 test('public service status works while disconnected and coalesces requests independently of account status',async()=>{
  const p=page();await settle();let finish,reads=0;p.setServiceStatusFetch(()=>{reads++;return new Promise(resolve=>{finish=resolve;});});
- p.run('showScreen("overview")');const pending=p.run('refreshServiceStatus()');p.run('refreshServiceStatus()');assert.equal(reads,1);
+ p.run('showScreen("overview")');assert.equal(reads,0);
+ p.run('showHealth()');const pending=p.run('refreshServiceStatus()');p.run('refreshServiceStatus()');assert.equal(reads,1);
+ assert.match(p.nodes.get('#service-status-content').innerHTML,/Checking the public status feed/);
+ assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/status unavailable/);
  finish({ok:true,json:async()=>publicStatusFixture()});await pending;await settle();
  assert.match(p.nodes.get('#service-status-content').innerHTML,/All five services operational/);
  assert.equal(p.run('state.connection.connected'),false);assert.equal(p.run('serviceStatus.pending'),null);
  const count=p.requests.length;p.run('showScreen("artists")');p.flushTimers(300000);await settle();assert.equal(p.requests.length,count);
 });
 test('public service health presents degraded/outage details safely and recovers without changing connection state',async()=>{
- const p=page();await settle();p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('degraded')}));p.run('showScreen("overview")');await settle();
+ const p=page();await settle();p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('degraded')}));p.run('showHealth()');await settle();
  assert.match(p.nodes.get('#service-status-content').innerHTML,/Degraded performance/);
  p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('outage')}));await p.run('refreshServiceStatus(true)');
  assert.match(p.nodes.get('#service-status-content').innerHTML,/Service disruption/);assert.match(p.nodes.get('#service-status-content').innerHTML,/&lt;script&gt;/);assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/<script>/);
@@ -11746,7 +11753,7 @@ test('public service health presents degraded/outage details safely and recovers
  assert.equal(p.run('state.connection.connected'),false);
 });
 test('missing, stale, invalid and failed public status cannot display a current green state',async()=>{
- const p=page();await settle();p.run('showScreen("overview")');await settle();
+ const p=page();await settle();p.run('showHealth()');await settle();
  for(const data of [{}, {...publicStatusFixture(),stale:true}, {...publicStatusFixture(),reported_at:'2020-01-01T00:00:00Z'}, {...publicStatusFixture(),services:[]}]){
   p.setServiceStatusFetch(()=>({ok:true,json:async()=>data}));await p.run('refreshServiceStatus(true)');
   assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/All five services operational|state-operational/);

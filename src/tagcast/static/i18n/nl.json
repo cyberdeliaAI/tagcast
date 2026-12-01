@@ -2863,7 +2863,7 @@
   "sections.artistRoles": "Rol van artiest",
   "sections.browse": "Bladeren op",
   "serviceStatus.checking": "Controleren…",
-  "serviceStatus.details.cadence": "Controleert ongeveer elke vijf minuten zolang Overzicht zichtbaar is. Rapporten ouder dan 15 minuten gelden als onbekend. Tijden staan in je lokale tijdzone. Een ontbrekende status betekent niet dat iBroadcast plat ligt.",
+  "serviceStatus.details.cadence": "Controleert ongeveer elke vijf minuten zolang Gezondheid zichtbaar is. Rapporten ouder dan 15 minuten gelden als onbekend. Tijden staan in je lokale tijdzone. Een ontbrekende status betekent niet dat iBroadcast plat ligt.",
   "serviceStatus.details.expand": "Details",
   "serviceStatus.details.official": "Officiële statuspagina ↗",
   "serviceStatus.line.checked": "gecontroleerd om {{time}}",

@@ -727,13 +727,14 @@ function renderLibrary(relabel = false) {
   state.page = Math.min(state.page, maxPage);
   $("#results-count").textContent = pending ? "" : state.artist ? TagcastI18n.text("library.results.byArtist", {count: items.length, artist: state.artist})
     : TagcastI18n.text("library.results.collection", {count: items.length});
+  $("#results-count").hidden = pending || items.length === scope.length;
   if (typeof planAlbumSections === "function") planAlbumSections(items, $("#sort").value);
   const sectioned = view => typeof sectionedAlbumView === "function" ? sectionedAlbumView(view) : view;
   const empty = state.loading ? `<div class="empty"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>` : `<div class="empty">${TagcastI18n.html("library.empty.noMatch")}</div>`;
   if (albumContinuous.enabled) {
     albumContinuous.update({items, key: JSON.stringify([state.artist, state.view, $("#search").value, $("#filter").value, $("#sort").value]),
       scope: state.details, host: $("#albums"), footer: $("#pagination"), layout: state.view === "list" ? "album-list" : "album-grid",
-      showCompletedCount: !state.artist || items.length !== scope.length,
+      showCompletedCount: Boolean(state.artist) && items.length !== scope.length,
       render: sectioned(state.view === "list" ? listView : gridView), empty, changed: render});
   } else {
     $("#albums").className = state.view === "list" ? "album-list" : "album-grid";

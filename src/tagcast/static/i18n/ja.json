@@ -2718,7 +2718,7 @@
   "sections.artistRoles": "アーティストの役割",
   "sections.browse": "ブラウズ方法",
   "serviceStatus.checking": "確認中…",
-  "serviceStatus.details.cadence": "「概要」が表示されている間、約5分ごとに確認します。15分以上前のレポートは不明として扱われます。時刻はローカルのタイムゾーンで表示されます。状態を取得できなくても、iBroadcastが停止しているとは限りません。",
+  "serviceStatus.details.cadence": "「ヘルス」が表示されている間、約5分ごとに確認します。15分以上前のレポートは不明として扱われます。時刻はローカルのタイムゾーンで表示されます。状態を取得できなくても、iBroadcastが停止しているとは限りません。",
   "serviceStatus.details.expand": "詳細",
   "serviceStatus.details.official": "公式ステータスページ ↗",
   "serviceStatus.line.checked": "{{time}} に確認",

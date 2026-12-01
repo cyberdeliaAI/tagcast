@@ -153,6 +153,8 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 .album-view-controls{display:flex;align-items:stretch;gap:8px}
 .album-view-controls .view-toggle button{min-height:34px}
 .results-line{margin:14px 0 14px}
+.results-line:has(>span[hidden]):not(:has(>:not([hidden]))),
+body:not(.selecting) #albums-page>.album-actions:has(>#results-count[hidden]):not(:has(>button:not([hidden]))){display:none}
 .recently-played-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .recently-played-note p{flex:1 1 28rem;margin:0}
 #recently-played-refresh{margin-inline-start:auto}
@@ -394,17 +396,11 @@ body.artist-view #albums-sort-buttons{flex:1 1 auto}
 #browse-list .browse-decade-section{display:flex;align-items:baseline;gap:14px;grid-column:1/-1}
 #browse-list .browse-decade-section:not(:first-child){margin-top:14px}
 #browse-list .browse-decade-section .text-action{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0}
-/* Overview: service status on one line, details on demand. */
-.service-status-card{padding:12px 18px}
-.service-status-card .service-status-heading{align-items:center;flex-wrap:wrap}
-.service-status-card .service-status-heading h2{margin:0;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);flex:none}
-.service-status-card #service-status-content{flex:1;min-width:240px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
-.service-status-card #service-status-content>p{margin:0}
-.service-status-card .service-status-summary{margin:0}
-.service-status-card .service-status-note{flex-basis:100%;font-size:12px;order:3}
-.service-status-card .service-status-details{order:2}
-.service-status-card .service-status-details[open]{flex-basis:100%;order:4}
-.service-status-card .service-status-details>p{margin:10px 0 0;font-size:12px}
+/* Health keeps the public feed separate from the library checks. */
+.service-status-heading{align-items:center}
+.service-status-heading h2{margin:0}
+.service-status-card .service-status-summary{margin:8px 0}
+.service-status-card .service-status-details{margin-top:8px}
 
 /* Phase 8: page menus ("New ▾", •••), the playlist header, theme tiles and the appearance switch. */
 body.has-trail .page-back{display:none}

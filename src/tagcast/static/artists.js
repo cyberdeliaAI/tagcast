@@ -271,13 +271,15 @@ function renderFavouriteArtists() {
   if (state.screen !== "artist-favourites") return;
   renderFavouriteHub();
   const query = $("#favourite-artists-search").value.toLocaleLowerCase().trim();
-  const groups = artistGroups().filter(([name, group]) => favouriteArtistGroup(group) && name.toLocaleLowerCase().includes(query));
+  const all = artistGroups().filter(([, group]) => favouriteArtistGroup(group));
+  const groups = query ? all.filter(([name]) => name.toLocaleLowerCase().includes(query)) : all;
   orderArtistGroups(groups, $("#favourite-artists-sort").value);
   const size = favouriteArtists.pageSize, max = Math.max(0, Math.ceil(groups.length / size) - 1);
   favouriteArtists.page = Math.max(0, Math.min(favouriteArtists.page, max));
   $("#favourite-artists-per-page").value = String(size);
   $("#favourite-artists-results").textContent = live() && !state.loading && !state.artistFavouriteError
     ? TagcastI18n.text("artists.count.albumArtists", {count: groups.length}) : "";
+  $("#favourite-artists-results").hidden = !live() || state.loading || Boolean(state.artistFavouriteError) || groups.length === all.length;
   $("#favourite-artists-grid").innerHTML = !live() ? `<div class="empty">${TagcastI18n.html("artists.favourites.connect")}</div>`
     : state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("artists.favourites.loading")}</div>`
     : state.artistFavouriteError ? `<p class="error-box" role="alert">${escapeHtml(state.artistFavouriteError)}</p>`
@@ -323,10 +325,11 @@ function renderArtistBrowse() {
   $("#artist-favourites-error").hidden = !state.artistFavouriteError;
   $("#artist-favourites-error").textContent = state.artistFavouriteError;
   $("#artists-results").textContent = libraryCountsPending() ? "" : TagcastI18n.text("artists.count.albumArtists", {count: groups.length});
+  $("#artists-results").hidden = libraryCountsPending() || groups.length === all.length;
   const empty = state.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("artists.list.loading")}</div>` : `<div class="empty">${TagcastI18n.html("artists.list.empty")}</div>`;
   if (artistContinuous.enabled) {
     artistContinuous.update({items: groups, key: JSON.stringify([$("#artists-search").value, $("#artists-filter").value, $("#artists-sort").value]),
-      scope: state.details, host: $("#artists-grid"), footer: $("#artists-pagination"), layout: "artists-grid", render: items => items.map(artistCard).join(""), empty, changed: renderArtistBrowse});
+      scope: state.details, host: $("#artists-grid"), footer: $("#artists-pagination"), layout: "artists-grid", showCompletedCount: false, render: items => items.map(artistCard).join(""), empty, changed: renderArtistBrowse});
   } else {
     $("#artists-grid").className = "artists-grid";
     $("#artists-grid").innerHTML = groups.slice(artistBrowse.page * size, (artistBrowse.page + 1) * size).map(artistCard).join("") || empty;

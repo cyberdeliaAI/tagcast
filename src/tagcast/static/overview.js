@@ -133,17 +133,15 @@ function showScreen(name) {
 }
 
 function overviewDisconnected() {
-  $("#overview-page").innerHTML = `${intro(TagcastI18n.html("overview.intro.disconnected"))}${serviceStatusPanel()}`;
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.disconnected"));
 }
 
 function overviewLoading() {
-  return `${intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`)}${serviceStatusPanel()}`;
+  return intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`);
 }
 
 function overviewFailed(error) {
-  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)})) + serviceStatusPanel();
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)}));
 }
 
 async function loadOverview() {
@@ -186,8 +184,7 @@ function renderOverview({account: a, stats: s}) {
       statTile(TagcastI18n.html("overview.stats.plays"), fmt(a.plays), TagcastI18n.html("overview.stats.playsNote")),
       statTile(TagcastI18n.html("overview.stats.size"), bytes(s.size)), statTile(TagcastI18n.html("overview.stats.playingTime"), duration(s.length)),
     ].join("")}</div>
-    ${serviceStatusPanel()}<div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
-  renderServiceStatus();
+    <div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
 }
 
 // The visible Overview state again, from memory: no request, no change to the data.
@@ -195,7 +192,7 @@ function renderOverviewPage() {
   if (!live()) overviewDisconnected();
   else if (overview.error) overviewFailed(overview.error);
   else if (overview.data) renderOverview(overview.data);
-  else { $("#overview-page").innerHTML = overviewLoading(); renderServiceStatus(); }
+  else $("#overview-page").innerHTML = overviewLoading();
 }
 
 // ---- metadata health: meters that open the matching filter ----------------------

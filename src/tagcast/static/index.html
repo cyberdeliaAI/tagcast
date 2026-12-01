@@ -188,7 +188,14 @@
     <section id="uploads-page" hidden></section>
     <section id="overview-page" class="overview" hidden aria-live="polite"></section>
     <section id="search-page" class="search-page" hidden aria-label="Search everything" data-i18n-attr="aria-label=search.global.label"></section>
-    <section id="health-page" class="overview health-page" hidden aria-label="Health" data-i18n-attr="aria-label=health.heading"></section>
+    <section id="health-page" class="overview health-page" hidden aria-label="Health" data-i18n-attr="aria-label=health.heading">
+      <div id="health-library"></div>
+      <section class="card service-status-card" aria-labelledby="service-status-title">
+        <div class="service-status-heading"><h2 id="service-status-title" data-i18n="serviceStatus.panel.heading">iBroadcast Service Status</h2><button type="button" class="button small" data-service-refresh data-i18n="serviceStatus.panel.refresh">Refresh</button></div>
+        <div id="service-status-content"><p class="muted" data-i18n="serviceStatus.panel.checkingFeed">Checking the public status feed…</p></div>
+        <p id="service-status-live" class="service-status-live" role="status" aria-live="polite"></p>
+      </section>
+    </section>
     <section id="album-guide-page" hidden aria-label="1001 Albums">
       <div class="page-intro"><div><div class="eyebrow" data-i18n="page.albumGuide.eyebrow">DISCOVER YOUR COLLECTION</div><h1>1001 Albums<span>.</span></h1><p><span id="guide-source">Based on <cite><a href="https://en.wikipedia.org/wiki/1001_Albums_You_Must_Hear_Before_You_Die" target="_blank" rel="noopener noreferrer">1001 Albums You Must Hear Before You Die</a></cite>, edited by Robert Dimery.</span> <span data-i18n="page.albumGuide.explore">Explore the albums you already have from this selection, covering 1955–2007.</span></p></div></div>
       <div id="guide-tabs" class="section-tabs-host" hidden></div>

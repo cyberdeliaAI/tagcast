@@ -181,9 +181,10 @@ function renderAlbumFavourites(page) {
   const continuous = favouriteAlbumContinuous.enabled;
   if (!continuous || !favouriteAlbumContinuous.revealing) replaceCollections(`<p class="muted">${TagcastI18n.html("playlists.favourites.intro")}</p><div class="sticky-search">${clearableSearchInput("collection-search", `class="collection-search" placeholder="${search}" aria-label="${search}"`, collectionsView.query)}<select id="favourite-albums-display" aria-label="${TagcastI18n.html("continuous.display")}"><option value="50">${TagcastI18n.html("page.perPage.size50")}</option><option value="continuous">${TagcastI18n.html("continuous.mode")}</option></select></div><p id="favourite-album-count"></p><div id="favourite-album-list" class="album-grid">${continuous ? "" : gridView(filtered.slice(collectionsView.offset, collectionsView.offset + 50)) || `<div class="empty">${TagcastI18n.html("playlists.favourites.empty")}</div>`}</div><div id="favourite-album-pagination" class="pagination">${continuous ? "" : collectionPages(filtered.length, 50)}</div>`);
   $("#favourite-album-count").textContent = TagcastI18n.text("common.count.albums", {count: filtered.length});
+  $("#favourite-album-count").hidden = filtered.length === albums.length;
   $("#favourite-albums-display").value = continuous ? "continuous" : "50";
   if (continuous) favouriteAlbumContinuous.update({items: filtered, key: collectionsView.query, scope: state.details,
-    host: $("#favourite-album-list"), footer: $("#favourite-album-pagination"), layout: "album-grid", render: gridView,
+    host: $("#favourite-album-list"), footer: $("#favourite-album-pagination"), layout: "album-grid", showCompletedCount: false, render: gridView,
     empty: `<div class="empty">${TagcastI18n.html("playlists.favourites.empty")}</div>`, changed: () => {renderAlbumFavourites(page); syncHistory();}});
   return true;
 }

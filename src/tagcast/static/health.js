@@ -40,7 +40,7 @@ function renderHealth() {
   const list = libraryCountsPending() ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("library.empty.loading")}</div>`
     : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2><p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
   const meters = live() && overview.data ? healthCard(overview.data.stats) : "";
-  $("#health-page").innerHTML = head + `<div class="health-layout">${list}${meters}</div>`;
+  $("#health-library").innerHTML = head + `<div class="health-layout">${list}${meters}</div>`;
   if (live() && !overview.data && !overview.loading && !overview.error) loadOverview().then(() => { if (state.screen === "health") renderHealth(); });
 }
 
@@ -50,4 +50,4 @@ function showHealth() {
   window.scrollTo?.({top: 0});
 }
 $("#show-health").addEventListener("click", showHealth);
-TagcastI18n.subscribe(() => renderHealth());
+TagcastI18n.subscribe(() => { renderHealth(); renderServiceStatus(); });

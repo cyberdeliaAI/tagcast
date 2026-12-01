@@ -3008,7 +3008,7 @@
   "sections.artistRoles": "Rôle de l’artiste",
   "sections.browse": "Parcourir par",
   "serviceStatus.checking": "Vérification…",
-  "serviceStatus.details.cadence": "Vérification environ toutes les cinq minutes tant que la page Vue d’ensemble est affichée. Les rapports datant de plus de 15 minutes sont considérés comme inconnus. Les heures sont affichées dans votre fuseau horaire local. L’absence d’état ne signifie pas qu’iBroadcast est en panne.",
+  "serviceStatus.details.cadence": "Vérification environ toutes les cinq minutes tant que la page Santé est affichée. Les rapports datant de plus de 15 minutes sont considérés comme inconnus. Les heures sont affichées dans votre fuseau horaire local. L’absence d’état ne signifie pas qu’iBroadcast est en panne.",
   "serviceStatus.details.expand": "Détails",
   "serviceStatus.details.official": "Page d’état officielle ↗",
   "serviceStatus.line.checked": "vérifié à {{time}}",

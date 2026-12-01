@@ -7,12 +7,6 @@ const serviceStatus = {data: null, pending: null, attemptedAt: 0, timer: null, e
 const SERVICE_STATUS_LABELS = {operational: "serviceStatus.state.operational", degraded: "serviceStatus.state.degraded", outage: "serviceStatus.state.outage", unknown: "serviceStatus.state.unknown"};
 const SERVICE_STATUS_NAMES = [["streaming", "serviceStatus.service.streaming"], ["api", "serviceStatus.service.api"], ["queue", "serviceStatus.service.queue"], ["artwork", "serviceStatus.service.artwork"], ["library", "serviceStatus.service.library"]];
 
-// One line ("All five services operational · checked 21:59") with the services, timestamps and
-// notes behind Details.
-function serviceStatusPanel() {
-  return `<section class="card service-status-card" aria-labelledby="service-status-title"><div class="service-status-heading"><h2 id="service-status-title">${TagcastI18n.html("serviceStatus.panel.heading")}</h2><div id="service-status-content"><p class="muted">${TagcastI18n.html("serviceStatus.panel.checkingFeed")}</p></div><button type="button" class="button small" data-service-refresh>${TagcastI18n.html("serviceStatus.panel.refresh")}</button></div><p id="service-status-live" class="service-status-live" role="status" aria-live="polite"></p></section>`;
-}
-
 function serviceStatusTimestamp(value) {
   const time = typeof value === "string" ? Date.parse(value) : NaN;
   if (!Number.isFinite(time)) return TagcastI18n.html("serviceStatus.time.unavailable");
@@ -21,8 +15,14 @@ function serviceStatusTimestamp(value) {
 
 function renderServiceStatus() {
   const box = document.querySelector("#service-status-content");
-  if (!box || state.screen !== "overview") return;
+  if (!box || state.screen !== "health") return;
   const data = serviceStatus.data;
+  const button = document.querySelector("[data-service-refresh]");
+  button?.setAttribute("aria-disabled", String(Boolean(serviceStatus.pending)));
+  if (!data && serviceStatus.pending && !serviceStatus.error) {
+    box.innerHTML = `<p class="muted" role="status">${TagcastI18n.html("serviceStatus.panel.checkingFeed")}</p>`;
+    return;
+  }
   const reported = Date.parse(data?.reported_at || ""), fetched = Date.parse(data?.fetched_at || "");
   const now = Date.now(), expired = !Number.isFinite(reported) || !Number.isFinite(fetched)
     || now - reported > 900000 || reported - now > 300000 || now - fetched > 900000;
@@ -40,7 +40,6 @@ function renderServiceStatus() {
   const summary = TagcastI18n.text({operational: "serviceStatus.summary.operational", outage: "serviceStatus.summary.outage", degraded: "serviceStatus.summary.degraded", unknown: "serviceStatus.summary.unknown"}[overall]);
   const previous = box.querySelector?.("details"), expanded = overall !== "operational" && previous?.dataset?.state !== overall ? Boolean(data) : previous ? previous.open : false;
   const focusId = document.activeElement?.id;
-  const focused = document.activeElement?.closest?.("[data-service-refresh]");
   // Which note is shown, independent of the interface language (announcements follow changes only).
   const noteId = serviceStatus.error ? "feed" : data?.error ? `error:${data.error}` : data?.stale || expired && data ? "stale" : "";
   const note = serviceStatus.error ? TagcastI18n.text("serviceStatus.note.feedFailed") : data?.error
@@ -53,10 +52,7 @@ function renderServiceStatus() {
     ${data?.message && overall !== "operational" && !unknown ? `<p class="muted">${escapeHtml(data.message)}</p>` : ""}
     <details class="service-status-details" data-state="${overall}" ${expanded ? "open" : ""}><summary id="service-status-expand">${TagcastI18n.html("serviceStatus.details.expand")}</summary><p class="muted">${TagcastI18n.html("serviceStatus.panel.intro")}</p><ul>${rows.map(row => `<li><div><strong>${TagcastI18n.html(row.name)}</strong><span class="service-state state-${row.status}"><span class="service-state-dot" aria-hidden="true"></span>${TagcastI18n.html(SERVICE_STATUS_LABELS[row.status])}</span></div>${row.details ? `<p>${escapeHtml(row.details)}</p>` : ""}</li>`).join("")}</ul>
     <div class="service-status-foot"><p>${TagcastI18n.html("serviceStatus.time.fetched", {time: stamp(data?.fetched_at)})}<br>${TagcastI18n.html("serviceStatus.time.reported", {time: stamp(data?.reported_at)})}<br>${TagcastI18n.html("serviceStatus.time.checked", {time: stamp(data?.checked_at)})}</p><a id="service-status-official" href="https://status.ibroadcast.com/" target="_blank" rel="noopener noreferrer">${TagcastI18n.html("serviceStatus.details.official")}</a></div><p class="muted service-status-cadence">${TagcastI18n.html("serviceStatus.details.cadence")}</p></details>`;
-  const button = document.querySelector("[data-service-refresh]");
-  if (button) { button.setAttribute("aria-disabled", String(Boolean(serviceStatus.pending))); button.textContent = TagcastI18n.text(serviceStatus.pending ? "serviceStatus.checking" : "serviceStatus.panel.refresh"); }
   if (["service-status-expand", "service-status-official"].includes(focusId)) document.querySelector(`#${focusId}`)?.focus({preventScroll: true});
-  if (focused && button && !button.disabled) button.focus({preventScroll: true});
   const key = `${overall}/${noteId}`;
   if (key !== serviceStatus.announced) {
     serviceStatus.announced = key;
@@ -67,10 +63,11 @@ function renderServiceStatus() {
 
 function scheduleServiceStatus() {
   clearTimeout(serviceStatus.timer);
-  if (state.screen !== "overview" || document.hidden) return;
+  if (state.screen !== "health" || document.hidden) return;
   serviceStatus.timer = setTimeout(() => refreshServiceStatus(), Math.max(1000, 300000 - (Date.now() - serviceStatus.attemptedAt)));
 }
 async function refreshServiceStatus(manual = false) {
+  if (state.screen !== "health" || document.hidden) return;
   if (serviceStatus.pending) return serviceStatus.pending;
   if (!manual && serviceStatus.attemptedAt && Date.now() - serviceStatus.attemptedAt < 300000) {
     renderServiceStatus(); scheduleServiceStatus(); return;
@@ -90,9 +87,9 @@ async function refreshServiceStatus(manual = false) {
 }
 function syncServiceStatusPage() {
   clearTimeout(serviceStatus.timer);
-  if (state.screen === "overview" && !document.hidden) refreshServiceStatus();
+  if (state.screen === "health" && !document.hidden) refreshServiceStatus();
 }
 document.addEventListener("visibilitychange", syncServiceStatusPage);
 document.addEventListener("click", event => {
-  if (event.target.closest("[data-service-refresh]") && state.screen === "overview") refreshServiceStatus(true);
+  if (event.target.closest("[data-service-refresh]") && state.screen === "health") refreshServiceStatus(true);
 });
