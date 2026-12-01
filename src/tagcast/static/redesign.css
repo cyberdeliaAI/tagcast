@@ -246,25 +246,15 @@ body.artist-view #page-subtitle{display:block;font-size:15px;margin-top:6px}
 .artist-tab[aria-selected="true"]::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:1px;background:var(--palette-primary,var(--green))}
 .artist-tab-count{display:inline-block;margin-left:4px;padding:0 7px;border-radius:9px;background:var(--palette-tint,color-mix(in srgb,var(--green) 12%,var(--white)));color:var(--muted);font-size:11px;line-height:18px}
 .artist-tab:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:-2px;border-radius:6px}
-.artist-side{display:flex;flex-direction:column;gap:16px;min-width:0}
-.artist-side>[hidden]{display:none}
-body.artist-view .artist-side .artist-biography,body.artist-view .artist-side .artist-discover{margin:0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--white)}
-.artist-biography:not(.expanded) .artist-biography-text{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+body.artist-view :is(#artist-biography,#artist-discover){margin:0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--white)}
+#artist-discover h2,#artist-biography h2{margin:0;font-size:16px}
+#artist-discover-source{font-size:12px;font-weight:400}
+body:not([data-artist-tab="about"]) #artist-biography,body:not([data-artist-tab="similar"]) #artist-discover{display:none}
 .artist-biography-text p{margin:0 0 .7em}
 .artist-biography-more{display:block;margin:8px 0 4px;padding:0;border:0;background:none;color:var(--palette-link,var(--green));font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 /* Tabs: About and Similar show their panel full width; Albums shows the grid. */
 body[data-artist-tab="about"] #albums-page>:is(.toolbar,.results-line,#albums-jump,#albums,#pagination),
 body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,#albums-jump,#albums,#pagination){display:none!important}
-body[data-artist-tab="about"] #artist-discover,body[data-artist-tab="similar"] #artist-biography{display:none}
-body[data-artist-tab="about"] .artist-biography .artist-biography-text{display:block;-webkit-line-clamp:unset}
-body[data-artist-tab="about"] .artist-biography-more{display:none}
-@media(min-width:1280px){
-  body.artist-view[data-artist-tab="albums"] #albums-page{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:repeat(14,auto) 1fr;column-gap:28px;align-items:start}
-  body.artist-view[data-artist-tab="albums"] #albums-page>*{grid-column:1}
-  body.artist-view[data-artist-tab="albums"] #albums-page>:is(.page-intro,#artist-tabs,#artist-back,#artist-favourite-status){grid-column:1/-1}
-  body.artist-view[data-artist-tab="albums"] #artist-side{grid-column:2;grid-row:3/-1;position:sticky;top:16px}
-  body.artist-view[data-artist-tab="albums"] #albums-jump{display:none}
-}
 @media(max-width:760px){
   body.artist-view #albums-page>.page-intro{grid-template-columns:1fr;row-gap:14px}
   body.artist-view #artist-panel,body.artist-view #albums-page>.page-intro>div:first-child{grid-column:1;grid-row:auto}

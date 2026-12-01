@@ -259,6 +259,7 @@ function viewState(index, from, fromHash = "") {
   return {index, from, fromHash, scrollY: nav.scroll?.hash === `#/${currentRoute()}` ? nav.scroll.top : Math.max(0, window.scrollY || 0),
     label: state.screen === "browse" && browseView.key !== null ? browseView.label : state.screen === "playlists" && collectionsView.playlist ? collectionsView.data?.name || TagcastI18n.text("nav.route.playlist") : routeLabel(`#/${currentRoute()}`, {}),
     albumOrigin: state.screen === "album" ? history.state?.albumOrigin || [] : [], search: $("#search").value, filter: $("#filter").value, sort: $("#sort").value, page: state.page,
+    artistTab: state.artist && state.screen === "albums" ? artistPage.tab : null,
     albumsContinuousCount: albumContinuous.count, artistsContinuousCount: artistContinuous.count,
     albumsRandomIds: $("#sort").value === "random" ? albumOrder.ids : [], albumsLibrary: albumOrder.library,
     artistsSearch: $("#artists-search").value, artistsSort: $("#artists-sort").value, artistsFilter: $("#artists-filter").value, artistsPage: artistBrowse.page,
@@ -493,6 +494,10 @@ function showRoute(route, saved = {}) {
     albumContinuous.restore(saved.albumsContinuousCount);
     state.page = saved.page || 0;
     showScreen("albums"); render();
+    if (artist && (saved.artistTab === "about" || saved.artistTab === "similar" && !$("#artist-discover-results").hidden)) {
+      artistPage.tab = saved.artistTab;
+      syncArtistTabs();
+    }
   }
 }
 

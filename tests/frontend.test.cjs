@@ -7768,9 +7768,14 @@ test("artist biographies are opt-in, lazy and cached, and provider text is escap
   });
   p.run('applyArtistSettings({artist_biographies:true})'); await settle();
   assert.equal(reads,1); assert.equal(lookups,1);
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,true);
   assert.match(p.nodes.get('#artist-biography').innerHTML,/Loading artist biography/);
   finish({ok:true,json:async()=>({enabled:true,status:'ready',biography:'A <script>bad()<\/script> & B.\n\nSecond paragraph.',url:'https://www.theaudiodb.com/artist/123',needs_lookup:false})}); await settle();
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,false);
+  p.run('selectArtistTab("about")');
+  assert.equal(p.nodes.get('#artist-tab-about').getAttribute('aria-selected'),'true');
   const html=p.nodes.get('#artist-biography').innerHTML;
+  assert.doesNotMatch(html, /<details|data-biography-expand/);
   assert.match(html,/About this artist/); assert.match(html,/&lt;script&gt;bad\(\)&lt;\/script&gt; &amp; B/);
   assert.doesNotMatch(html,/<script>/); assert.match(html,/Second paragraph/); assert.match(html,/TheAudioDB ↗/);
   p.run('showArtistBrowse(); setArtist("Pink Floyd"); render()'); await settle();
@@ -7822,7 +7827,7 @@ test("Settings enables biographies only on saving and missing biographies stay c
   assert.equal(p.run('artistProfile.enabled'),true);
   assert.equal(p.requests.filter(r=>r.url==='/api/artist-biography').length,0,'Enabling does not scan artists');
   p.run('setArtist("Pink Floyd")'); await settle();
-  assert.match(p.nodes.get('#artist-biography').innerHTML,/More than one artist matches/);
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,true);
   assert.doesNotMatch(p.nodes.get('#artist-biography').innerHTML,/<details/);
 });
 
@@ -14611,16 +14616,16 @@ test('local artist discovery starts only on a click and preserves playback, sele
     assert.equal(url,'/api/discover'); assert.deepEqual(JSON.parse(options.body),{...selection,source:'local'});
     return {ok:true,json:async()=>data};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
-  assert.equal(p.nodes.get('#artist-discover-toggle').getAttribute('aria-expanded'),'true');
+  p.run('selectArtistTab("similar")');await settle();
+  assert.equal(p.nodes.get('#artist-tab-similar').getAttribute('aria-selected'),'true');
   assert.equal(p.nodes.get('#artist-discover-results').hidden,false);
   const html=p.nodes.get('#artist-discover-cards').innerHTML;
   assert.ok(html.includes(album.name));assert.match(html,/Shared genres: Art Rock/);
   assert.ok(html.includes(`data-card-play="${album.id}"`));assert.ok(html.includes(`data-queue-album="${album.id}"`));
   assert.equal(p.run('JSON.stringify({src:audio.src,paused:audio.paused,queue:player.queue,selected:[...state.selected],history:state.history})'),before);
   assert.equal(p.history.length,history);
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("albums")');
+  p.run('selectArtistTab("similar")');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,1,'Reopening uses completed results');
   await p.nodes.get('#artist-discover-refresh').emit('click');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,2,'Refresh is explicit');
@@ -14687,9 +14692,9 @@ test('local artist discovery rejects late reads after navigation, closure, sessi
   }
   const {p,data}=await localDiscoverPage();let finish;
   p.setFetch(()=>new Promise(resolve=>{finish=resolve;}));
-  const task=p.run('loadArtistDiscover()');await settle();
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  finish({ok:true,json:async()=>data});await task;
+  p.run('selectArtistTab("similar")');await settle();
+  p.run('selectArtistTab("albums")');
+  finish({ok:true,json:async()=>data});await settle();
   assert.equal(p.nodes.get('#artist-discover-results').hidden,true);
   assert.equal(p.nodes.get('#artist-discover-cards').innerHTML,'');
 });
@@ -14756,7 +14761,7 @@ test('Last.fm remains available without a page selector and starts only on expli
   assert.match(p.run('settingsContentMarkup()'),/Your library and listening history stay local/);
   assert.equal(p.nodes.get('#artist-discover-setup').hidden,true);
   const before=p.run('JSON.stringify({queue:player.queue,selected:[...state.selected],history:state.history,src:audio.src})');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("similar")');await settle();
   const html=p.nodes.get('#artist-discover-cards').innerHTML;
   assert.match(html,/Related artist on Last.fm: Related Artist/);
   assert.match(html,/https:\/\/www.last.fm\/music\/Related%20Artist/);
@@ -14783,7 +14788,7 @@ test('Discover album breadcrumbs name the search context and restore its results
       const data={artist:selection.name,session:selection.session,status:'ready',albums:[{id:album.id,shared_genres:['Rock'],playable:true}]};
       p.setFetch(()=>({ok:true,json:async()=>data}));
     }
-    await p.run('loadArtistDiscover()');
+    p.run('selectArtistTab("similar")'); await settle();
     p.run('$("#search").value="kept search";$("#sort").value="title_za";render();window.scrollY=345;syncHistory()');
     const source=p.location.hash,requests=p.requests.filter(r=>r.url==='/api/discover').length;
     const playing=p.run('JSON.stringify({queue:player.queue,src:audio.src,selected:[...state.selected]})');
@@ -14798,6 +14803,7 @@ test('Discover album breadcrumbs name the search context and restore its results
     assert.ok(p.nodes.get('#breadcrumb').innerHTML.includes('Ontdek vanuit '+selection.name));
     await p.click({'[data-album-crumb]':{dataset:{albumCrumb:'1'}}});await settle();p.flushTimers(0);
     assert.equal(p.location.hash,source);
+    assert.equal(p.run('artistPage.tab'), 'similar');
     assert.equal(p.nodes.get('#search').value,'kept search');
     assert.equal(p.nodes.get('#sort').value,'title_za');
     assert.equal(p.run('window.scrollY'),345);
@@ -14854,7 +14860,7 @@ test('Discovery settings save local-only mode, retire cached results and never s
     assert.deepEqual(JSON.parse(options.body),{...selection,source:'local'});
     return {ok:true,json:async()=>data};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("similar")');await settle();
   assert.match(p.nodes.get('#artist-discover-cards').innerHTML,/Shared genres: Rock/);
   assert.equal(p.nodes.get('#artist-discover-attribution').hidden,true);
   assert.equal(p.nodes.get('#artist-discover-fallback').hidden,true);
@@ -14876,7 +14882,7 @@ test('ListenBrainz is the default and shows attributed library results only afte
     assert.deepEqual(JSON.parse(options.body), {...selection, source: 'listenbrainz'});
     return {ok: true, json: async () => response};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');
+  p.run('selectArtistTab("similar")');
   await settle();
   assert.match(p.nodes.get('#artist-discover-cards').innerHTML, new RegExp('https://musicbrainz.org/artist/' + mbid));
   assert.equal(p.nodes.get('#artist-discover-listenbrainz-attribution').hidden, false);
@@ -14919,8 +14925,8 @@ test('Last.fm errors remain visible and do not masquerade as no matches',async()
 test('Last.fm results respect origin expiry when reopening and translation sends no request',async()=>{
   const {p,data}=await lastfmDiscoverPage();data.expires_in=0;
   await p.run('loadArtistDiscover()');assert.match(p.nodes.get('#artist-discover-cards').innerHTML,/Related Artist/);
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("albums")');
+  p.run('selectArtistTab("similar")');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,2);
   const count=p.requests.filter(r=>r.url==='/api/discover').length;
   await p.run('TagcastI18n.use("nl")');await settle();
@@ -15014,34 +15020,32 @@ test('numeric combined containers show per-disc positions while title reviews pr
   assert.deepEqual(changes[0].fields,{title:{before:'Synthetic 201',after:'Correct title'}});
 });
 
-test('similar music is a native disclosure with a separate refresh and source label', async () => {
+test('Similar opens from the artist tabs with a separate refresh and source label', async () => {
   const html = readFileSync(path.join(staticDir, 'index.html'), 'utf8');
-  const disclosure = html.match(/<details id="artist-discover"[\s\S]*?<\/details>/)[0];
-  const summary = disclosure.match(/<summary[\s\S]*?<\/summary>/)[0];
-  assert.match(summary, /id="artist-discover-toggle"/);
-  assert.doesNotMatch(summary, /<button|artist-discover-refresh/);
-  assert.doesNotMatch(disclosure, /artist-discover-heading|<h2/);
+  assert.match(html, /id="artist-tab-similar"[^>]+aria-controls="artist-discover"/);
+  assert.match(html, /<section id="artist-discover"[^>]+role="tabpanel"/);
+  assert.doesNotMatch(html, /artist-discover-toggle|artist-side/);
   const {p, data, selection} = await localDiscoverPage({local:false});
   p.run('applyDiscoverSettings({discover_source:"lastfm"}); renderArtistDiscover()');
-  assert.equal(p.nodes.get('#artist-discover').open, false);
+  assert.equal(p.run('artistPage.tab === "similar"'), false);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Last.fm');
-  await p.nodes.get('#artist-discover').emit('toggle');
+  p.run('renderArtistDiscover()');
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 0);
   Object.assign(data, {requested_source:'lastfm', source:'local', fallback:true, expires_in:60});
   p.setFetch(()=>({ok:true, json:async()=>data}));
-  await p.nodes.get('#artist-discover-toggle').emit('click'); await settle();
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  p.run('selectArtistTab("similar")'); await settle();
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Your library');
   const other = p.run('state.albums.find(a=>a.artist!==state.artist).artist');
   p.run(`setArtist(${JSON.stringify(other)});renderArtistDiscover()`);
-  assert.equal(p.nodes.get('#artist-discover').open, false);
-  p.run(`setArtist(${JSON.stringify(selection.name)});renderArtistDiscover()`);
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  assert.equal(p.run('artistPage.tab === "similar"'), false);
+  p.run(`setArtist(${JSON.stringify(selection.name)});selectArtistTab("similar")`);
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 1);
   Object.assign(data, {source:'lastfm', fallback:false});
   Object.assign(data.albums[0], {related_artist:'Related Artist', lastfm_url:'https://www.last.fm/music/Related%20Artist'});
   await p.nodes.get('#artist-discover-refresh').emit('click'); await settle();
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Last.fm');
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 2);
   assert.equal(p.nodes.get('#artist-discover-attribution').hidden, false);
@@ -15438,7 +15442,7 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   p.run('state.artist = "Kate Bush"; showScreen("albums"); render()');
   assert.match(p.nodes.get('#page-subtitle').textContent, /^\d+ albums? · \d+ tracks?$/);
   assert.match(p.nodes.get('#artist-actions').innerHTML, /data-artist-play/);
-  assert.match(p.nodes.get('#artist-tabs').innerHTML, /data-artist-tab="albums" aria-selected="true"/);
+  assert.equal(p.nodes.get('#artist-tab-albums').getAttribute('aria-selected'), 'true');
   const order = p.json('artistPageAlbums().map(a => a.id)');
   p.run('playCardAlbum = async id => { globalThis.__played = id; }; addToQueue = (id, track, next) => { (globalThis.__queued ||= []).push([id, Boolean(next)]); }');
   await p.click({'[data-artist-play]': {}}); await settle();
@@ -15451,7 +15455,7 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   await p.click({'[data-artist-edit]': {}});
   assert.deepEqual(p.json('globalThis.__edited'), p.json('artistPageAlbums().flatMap(itemIds)'));
   p.run('selectArtistTab("about")');
-  assert.equal(p.run('artistPage.tab'), 'about');
+  assert.equal(p.run('artistPage.tab'), 'albums', 'Unavailable About cannot replace the album list');
   p.run('state.artist = ""; render()');
   assert.equal(p.nodes.get('#artist-actions').hidden, true);
   assert.equal(p.run('artistPage.tab'), 'albums');

@@ -584,7 +584,10 @@ function artistGroups() {
 }
 
 function setArtist(artist) {
-  if (artist !== state.artist && typeof leaveArtistDiscover === "function") leaveArtistDiscover();
+  if (artist !== state.artist) {
+    artistPage.tab = "albums";
+    leaveArtistDiscover();
+  }
   state.artist = artist; state.selected.clear(); state.page = 0;
   $("#search").value = "";
   if (state.screen && state.screen !== "albums") showScreen("albums");

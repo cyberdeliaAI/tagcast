@@ -1,12 +1,12 @@
 # Artist discovery
 
-On an **Album artists** page, choose an artist, then open **Similar in your library**.
-It is a disclosure alongside **About this artist**, with the active source next to
+On an **Album artists** page, choose an artist, then open the **Similar** tab.
+The active source appears next to
 the title: **Last.fm**, **ListenBrainz**, or **Your library** for local results. **Refresh suggestions**
 is inside the open section. New artist pages start closed; returning to a previously
 opened artist can restore completed results without another request.
 Up to six albums from other artists in the loaded
-iBroadcast library appear above the album toolbar. Cards
+iBroadcast library appear in this tab. Cards
 reuse Open album/artist, Play and Queue. Viewing results changes neither playback,
 selection nor Change history. The feature is unavailable in the demo or during a
 library load. There is no per-artist source selector. Under **Settings → Discovery →
@@ -31,7 +31,7 @@ listening history or scrobbling is required. Only explicitly opening
 API. No library records, iBroadcast credentials or audio are sent. Artist names
 longer than 200 characters are rejected rather than silently truncated.
 The privacy explanation is available in Settings → Discovery and Help, without
-repeating it below the artist-page disclosure.
+repeating it below the Similar tab.
 
 Last.fm supplies up to 100 related artists. Tagcast matches their names locally,
 ignoring case, NFC spelling and surrounding/repeated whitespace while preserving

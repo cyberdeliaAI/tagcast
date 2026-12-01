@@ -43,7 +43,7 @@ function renderArtistProfile(quiet = false) {
   const selection = live() && !state.loading && state.artist ? artistProfileSelection(state.artist) : null;
   status.hidden = true;
   $("#artist-rating").hidden = !selection || state.screen !== "albums";
-  if (!selection || state.screen !== "albums") { box.hidden = true; return; }
+  if (!selection || state.screen !== "albums") { box.hidden = true; syncArtistTabs(); return; }
   renderArtistRating(selection);
   const update = artistProfile.favourite?.name === state.artist ? artistProfile.favourite : null;
   const favourite = update?.pending ? update.value : selection.artists.every(id => state.artistFavourites.has(id));
@@ -57,8 +57,7 @@ function renderArtistProfile(quiet = false) {
   const message = state.artistFavouriteError || (update?.pending ? TagcastI18n.text("artists.favourite.saving") : update?.error ? TagcastI18n.errorText(update.error) : "");
   status.hidden = !message; status.textContent = message;
   status.className = state.artistFavouriteError || update?.error ? "error-text" : "muted";
-  box.hidden = !artistProfile.enabled;
-  if (!artistProfile.enabled) return;
+  if (!artistProfile.enabled) { box.hidden = true; syncArtistTabs(); return; }
   const key = JSON.stringify([selection.artists, selection.name]);
   let entry = artistProfile.entries.get(key);
   if (!entry && quiet) return;
@@ -70,12 +69,7 @@ function renderArtistProfile(quiet = false) {
       && Date.now() - entry.checkedAt >= 60000) {
     entry.loading = true; loadArtistBiography(selection, key, entry);
   }
-  // The biography starts open but clamped to a few lines; "Read full biography" shows the rest.
-  const opened = entry.open ?? (box.dataset.biographyKey === key ? box.querySelector("details")?.open : true);
-  const focused = document.activeElement;
-  const focusSelector = focused?.matches?.("#artist-biography summary") ? "summary"
-    : focused?.matches?.("#artist-biography [data-artist-biography-retry]") ? "[data-artist-biography-retry]" : "";
-  box.dataset.biographyKey = key;
+  const retryFocused = document.activeElement?.matches?.("#artist-biography [data-artist-biography-retry]");
   const data = entry.data;
   const wait = Math.max(0, Math.ceil(((entry.retryAt || 0) - Date.now()) / 1000));
   const retryTime = wait ? TagcastI18n.dateTime(entry.retryAt, {hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "";
@@ -89,18 +83,20 @@ function renderArtistProfile(quiet = false) {
   }
   const note = entry.error ? `<p class="error-text" role="status">${escapeHtml(TagcastI18n.errorText(entry.error))} <button type="button" class="text-action" data-artist-biography-retry${wait ? " disabled" : ""}>${wait ? TagcastI18n.html("artists.biography.retryAt", {time: retryTime}) : TagcastI18n.html("common.tryAgain")}</button></p>`
     : entry.loading ? `<p class="muted" role="status">${TagcastI18n.html("artists.biography.loading")}</p>` : "";
-  if (data?.status === "ready" && data.biography) {
+  const hasBiography = data?.status === "ready" && Boolean(data.biography);
+  if (hasBiography) {
     const url = /^https:\/\/www\.theaudiodb\.com\/artist\/\d+$/.test(data.url || "") ? data.url : "https://www.theaudiodb.com/";
     const link = TagcastI18n.trusted(`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">TheAudioDB ↗</a>`);
-    box.innerHTML = `<details ${opened ? "open" : ""}><summary>${TagcastI18n.html("artists.biography.summary")} <span class="muted">TheAudioDB</span></summary><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><button type="button" class="text-action artist-biography-more" data-biography-expand aria-expanded="${box.classList.contains("expanded")}">${TagcastI18n.html(box.classList.contains("expanded") ? "artists.biography.readLess" : "artists.biography.readFull")}</button><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}</details>`;
+    box.innerHTML = `<h2>${TagcastI18n.html("artists.biography.summary")}</h2><div class="artist-biography-text">${String(data.biography).split(/\n+/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join("")}</div><p class="artist-biography-source">${TagcastI18n.html("artists.biography.source", {source: link})}</p>${note}`;
   } else {
     const missing = data?.reason === "missing_name" ? "artists.biography.missingName"
       : data?.status === "ambiguous" ? "artists.biography.ambiguous"
       : data?.status === "missing" || data?.status === "unavailable" ? "artists.biography.missing" : "";
     box.innerHTML = `${missing ? `<p class="muted">${TagcastI18n.html(missing)}</p>` : ""}${note}`;
-    if (!box.innerHTML) box.hidden = true;
   }
-  if (focusSelector) box.querySelector(focusSelector)?.focus();
+  box.hidden = !hasBiography && !entry.error;
+  syncArtistTabs();
+  if (retryFocused) box.querySelector("[data-artist-biography-retry]")?.focus();
 }
 
 function nativeArtistRatings(selection) {
@@ -371,11 +367,6 @@ $("#artists-per-page").addEventListener("change", event => {
   rememberPageSize("tagcast-artists-per-page", size); renderArtistBrowse();
   if (wasContinuous) scrollListingStart("#artists-page");
 });
-document.addEventListener("toggle", event => {
-  if (!event.target.matches?.("#artist-biography details")) return;
-  const entry = artistProfile.entries.get($("#artist-biography").dataset.biographyKey);
-  if (entry) entry.open = event.target.open;
-}, true);
 document.addEventListener("click", event => {
   const artistRating = event.target.closest("[data-artist-rating]");
   if (artistRating) { rateArtist(Number(artistRating.dataset.artistRating)); return; }

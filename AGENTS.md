@@ -1024,10 +1024,9 @@ their shared browsing/player state; a fast local response can otherwise race the
   Do not refresh the library, scan audio, write metadata or persist discovery reports.
   Explicit Open/Play/Queue and artwork retain existing routes, permissions and guards.
   Keep both providers' privacy explanations in Settings → Discovery and Help, without a
-  repeated paragraph below the artist-page disclosure. Similar in your library uses
-  a native details/summary alongside About this artist, with the active source label.
-  Refresh stays inside the content, outside summary. New artists start closed; only
-  explicit summary activation or Refresh starts discovery, never programmatic toggle.
+  repeated paragraph in the Similar tab. Keep the active source and Refresh in the
+  tab. New artist pages show Albums. Only selecting Similar or Refresh starts
+  discovery. Restoring a tab uses existing results.
 - Creation receipts for artists, uploaded artwork and split destinations are separate
   from assignment/read-back confirmation. Preserve bounded write_effects in errors,
   results and browser History/export, including failures before a read-back job exists.
@@ -1046,8 +1045,8 @@ their shared browsing/player state; a fast local response can otherwise race the
   leave multiple matches unresolved. Strip provider HTML, escape display text, preserve
   attribution and construct the provider link from its numeric ID. Reject late results
   after settings, account, session or library changes. Cached text and source/cache errors
-  must not block albums or playback. The disclosure adds no history entry and preserves
-  focus and expansion through routine updates and Back. No shared Premium key is bundled.
+  must not block albums or playback. The About tab presents the full text and attribution. Show the tab for an
+  available biography or a retryable error. Tab selection adds no history entry. No shared Premium key is bundled.
   Retire stale biography entries after metadata/tag detail-cache replacement;
   recover only the visible unchanged artist, leaving hidden artists lazy. Never
   look up empty stored names via display placeholders. Provider failure backoff

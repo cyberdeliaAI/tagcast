@@ -1172,7 +1172,7 @@
   "help.albumMerge.title": "Merge albums",
   "help.albumMerge.tracks.body": "Track IDs, titles, performers, credits, genres, artwork and numbers stay unchanged. Overlapping numbers require explicit confirmation; nothing is automatically renumbered or removed. Each track keeps its cover, so the displayed album image follows the first numbered track with artwork.",
   "help.albumMerge.tracks.title": "Review every track",
-  "help.albums.artistFavourites.body": "On an album artist's page, the heart beside the name saves a local favourite for your account, independently of album hearts and stars. Artist biographies are optional in Settings. When enabled, only visited artists are looked up on TheAudioDB; text is cached locally and can be expanded in About this artist. Check the source when artists share a name.",
+  "help.albums.artistFavourites.body": "On an album artist's page, the heart beside the name saves a local favourite for your account, independently of album hearts and stars. Artist biographies are optional in Settings. When enabled, only visited artists are looked up on TheAudioDB; text is cached locally and appears in full under About. Check the source when artists share a name.",
   "help.albums.artistFavourites.hint": "Open an album artist to use artist favourites. Enable optional biographies in Settings.",
   "help.albums.artistFavourites.title": "Artist favourites and biographies",
   "help.albums.artistRating.body": "The stars below an artist's name are their native iBroadcast rating, separate from the local heart and all album or track ratings. Choose one to save it; Clear removes it. Saving checks the previous value and reads the result back. Different artist ratings means this displayed name groups multiple native artists.",
