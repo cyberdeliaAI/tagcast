@@ -203,6 +203,14 @@ const HELP_TOPICS = {
   ]},
 };
 
+function pageHelpContext() {
+  const screen = state.screen;
+  if (screen === "album-guide") return "guide";
+  if (screen === "playlists" && collectionsView.playlist) return collectionsView.data?.is_folder ? "playlist-folder" : "playlist";
+  // Browse builds its tour from the current group. Other pages use registered topics.
+  return screen === "browse" || Object.hasOwn(HELP_TOPICS, screen) ? screen : null;
+}
+
 function currentHelpContext() {
   if ($("#track-comparison").open) return "track-comparison";
   if ($("#lyrics-import").open) return "lyrics-import";
@@ -218,10 +226,7 @@ function currentHelpContext() {
   for (const [id, context] of [["duplicate-cleanup", "duplicate-cleanup"], ["review", "review"], ["guide-link-dialog", "guide-link"], ["editor", "editing"]]) {
     if ($(`#${id}`).open) return context === "editing" && editing?.tab === "tracks" ? "editing-tracks" : context;
   }
-  if (state.screen === "settings") return "settings";
-  if (state.screen === "album-guide") return "guide";
-  if (state.screen === "playlists" && collectionsView.playlist) return collectionsView.data?.is_folder ? "playlist-folder" : "playlist";
-  return state.screen;
+  return pageHelpContext();
 }
 
 // Keyed steps [title, text, targets, hint?] become plain text in the active language, in the

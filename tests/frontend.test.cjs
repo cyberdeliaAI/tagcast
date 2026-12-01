@@ -1641,13 +1641,24 @@ test('the question mark selects only the current page or dialog help', async () 
   for (const [screen, context] of [['artists', 'artists'], ['albums', 'albums'], ['album', 'album'],
     ['tracks', 'tracks'], ['favourites', 'favourites'], ['album-favourites', 'album-favourites'], ['artist-favourites', 'artist-favourites'],
     ['playlists', 'playlists'], ['recently-played', 'recently-played'], ['overview', 'overview'],
-    ['album-guide', 'guide'], ['browse', 'browse']]) {
-    p.run(`state.screen = ${JSON.stringify(screen)}`);
+    ['album-guide', 'guide'], ['browse', 'browse'], ['downloads', 'downloads'], ['uploads', 'uploads']]) {
+    p.run(`state.screen = ${JSON.stringify(screen)}; syncWorkspacePanel()`);
+    assert.equal(p.nodes.get('#help-button').hidden, false, screen);
     await p.click({'#help-button': {}});
     assert.equal(p.run('helpTour.topic'), context);
     if (screen !== 'album-guide') assert.doesNotMatch(p.json('helpTour.content').steps.flat().join(' '), /1001/);
     await p.click({'#help-close': {}});
   }
+  for (const screen of ['health', 'search', 'now-playing']) {
+    p.run(`state.screen = ${JSON.stringify(screen)}; syncWorkspacePanel(); openHelp()`);
+    assert.equal(p.nodes.get('#help-button').hidden, true, screen);
+    assert.equal(p.nodes.get('#help-dialog').open, false, screen);
+    assert.equal(p.nodes.get('#workspace-panel-toggle').hidden, screen === 'now-playing', screen);
+  }
+  p.run('$("#editor").showModal(); syncWorkspacePanel(); openHelp()');
+  assert.equal(p.nodes.get('#help-button').hidden, true, 'A dialog keeps its own help');
+  assert.equal(p.run('helpTour.topic'), 'editing');
+  p.run('closeHelp(); $("#editor").close()');
   p.run('state.screen = "playlists"; collectionsView.playlist = "25"; openHelp()');
   assert.equal(p.run('helpTour.topic'), 'playlist');
   p.run('closeHelp(); collectionsView.data={is_folder:true}; openHelp()');

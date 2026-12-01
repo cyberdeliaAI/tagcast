@@ -187,7 +187,7 @@ function syncWorkspacePanel() {
   $("#workspace-details").hidden = !details;
   $("#workspace-playlist").hidden = details;
   $(".now-playing-footer").hidden = details || (page && !player.queue.length);
-  $("#help-button").hidden = page;
+  $("#help-button").hidden = !pageHelpContext();
   $("#workspace-panel-toggle").hidden = page;
   $("#workspace-panel-toggle").setAttribute("aria-expanded", String(!panel.hidden && !page));
   panel.dataset.workspaceTab = details ? "details" : "playlist";
