@@ -14036,6 +14036,19 @@ test("continuous album/artist browsing is optional, independently persisted and 
   assert.match(p.nodes.get("#pagination").innerHTML,/Page 1 of 5/);
 });
 
+test("the artist discography footer only counts partial or filtered results", async () => {
+  const p = page(); await settle();
+  p.run(`state.albums = Array.from({length: 61}, (_, i) => ({...state.albums[0], id: String(1000+i), name: "Release " + i}));
+    albumContinuous.setEnabled(true); setArtist(state.albums[0].artist)`);
+  const footer = p.nodes.get("#pagination");
+  assert.match(footer.innerHTML, /Showing 60 of 61/);
+  assert.match(footer.innerHTML, /data-continuous-more/);
+  p.run("albumContinuous.more()");
+  assert.equal(footer.innerHTML, "");
+  p.nodes.get("#search").value = "Release 59"; p.run("render()");
+  assert.match(footer.innerHTML, /Showing 1 of 1/);
+});
+
 test("select loaded albums never implicitly selects later results or changes playback or requests", async () => {
   const p=page(); await settle();
   p.run(`state.albums=Array.from({length:230},(_,i)=>({...state.albums[0],id:String(i+1000),artist:"Artist "+String(i).padStart(3,"0")}));

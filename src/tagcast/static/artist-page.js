@@ -1,6 +1,6 @@
 "use strict";
 
-// The artist page: hero actions (Play all, Shuffle, Queue, Edit artist…) and the section tabs.
+// The artist page: hero actions (Play all, Shuffle, Queue, Edit albums…) and the section tabs.
 // It works on the album summaries and the existing queue functions; nothing here writes metadata.
 const artistPage = {tab: "albums", queueOpen: false};
 

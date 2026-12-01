@@ -215,7 +215,7 @@ globalThis.TagcastI18nEnglish = Object.freeze({
   "artistCleanup.loading": "Checking guest credits in the loaded library…",
   "artistCleanup.open": "Artist cleanup…",
   "artistPage.addToQueue": "Add all to queue",
-  "artistPage.edit": "Edit artist…",
+  "artistPage.edit": "Edit albums…",
   "artistPage.playAll": "Play all",
   "artistPage.playNext": "Play next",
   "artistPage.queue": "Queue",

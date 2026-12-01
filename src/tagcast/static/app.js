@@ -728,6 +728,7 @@ function renderLibrary(relabel = false) {
   if (albumContinuous.enabled) {
     albumContinuous.update({items, key: JSON.stringify([state.artist, state.view, $("#search").value, $("#filter").value, $("#sort").value]),
       scope: state.details, host: $("#albums"), footer: $("#pagination"), layout: state.view === "list" ? "album-list" : "album-grid",
+      showCompletedCount: !state.artist || items.length !== scope.length,
       render: sectioned(state.view === "list" ? listView : gridView), empty, changed: render});
   } else {
     $("#albums").className = state.view === "list" ? "album-list" : "album-grid";

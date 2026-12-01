@@ -189,11 +189,12 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
 .album-card-meta-text>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #albums .album-card{container-type:inline-size}
 #albums .album-card .card-meta{justify-content:flex-start}
-#albums .album-card .album-card-actions{position:absolute;right:10px;top:calc(100cqw - 54px);z-index:2;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+#albums .album-card .album-card-actions{position:absolute;inset-inline:10px;justify-content:space-between;pointer-events:none;top:calc(100cqw - 54px);z-index:2;display:flex;align-items:center;gap:6px;opacity:0;transition:opacity .15s}
+#albums .album-card .album-card-actions>button{pointer-events:auto}
 #albums .album-card:hover .album-card-actions,#albums .album-card:focus-within .album-card-actions{opacity:1}
 @media(hover:none){#albums .album-card .album-card-actions{opacity:1}}
-#albums .album-card .album-card-play{width:44px;height:44px;border-radius:50%;background:var(--palette-primary,var(--green));color:var(--palette-primary-ink,var(--white));border:0;box-shadow:0 6px 16px #0005}
-#albums .album-card .album-card-play svg{width:16px;height:16px;fill:currentColor}
+#albums .album-card .album-card-play{width:44px;height:44px;border-radius:50%;background:var(--palette-primary,#2d654d);color:var(--palette-primary-ink,#fff);border:0;box-shadow:0 6px 16px #0005}
+#albums .album-card .album-card-play svg{width:24px;height:24px;fill:currentColor}
 
 /* List view: one line per album, about 48 px per row */
 .album-table td{height:48px;padding-top:4px;padding-bottom:4px}
@@ -220,11 +221,17 @@ body.navigation-collapsed #selection-bar:not([hidden]){left:50%;max-width:calc(1
   :root[data-cover-size="l"] #albums.album-grid,:root[data-cover-size="l"] #albums .album-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
-/* Artist page with photo, actions and tabs. About and Similar sit beside the albums on wide windows. */
+/* Artist page with a portrait beside the header and tabs below. */
 body.artist-view #albums-page>.page-intro{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:28px;padding:8px 0 18px}
 body.artist-view #albums-page>.page-intro>div:first-child{grid-column:2;grid-row:1;min-width:0}
 body.artist-view #artist-panel{grid-column:1;grid-row:1}
-body.artist-view #artist-panel .artist-photo{width:168px;height:168px;font-size:56px}
+body.artist-view #artist-panel .artist-photo{font-size:56px}
+@media(min-width:761px){
+  body.artist-view #artist-panel{align-self:start}
+  body.artist-view #artist-panel .artist-photo{width:clamp(168px,18vw,200px);height:auto;aspect-ratio:1}
+  body.artist-view #albums-page>.page-intro>div:first-child{align-self:stretch;display:flex;flex-direction:column;align-items:flex-start}
+  body.artist-view #artist-actions{margin-top:auto;padding-top:16px}
+}
 body.artist-view #page-eyebrow{display:block;margin-bottom:6px}
 body.artist-view #page-title{font-size:44px;letter-spacing:-1px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 body.artist-view #artist-rating{display:inline-flex;margin:6px 0 0}
@@ -264,6 +271,7 @@ body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,#albums-
 }
 /* The artist's albums need only Sort and Select: search, smart filters and cover size stay on Albums. */
 body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-browse-options,body.artist-view #albums-page .cover-size,body.artist-view #albums-page>.results-line #results-count{display:none}
+body.artist-view #pagination:empty{display:none}
 body.artist-view #albums-page>.toolbar{margin-top:0}
 body.artist-view .album-toolbar-actions{margin-inline-start:0}
 body.artist-view #albums-sort-buttons{flex:1 1 auto}
