@@ -391,8 +391,11 @@ function syncBrowseChoices(kind, filters, sorts, defaultSort) {
   ];
   browseChoices.views.set(kind, options);
   const trigger = $(`#${kind}-browse-options`);
-  const label = `<span><strong>${TagcastI18n.html("workspace.filters")}</strong><small id="${kind}-current-filter">${escapeHtml(filter.label)}</small></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
+  const label = `<svg class="browse-filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>
+    <span id="${kind}-current-filter">${escapeHtml(filter.label)}</span>
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>`;
   if (trigger.innerHTML !== label) trigger.innerHTML = label;
+  trigger.title = `${TagcastI18n.text("workspace.filters")} · ${filter.label}`;
   if (typeof syncWorkspaceSort === "function") syncWorkspaceSort(kind);
   if (browseChoices.kind === kind) {
     if (browseChoices.details !== state.details) closeBrowseOptions(true);

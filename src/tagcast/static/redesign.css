@@ -178,7 +178,12 @@ body.root-page main:has(> :not([hidden]) .page-intro):not(:has(> :is(#library-lo
 .filter-chip:hover{background:var(--palette-tint,color-mix(in srgb,var(--green) 12%,var(--white)))}
 .filter-chip-count{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
 .filter-chip:focus-visible,.jump-index button:focus-visible,.select-mode-button:focus-visible{outline:2px solid var(--palette-focus,#759345);outline-offset:2px}
-#albums-page>.toolbar,#artists-page>.toolbar{align-items:center}
+#albums-page>.toolbar,#artists-page>.toolbar{align-items:center;--browse-control-height:42px}
+:is(#albums-page,#artists-page)>.toolbar>:is(.search,.browse-options-trigger){height:var(--browse-control-height)}
+:is(#albums-page,#artists-page)>.toolbar>.search input{height:100%;padding-block:0}
+@media(max-width:760px),(pointer:coarse){
+  #albums-page>.toolbar,#artists-page>.toolbar{--browse-control-height:44px}
+}
 #artists-page>.toolbar .browse-sort-buttons{flex:0 1 auto;order:2}
 #artists-page>.toolbar>.search{flex:1 1 280px;max-width:420px}
 #albums-page>.toolbar>.search{flex:1 1 240px;min-width:0;max-width:420px}
