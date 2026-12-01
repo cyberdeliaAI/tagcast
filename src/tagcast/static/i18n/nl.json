@@ -936,6 +936,7 @@
   "errors.queueSync.sessionEnded": "iBroadcast heeft deze sessie beëindigd. Koppel je account opnieuw.",
   "errors.session.expired": "Je iBroadcast-sessie is verlopen. Maak opnieuw verbinding.",
   "errors.settings.invalid_language": "Kies een ondersteunde taal voor de interface.",
+  "errors.sources.lastfm_pro": "Voor het opzoeken van metadata vereist Last.fm een Pro-abonnement op het account waaraan deze API-sleutel is gekoppeld.",
   "errors.tags.unconfirmed": "Sommige tagwijzigingen konden niet worden bevestigd. Laad Tags opnieuw voordat je het nog eens probeert.",
   "errors.themes.choose_file": "Kies één JSON-bestand met een Tagcast-thema van maximaal 16 KB.",
   "errors.themes.export_invalid": "Vul een naam en geldige hexkleuren van zes cijfers in voordat je exporteert.",

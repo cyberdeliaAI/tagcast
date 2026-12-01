@@ -24,7 +24,8 @@ replacing the loaded library invalidates it like other album origins.
 
 ## Last.fm
 
-Enable Last.fm and add its API key under **Settings → Sources & keys**. Existing
+Enable Last.fm and add its API key under **Settings → Sources & keys**. Last.fm
+requires an active Pro subscription on the account that owns the key to look up similar artists. Existing
 saved/environment keys are reused server-side. No Last.fm user login, personal
 listening history or scrobbling is required. Only explicitly opening
 **Similar in your library** or choosing **Refresh suggestions** sends the selected artist name to `artist.getSimilar` at the fixed HTTPS Last.fm

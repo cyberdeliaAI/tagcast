@@ -887,6 +887,7 @@
   "errors.queueSync.sessionEnded": "iBroadcastがこのセッションを終了しました。アカウントを再接続してください。",
   "errors.session.expired": "iBroadcastのセッションの有効期限が切れました。もう一度接続してください。",
   "errors.settings.invalid_language": "サポートされている表示言語を選択してください。",
+  "errors.sources.lastfm_pro": "Last.fm でメタデータを検索するには、この API キーを発行したアカウントに Pro サブスクリプションが必要です。",
   "errors.tags.unconfirmed": "一部のタグの変更を確認できませんでした。再試行する前にタグを再読み込みしてください。",
   "errors.themes.choose_file": "16 KB以下のTagcastテーマのJSONファイルを1つ選択してください。",
   "errors.themes.export_invalid": "エクスポートする前に、名前と有効な6桁の16進カラーコードを入力してください。",

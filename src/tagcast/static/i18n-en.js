@@ -986,6 +986,7 @@ globalThis.TagcastI18nEnglish = Object.freeze({
   "errors.queueSync.sessionEnded": "iBroadcast ended this session. Reconnect your account.",
   "errors.session.expired": "Your iBroadcast session expired. Connect again.",
   "errors.settings.invalid_language": "Choose a supported interface language.",
+  "errors.sources.lastfm_pro": "Last.fm requires a Pro subscription on the account that owns this API key for metadata lookups.",
   "errors.tags.unconfirmed": "Some tag changes could not be confirmed. Reload Tags before trying again.",
   "errors.themes.choose_file": "Choose one Tagcast theme JSON file, up to 16 KB.",
   "errors.themes.export_invalid": "Enter a name and valid six-digit hex colours before exporting.",

@@ -19,6 +19,7 @@ app.setName("Tagcast");
 if (process.env.TAGCAST_ELECTRON_PROFILE) app.setPath("userData", path.resolve(process.env.TAGCAST_ELECTRON_PROFILE));
 app.enableSandbox();
 let window, backend, origin, miniPlayer, signIn, stopping, closeChecking, desktopUpdates, rendererFailed = false, finished = false;
+let saveMainWindowSize;
 // Menus, titles and dialogs in the interface language the main window last reported.
 const desktop = createDesktopText(path.join(app.getPath("userData"), "interface.json"));
 const t = name => desktop.text(name);
@@ -51,6 +52,7 @@ function beginShutdown(){
   miniPlayer?.beginShutdown();
   signIn?.window?.destroy();
   if(window&&!window.isDestroyed()){
+    saveMainWindowSize?.();
     window.webContents.executeJavaScript("window.dispatchEvent(new Event('tagcast-playback-shutdown'));document.querySelector('audio')?.pause()").catch(()=>{});
     window.hide();
   }
@@ -137,13 +139,14 @@ function installSession(ses, policy) {
 function createWindow() {
   const icon = app.isPackaged ? path.join(process.resourcesPath, "tagcast-icon.png") : path.join(__dirname, "../assets/tagcast-icon-512.png");
   const sizeFile = path.join(app.getPath("userData"), "main-window.json");
-  const size = windowSize(sizeFile, {width: 1420, height: 960, minWidth: 420, minHeight: 600}, screen.getPrimaryDisplay().workArea);
+  const {mode, ...size} = windowSize(sizeFile, {width: 1420, height: 960, minWidth: 420, minHeight: 600},
+    screen.getPrimaryDisplay().workArea, {withMode: true});
   window = new BrowserWindow({...size, show: false,
     title: "Tagcast", icon, backgroundColor: "#192516",
     webPreferences: {preload: path.join(__dirname, "player-preload.cjs"), partition: "persist:tagcast", nodeIntegration: false, contextIsolation: true,
       sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false,
       devTools: !app.isPackaged, backgroundThrottling: false}});
-  rememberWindowSize(window, sizeFile);
+  saveMainWindowSize = rememberWindowSize(window, sizeFile, {withMode: true});
   miniPlayer = installMiniPlayer(window, origin, t);
   signIn = installSignIn(window, origin, undefined, undefined, t);
   installUploadPicker(window, origin, undefined, t);
@@ -160,7 +163,12 @@ function createWindow() {
     if (choice === 1) event.preventDefault();
   });
   contents.on("render-process-gone", () => { rendererFailed = true; if (!stopping) dialog.showErrorBox(t("error.windowStoppedTitle"), t("error.windowStoppedText")); app.quit(); });
-  window.once("ready-to-show", () => { if (!stopping && !miniPlayer?.window) window.show(); });
+  window.once("ready-to-show", () => {
+    if (stopping || miniPlayer?.window) return;
+    if (mode === "maximized") window.maximize();
+    window.show();
+    if (mode === "fullscreen") window.setFullScreen(true);
+  });
   window.on("close", event => { if (!finished) { event.preventDefault(); requestShutdown(); } });
   window.on("closed", () => { window = null; if (!stopping) app.quit(); });
   window.loadURL(origin).catch(() => { rendererFailed = true; dialog.showErrorBox(t("error.openTitle"), t("error.openText")); app.quit(); });

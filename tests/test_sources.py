@@ -1,6 +1,7 @@
 """Metadata sources, tested with canned responses (no network)."""
 
 import unittest
+from unittest.mock import patch
 
 from tagcast import sources
 from tagcast.sources import (
@@ -17,10 +18,12 @@ class FakeHttp:
     def __init__(self, responses):
         self.responses, self.calls = responses, []
 
-    def json(self, url, params=None, headers=None, ttl=3600):
+    def json(self, url, params=None, headers=None, ttl=3600, check_access=None):
         self.calls.append((url, params or {}, headers or {}))
         for fragment, data in self.responses:
             if fragment in url:
+                if check_access:
+                    check_access(data)
                 return data
         return None
 
@@ -49,6 +52,20 @@ class MatchingTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_lastfm_subscription_denial_is_distinct_from_an_invalid_key(self):
+        lk = Lookup(lambda: {"lastfm_api_key": "test-key"})
+        with patch.object(lk.http.session, "get") as get, patch.object(lk.http, "_wait"):
+            for status, code in ((403, 33), (200, 33), (403, 10)):
+                with self.subTest(status=status, code=code):
+                    get.return_value.status_code = status
+                    get.return_value.ok = status == 200
+                    get.return_value.json.return_value = {"error": code, "message": "private provider text"}
+                    with self.assertRaises(SourceError) as caught:
+                        lk.album("lastfm", "Artist", "Album")
+                    self.assertEqual(caught.exception.code, "sources.lastfm_pro" if code == 33 else None)
+                    self.assertNotIn("private provider text", str(caught.exception))
+                    self.assertFalse(lk.http.cache)
+
     def test_source_selection_defaults_on_independently_of_key_availability(self):
         lk = lookup([])
         rows = {row["name"]: row for row in lk.describe()}

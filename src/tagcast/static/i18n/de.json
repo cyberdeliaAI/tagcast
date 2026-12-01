@@ -936,6 +936,7 @@
   "errors.queueSync.sessionEnded": "iBroadcast hat diese Sitzung beendet. Verbinde dein Konto erneut.",
   "errors.session.expired": "Deine iBroadcast-Sitzung ist abgelaufen. Verbinde dich erneut.",
   "errors.settings.invalid_language": "Wähle eine unterstützte Sprache für die Oberfläche.",
+  "errors.sources.lastfm_pro": "Für Metadatenabfragen verlangt Last.fm ein Pro-Abo für das Konto, zu dem dieser API-Schlüssel gehört.",
   "errors.tags.unconfirmed": "Einige Tag-Änderungen konnten nicht bestätigt werden. Lade die Tags neu, bevor du es erneut versuchst.",
   "errors.themes.choose_file": "Wähle eine einzelne Tagcast-Designdatei (JSON, bis 16 KB).",
   "errors.themes.export_invalid": "Gib einen Namen und gültige sechsstellige Hex-Farben ein, bevor du exportierst.",

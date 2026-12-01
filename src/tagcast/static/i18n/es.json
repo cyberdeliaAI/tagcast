@@ -985,6 +985,7 @@
   "errors.queueSync.sessionEnded": "iBroadcast cerró esta sesión. Vuelve a conectar tu cuenta.",
   "errors.session.expired": "Tu sesión de iBroadcast caducó. Vuelve a conectarte.",
   "errors.settings.invalid_language": "Elige un idioma de interfaz compatible.",
+  "errors.sources.lastfm_pro": "Para consultar metadatos, Last.fm requiere una suscripción Pro en la cuenta a la que pertenece esta clave de API.",
   "errors.tags.unconfirmed": "Algunos cambios de etiquetas no se pudieron confirmar. Recarga Etiquetas antes de volver a intentarlo.",
   "errors.themes.choose_file": "Elige un archivo JSON de tema de Tagcast, de 16 KB como máximo.",
   "errors.themes.export_invalid": "Introduce un nombre y colores hexadecimales válidos de seis dígitos antes de exportar.",
