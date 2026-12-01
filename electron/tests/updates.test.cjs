@@ -129,8 +129,9 @@ test("uncertain writes resume the same backend and never approve update shutdown
 
 test("actual shutdown waits for the owned backend before handing off installation",async()=>{
   const main=readFileSync(require.resolve("../main.cjs"),"utf8"),start=main.indexOf("function beginShutdown("),end=main.indexOf("\nfunction requestShutdown",start);
-  let drain,finished=false,installed=0,destroyed=0;
-  const context={window:{isDestroyed:()=>false,hide:()=>{},destroy:()=>destroyed++,webContents:{executeJavaScript:()=>Promise.resolve()}},
+  let drain,finished=false,installed=0,destroyed=0,savedSize=false;
+  const context={saveMainWindowSize:()=>{savedSize=true;},
+    window:{isDestroyed:()=>false,hide:()=>assert.ok(savedSize),destroy:()=>destroyed++,webContents:{executeJavaScript:()=>Promise.resolve()}},
     stopping:null,rendererFailed:false,signIn:null,miniPlayer:{beginShutdown:()=>{}},canReopen:()=>true,
     shutdownView:{show:()=>{},destroy:()=>destroyed++},backend:{stop:()=>new Promise(resolve=>{drain=resolve;})},
     desktopUpdates:{installing:true,finish:()=>{assert.equal(finished,true);installed++;return true;}},

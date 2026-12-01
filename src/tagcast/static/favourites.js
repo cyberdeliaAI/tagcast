@@ -60,14 +60,7 @@ function heartButton(track) {
   const pending = favourites.pending?.id === String(track.id) ? favourites.pending : null;
   const rating = Number(track.rating) || 0, liked = (pending?.rating ?? rating) >= 5;
   const label = pending ? TagcastI18n.text(pending.message) : TagcastI18n.text(liked ? "favourites.heart.remove" : "favourites.heart.add", {title: track.title});
-  return `<button class="favourite-button ${pending ? "is-pending" : ""}" data-favourite="${escapeHtml(track.id)}" data-rating="${rating}" data-favourite-title="${escapeHtml(track.title)}" aria-pressed="${liked}" aria-busy="${Boolean(pending)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${!live() || state.loading || favourites.busy || saving || checking ? "disabled" : ""}>${heartIcon}</button>${trackDislikeButton(track)}`;
-}
-
-function trackDislikeButton(track) {
-  const pending = favourites.pending?.id === String(track.id) ? favourites.pending : null;
-  const rating = Number(track.rating) || 0, disliked = (pending?.rating ?? rating) === 1;
-  const label = pending ? TagcastI18n.text(pending.message) : TagcastI18n.text(disliked ? "favourites.dislike.clear" : "favourites.dislike.add", {title: track.title});
-  return `<button type="button" class="favourite-button dislike-button ${pending ? "is-pending" : ""}" data-dislike="${escapeHtml(track.id)}" data-rating="${rating}" data-favourite-title="${escapeHtml(track.title)}" aria-pressed="${disliked}" aria-busy="${Boolean(pending)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${!live() || state.loading || favourites.busy || saving || checking ? "disabled" : ""}>${dislikeIcon}</button>`;
+  return `<button class="favourite-button ${pending ? "is-pending" : ""}" data-favourite="${escapeHtml(track.id)}" data-rating="${rating}" data-favourite-title="${escapeHtml(track.title)}" aria-pressed="${liked}" aria-busy="${Boolean(pending)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" ${!live() || state.loading || favourites.busy || saving || checking ? "disabled" : ""}>${heartIcon}</button>`;
 }
 
 function resetFavourites() {
@@ -98,12 +91,12 @@ function updateFavouriteControls() {
   dislike.classList.toggle("is-pending", Boolean(pending));
   dislike.title = TagcastI18n.text(pending?.message || (disliked ? "favourites.player.clearDislike" : "favourites.player.dislike"));
   dislike.setAttribute("aria-label", dislike.title);
-  for (const node of document.querySelectorAll("[data-favourite], [data-dislike]")) {
-    const update = favourites.pending?.id === (node.dataset.favourite ?? node.dataset.dislike) ? favourites.pending : null;
+  for (const node of document.querySelectorAll("[data-favourite]")) {
+    const update = favourites.pending?.id === node.dataset.favourite ? favourites.pending : null;
     node.disabled = Boolean(!live() || state.loading || favourites.busy || saving || checking);
     node.classList.toggle("is-pending", Boolean(update));
     node.setAttribute("aria-busy", String(Boolean(update)));
-    node.setAttribute("aria-pressed", String(node.dataset.dislike !== undefined ? (update?.rating ?? Number(node.dataset.rating)) === 1 : (update?.rating ?? Number(node.dataset.rating)) >= 5));
+    node.setAttribute("aria-pressed", String((update?.rating ?? Number(node.dataset.rating)) >= 5));
     if (update) { node.title = TagcastI18n.text(update.message); node.setAttribute("aria-label", node.title); }
   }
 }
@@ -136,7 +129,10 @@ async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.
   const rating = requestedRating ?? (before >= 5 ? 0 : 5);
   if (![0, 1, 5].includes(rating)) return;
   if (rating === 5 && before > 0 && before < 5 && !confirm(TagcastI18n.text("favourites.confirm.replace", {title, rating: before}))) return;
-  if (rating === 1 && before > 1 && !confirm(TagcastI18n.text("favourites.confirm.dislike", {title, rating: before}))) return;
+  if (rating === 1) {
+    const message = before > 1 ? "favourites.confirm.dislike" : "favourites.confirm.oneStar";
+    if (!confirm(TagcastI18n.text(message, {title, rating: before}))) return;
+  }
   const epoch = favourites.epoch;
   const update = {id: String(id), rating, message: "favourites.status.saving"};
   favourites.pending = update;
@@ -212,6 +208,7 @@ function renderFavourites() {
   if (live() && !state.loading && !favourites.loading && favourites.details !== state.details) { loadFavourites(); return; }
   $("#favourites-per-page").value = String(favourites.pageSize);
   $("#favourites-results").textContent = !live() || state.loading ? "" : favourites.loading ? TagcastI18n.text("favourites.list.loading") : TagcastI18n.text("browse.count.tracks", {count: favourites.total});
+  $("#favourites-results").hidden = !live() || state.loading || favourites.loading || Boolean(favourites.error) || favourites.total === favourites.count;
   $("#favourites-list").innerHTML = !live() ? `<div class="empty">${TagcastI18n.html("favourites.list.connect")}</div>`
     : state.loading || favourites.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("favourites.list.loading")}</div>`
     : favourites.error ? `<p class="error-box" role="alert">${escapeHtml(TagcastI18n.errorText(favourites.error))}</p>`
@@ -251,8 +248,7 @@ $("#player-favourite").addEventListener("click", () => {
   if (track) return toggleFavourite(String(track.id), Number(track.rating) || 0, track.title);
 });
 document.addEventListener("click", event => {
-  const dislike = event.target.closest("[data-dislike]");
-  if (dislike) return toggleFavourite(dislike.dataset.dislike, Number(dislike.dataset.rating), dislike.dataset.favouriteTitle, Number(dislike.dataset.rating) === 1 ? 0 : 1);
+
   const heart = event.target.closest("[data-favourite]");
   if (heart) return toggleFavourite(heart.dataset.favourite, Number(heart.dataset.rating), heart.dataset.favouriteTitle);
   const page = event.target.closest("[data-favourite-page]");
@@ -313,6 +309,7 @@ function renderRecentlyPlayed() {
   $("#recently-played-refresh").disabled = !live() || !playReporting.enabled || state.loading || recentlyPlayed.loading;
   $("#recently-played-results").textContent = recentlyPlayed.loading ? TagcastI18n.text("favourites.recent.checking")
     : recentlyPlayed.available ? TagcastI18n.text("favourites.recent.count", {count: recentlyPlayed.total}) : "";
+  $("#recently-played-results").hidden = state.loading || recentlyPlayed.loading || !recentlyPlayed.available;
   $("#recently-played-list").innerHTML = !live() ? `<div class="empty">${TagcastI18n.html("favourites.recent.connect")}</div>`
     : !playReporting.enabled ? `<div class="empty">${TagcastI18n.html("favourites.recent.enable")}</div>`
     : state.loading || recentlyPlayed.loading ? `<div class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("favourites.recent.checking")}</div>`

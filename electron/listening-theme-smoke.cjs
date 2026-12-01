@@ -18,8 +18,7 @@ async function checkListeningThemes(window) {
     for (const palette of ["forest", "ocean", "warm", "ibroadcast", "apple", "amber"]) {
       const modes = [];
       for (const appearance of ["light", "dark", "auto"]) {
-        // Colours are Settings tiles; the connection menu holds the Light/Dark/Auto switch.
-        await run(`setColourPalette('${palette}');setConnectionMenu(true);document.querySelector('#appearance-${appearance}').click();setConnectionMenu(false);`);
+        await run(`setColourPalette('${palette}');setColourAppearance('${appearance}')`);
         for (let n = 0; n < 40; n++) {
           if (await run(`document.querySelector('main').classList.contains('listening-atmosphere')`)) break;
           await new Promise(resolve => setTimeout(resolve, 25));

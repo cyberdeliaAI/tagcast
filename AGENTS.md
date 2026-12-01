@@ -733,8 +733,7 @@ their shared browsing/player state; a fast local response can otherwise race the
   Clear queue stops audio and cancels pending additions. Guard lazy loads against
   library changes and clears. The pinned Now playing shortcut above the scrolling sidebar
   opens the normal `#/now-playing` listening page and follows browser history. The
-  compact-player cover opens that page by default, or the existing side panel when
-  `tagcast-now-playing-open` is `panel`; the panel adds no history entry. Mount the same
+  player cover and track title open that page. The separate side panel adds no history entry. Mount the same
   queue panel in either place, preserve the queued occurrences and native lyrics reads,
   and never create a second playback state. Favourites/dislikes share the existing bottom-bar controls in normal and expanded views;
   queue rows offer the existing track actions through one ellipsis menu, using the shared
@@ -867,19 +866,12 @@ their shared browsing/player state; a fast local response can otherwise race the
   third line only for a different track artist; its ID links to matching albums.
   Keep track artist in MediaSession metadata.
 - `playback.js` owns optional output selection and Media Session controls for the same
-  audio element. Sound beside Settings in the sidebar footer opens an accessible volume slider and mute
-  button above output selection on every platform. Keep these synchronized through
-  volumechange, use the actual audio volume/muted values and acknowledge rejected
-  changes with a system/device fallback. Never restart audio, request permissions or
-  change the queue for volume; keep native controls available. Tint the native panel from the
-  shell palette where supported, with a dark native fallback. Native controls remain the default;
-  `tagcast-player-transport=spacious` optionally presents the existing custom controls for ordinary
-  playback too. Keep Previous/Play/Next centred, elapsed time before the seek bar and duration
-  after it, and bind seek previews to the current queue occurrence, playback epoch and Gapless
-  segment. Compact Gapless retains its existing track-relative transport. All presentations
-  use the same native element and system playback handlers, with speed, mute and output options
-  still reachable. Keep Sound in the sidebar footer; the expanded view uses its existing
-  native/custom volume and options controls without an extra Sound button.
+  audio element. The stream-quality button opens Sound with speed, volume and output settings.
+  At wide widths a dedicated output picker and inline volume slider sit beside mute and fullscreen.
+  A narrow bar stacks metadata, controls and timeline automatically. Use the same custom controls
+  with native and Gapless playback, including previous/play/next, shuffle and three-state repeat.
+  Bind seek previews to the current queue occurrence, playback epoch and Gapless segment.
+  Keep volume and mute synchronized with the shared audio element and acknowledge device limits.
   Do not persist volume
   or change it on opening. Discover permitted output devices only on explicit dialog opening
   or device changes while open; never request microphone access. Feature-detect the
@@ -1024,10 +1016,9 @@ their shared browsing/player state; a fast local response can otherwise race the
   Do not refresh the library, scan audio, write metadata or persist discovery reports.
   Explicit Open/Play/Queue and artwork retain existing routes, permissions and guards.
   Keep both providers' privacy explanations in Settings → Discovery and Help, without a
-  repeated paragraph below the artist-page disclosure. Similar in your library uses
-  a native details/summary alongside About this artist, with the active source label.
-  Refresh stays inside the content, outside summary. New artists start closed; only
-  explicit summary activation or Refresh starts discovery, never programmatic toggle.
+  repeated paragraph in the Similar tab. Keep the active source and Refresh in the
+  tab. New artist pages show Albums. Only selecting Similar or Refresh starts
+  discovery. Restoring a tab uses existing results.
 - Creation receipts for artists, uploaded artwork and split destinations are separate
   from assignment/read-back confirmation. Preserve bounded write_effects in errors,
   results and browser History/export, including failures before a read-back job exists.
@@ -1046,8 +1037,8 @@ their shared browsing/player state; a fast local response can otherwise race the
   leave multiple matches unresolved. Strip provider HTML, escape display text, preserve
   attribution and construct the provider link from its numeric ID. Reject late results
   after settings, account, session or library changes. Cached text and source/cache errors
-  must not block albums or playback. The disclosure adds no history entry and preserves
-  focus and expansion through routine updates and Back. No shared Premium key is bundled.
+  must not block albums or playback. The About tab presents the full text and attribution. Show the tab for an
+  available biography or a retryable error. Tab selection adds no history entry. No shared Premium key is bundled.
   Retire stale biography entries after metadata/tag detail-cache replacement;
   recover only the visible unchanged artist, leaving hidden artists lazy. Never
   look up empty stored names via display placeholders. Provider failure backoff
@@ -1081,12 +1072,11 @@ their shared browsing/player state; a fast local response can otherwise race the
   proportions. Keep Tagcast's independent identity explicit; do not imply endorsement.
   The sidebar header shows Tagcast with an accent-coloured dot and the small, muted
   Metadata editor & player subtitle directly below the name, alongside the icon.
-  Omit the for iBroadcast subtitle. Keep the version beside
-  Settings at the bottom and the original Powered by logo on its right; Reload library
-  and Disconnect share the row above. Keep these controls outside sidebar customization.
-  Render the entire version as neutral text without a pill background, including in
-  dark mode. The account status uses regular weight. The vendor logo is 78px wide,
-  preserving the source SVG, original colours and aspect ratio.
+  Omit the for iBroadcast subtitle. The sidebar footer shows connection status and
+  Reload library (or Connect), followed by the original Powered by logo, Settings and
+  the neutral version text. Keep account details accessible from the status button.
+  Disconnect sits below the Settings categories. Page Help precedes the right panel
+  toggle in the header. Keep these controls outside sidebar customization.
   Album artists uses a microphone, Genres a label and Tags a hash icon. One heart
   shortcut opens all three favourite lists.
 - Streaming quality is a local server setting (`stream_quality`), default 128. It

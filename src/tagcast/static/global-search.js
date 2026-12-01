@@ -16,13 +16,18 @@ function globalSearchMatches(words, ...values) {
 // from the songs found and the album details already in memory.
 function globalSearchArtists(words) {
   const people = new Map();
-  const add = (name, role) => {
+  const add = (name, role, group) => {
     if (!name || !globalSearchMatches(words, name)) return;
     const key = foldText(name);
     if (!people.has(key)) people.set(key, {name, roles: new Set(), albums: 0});
-    people.get(key).roles.add(role);
+    const person = people.get(key);
+    person.roles.add(role);
+    if (group) {
+      person.albums += group.count;
+      if (group.image && person.name === name) person.image = group.image;
+    }
   };
-  for (const [name, group] of artistGroups()) { add(name, "album"); const entry = people.get(foldText(name)); if (entry) entry.albums = group.count; }
+  for (const [name, group] of artistGroups()) add(name, "album", group);
   for (const track of globalSearch.tracks) {
     add(track.artist, "track");
     for (const performer of track.performers || []) add(performer.name, "track");
@@ -34,7 +39,15 @@ function globalSearchArtists(words) {
     || compareLibraryNames(a.name, b.name));
 }
 function globalSearchAlbums(words) {
-  return albumShelf().filter(album => globalSearchMatches(words, album.name, albumArtistsText(album))).sort(SORTS.artist);
+  const query = words.join(" ");
+  function rank(album) {
+    if (foldText(album.name) === query) return 0;
+    if (albumArtistEntries(album).some(a => foldText(a.name) === query)) return 1;
+    return globalSearchMatches(words, album.name) ? 2 : 3;
+  }
+  return albumShelf().filter(album => globalSearchMatches(words, album.name, albumArtistsText(album)))
+    .map(album => ({album, rank: rank(album)}))
+    .sort((a, b) => a.rank - b.rank || SORTS.artist(a.album, b.album)).map(item => item.album);
 }
 
 function artistRoleText(person) {
@@ -45,7 +58,7 @@ function globalArtistButton(person) {
   return person.roles.has("album") ? `data-browse-artist="${escapeHtml(person.name)}"` : `data-global-search-songs="${escapeHtml(person.name)}"`;
 }
 function globalArtistChip(person) {
-  return `<button type="button" class="search-artist" ${globalArtistButton(person)}><span class="search-avatar" aria-hidden="true">${escapeHtml(nameInitials(person.name))}</span><span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(artistRoleText(person))}</small></span></button>`;
+  return `<button type="button" class="search-artist" ${globalArtistButton(person)}>${avatar(person.name, person.image, "search-avatar")}<span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(artistRoleText(person))}</small></span></button>`;
 }
 function globalSongRow(track, words) {
   const viaAlbumArtist = !globalSearchMatches(words, track.title, track.artist, ...(track.performers || []).map(p => p.name), ...(track.composers || []), track.album);
@@ -71,16 +84,17 @@ function renderGlobalSearch() {
     : globalSearch.error ? `<p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(globalSearch.error))}</p>` : "";
   const showAll = key => `<button type="button" class="text-action" data-search-tab="${key}">${TagcastI18n.html("search.showAll")}</button>`;
   const songList = list => `<ol class="search-songs">${list.map(track => globalSongRow(track, words)).join("")}</ol>`;
-  const albumGrid = list => `<div class="album-grid search-albums">${gridView(list)}</div>`;
+  const albumGrid = list => `<div class="album-grid search-albums">${gridView(list, false)}</div>`;
   let body = "";
   if (tab === "all") {
     const top = artists.find(person => foldText(person.name) === foldText(query)) || artists[0];
     const topAlbum = !top && albums[0];
-    const topCard = top ? `<div class="search-top-card"><span class="search-avatar large" aria-hidden="true">${escapeHtml(nameInitials(top.name))}</span><button type="button" class="search-top-name" ${globalArtistButton(top)}>${escapeHtml(top.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.artist")}</span> ${escapeHtml(artistRoleText(top))}</p></div>`
+    const showArtistSection = artists.some(person => person !== top);
+    const topCard = top ? `<div class="search-top-card">${avatar(top.name, top.image, "search-avatar large")}<button type="button" class="search-top-name" ${globalArtistButton(top)}>${escapeHtml(top.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.artist")}</span> ${escapeHtml(artistRoleText(top))}</p></div>`
       : topAlbum ? `<div class="search-top-card"><button type="button" class="search-top-album" data-album="${escapeHtml(topAlbum.id)}">${cover(topAlbum, true)}</button><button type="button" class="search-top-name" data-album="${escapeHtml(topAlbum.id)}">${escapeHtml(topAlbum.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.album")}</span> ${escapeHtml(albumArtistsText(topAlbum))}</p></div>` : "";
     body = `<div class="search-top-row">${topCard ? `<section class="search-top"><h2>${TagcastI18n.html("search.topResult")}</h2>${topCard}</section>` : ""}
       <section class="search-songs-section"><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.songs")}</h2>${songs.length > 5 ? showAll("songs") : ""}</div>${songs.length ? songList(songs.slice(0, 5)) : globalSearch.loading ? "" : `<p class="muted">${TagcastI18n.html("search.noSongs")}</p>`}</section></div>
-      ${artists.length ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.artists")}</h2>${artists.length > 6 ? showAll("artists") : ""}</div><div class="search-artists">${artists.slice(0, 6).map(globalArtistChip).join("")}</div></section>` : ""}
+      ${showArtistSection ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.artists")}</h2>${artists.length > 6 ? showAll("artists") : ""}</div><div class="search-artists">${artists.slice(0, 6).map(globalArtistChip).join("")}</div></section>` : ""}
       ${albums.length ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.albums")} <span class="muted">${TagcastI18n.number(albums.length)}</span></h2>${albums.length > 6 ? showAll("albums") : ""}</div>${albumGrid(albums.slice(0, 6))}</section>` : ""}
       ${!artists.length && !albums.length && !songs.length && !globalSearch.loading ? `<p class="empty">${TagcastI18n.html("search.noResults", {query})}</p>` : ""}`;
   } else if (tab === "artists") {
@@ -99,13 +113,13 @@ async function runGlobalSearch() {
   Object.assign(globalSearch, {details: state.details, error: null, tracks: [], total: 0});
   if (query.length < 2 || state.loading) { globalSearch.loading = false; renderGlobalSearch(); return; }
   if (!live()) {
-    const found = localTracks(query);
+    const found = localTracks(query, "relevance");
     Object.assign(globalSearch, {tracks: found.tracks, total: found.total, loading: false});
     renderGlobalSearch(); return;
   }
   globalSearch.loading = true; renderGlobalSearch();
   try {
-    const data = await api(`/api/tracks?q=${encodeURIComponent(query)}`);
+    const data = await api(`/api/tracks?q=${encodeURIComponent(query)}&order=relevance`);
     if (request !== globalSearch.request) return;
     globalSearch.tracks = data.tracks || []; globalSearch.total = data.total || 0;
   } catch (error) {

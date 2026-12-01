@@ -22,6 +22,19 @@ async function checkWorkspace(window) {
     owner.sendInputEvent({type:"mouseDown", ...point, button:"left", clickCount:1});
     owner.sendInputEvent({type:"mouseUp", ...point, button:"left", clickCount:1}); await frame();
   };
+  const checkContrast = async (selector, appearance) => {
+    const ratio = await run(`(() => {
+      const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+      const ctx = document.createElement('canvas').getContext('2d');
+      const hex = colour => {
+        ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
+        return '#' + Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3),
+          channel => channel.toString(16).padStart(2, '0')).join('');
+      };
+      return TagcastThemes.contrast(hex(style.color), hex(style.backgroundColor));
+    })()`);
+    assert.ok(ratio >= 4.5, `${appearance}: ${selector} text contrast ${ratio}`);
+  };
   const before = await run(`(()=>{globalThis.workspaceSmokeAudio=audio;
     globalThis.workspaceSmokePlayback={queue:player.queue,index:player.index,album:player.album};
     return {screen:state.screen,sort:$('#sort').value,filter:$('#filter').value,tab:workspacePanel.tab,
@@ -56,12 +69,39 @@ async function checkWorkspace(window) {
       assert.equal(await run("$('#albums-sort-buttons [data-sort-group=\"5\"]').getAttribute('aria-pressed')"),'true');
       await click('#albums-sort-buttons [data-sort-group="5"]');
       assert.equal(await run('JSON.stringify({queue:player.queue,index:player.index,src:audio.src,paused:audio.paused})'),randomPlayback,'Random ordering never starts or changes playback');
-      // Filters are smart chips; the separate browse-options menu is gone from the Albums list.
-      await click('[data-filter-chip="albums:genre"]');
+      await click('#albums-browse-options');
+      await click('[data-browse-choice="filter:genre"]');
       assert.equal(await run("$('#filter').value"), 'genre');
-      assert.equal(await run("$('[data-filter-chip=\"albums:genre\"]').getAttribute('aria-pressed')"), 'true');
-      await click('[data-filter-chip="albums:all"]');
+      await click('#albums-browse-options');
+      assert.equal(await run("$('#browse-options-menu [aria-checked=true]').dataset.browseChoice"), 'filter:genre');
+      await click('[data-browse-choice="filter:all"]');
       assert.equal(await run("$('#filter').value"), 'all');
+      assert.equal(await run(`(() => {
+        const sizes = $('#albums-page .cover-size').getBoundingClientRect();
+        const views = $('#albums-page .view-toggle').getBoundingClientRect();
+        return sizes.width > 0 && views.left >= sizes.right && views.top === sizes.top && views.bottom === sizes.bottom;
+      })()`), true, 'Cover size and grid/list share one row and alignment');
+      if (width === 768) {
+        // Selection is available on demo artist pages without connecting a real account.
+        await run("setArtist(albumArtistEntries(state.albums[0])[0].name)");
+        assert.equal(await run("getComputedStyle($('#select-mode').closest('.toolbar')).position"), 'sticky');
+        await click('#albums-page > .toolbar #select-mode');
+        assert.equal(await run("$('#select-mode').getAttribute('aria-pressed')"), 'true');
+        await checkContrast('#select-mode', appearance);
+        await click('#select-mode');
+        await run("setArtist(null)");
+        await run("showArtistBrowse()");
+        await click('#artists-browse-options');
+        await click('[data-browse-choice="filter:all"]');
+        const palette = await run("document.documentElement.dataset.palette");
+        try {
+          await run("document.documentElement.dataset.palette='ibroadcast'");
+          await checkContrast('.role-switch [aria-current="page"]', appearance);
+        } finally {
+          await run(palette ? `document.documentElement.dataset.palette=${JSON.stringify(palette)}`
+            : 'delete document.documentElement.dataset.palette');
+        }
+      }
       await run("openAlbum('1')"); await frame();
       assert.equal(await run("document.querySelector('[data-play-album]').textContent.trim()"), '▶ Play');
       assert.equal(await run("document.querySelector('[data-shuffle-album]').getAttribute('aria-label')"), 'Shuffle album');

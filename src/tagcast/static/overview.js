@@ -9,6 +9,13 @@ const fmt = n => TagcastI18n.number(Number(n || 0));
 
 const bytes = n => fileSize(Number(n || 0));
 
+function overviewRevisionDate(value) {
+  if (!value) return "—";
+  const stamp = String(value).trim().replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?: \(UTC\)| UTC)?$/, "$1T$2Z");
+  const parsed = Date.parse(stamp);
+  return Number.isFinite(parsed) ? TagcastI18n.dateTime(parsed, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : value;
+}
+
 function duration(seconds) {
   const days = seconds / 86400;
   if (days >= 2) return TagcastI18n.html("overview.duration.days", {count: Math.round(days)});
@@ -31,9 +38,10 @@ function screenTrail(name) {
   const browse = {label: TagcastI18n.text("nav.sidebar.browse"), hash: `#/${typeof browseHomeKind === "function" ? browseHomeKind() : "genres"}`};
   if (name === "album-guide") return [browse, "1001 Albums"];
   if (name === "browse") {
-    const config = browseKinds[browseView.kind], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
+    const parent = browseView.kind === "decades" ? "years" : browseView.kind;
+    const config = browseKinds[parent], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
     if (browseView.key === null) return [role ? artists.label : browse.label];
-    return [role ? artists : browse, {label: config.label, hash: `#/${browseView.kind}`}, browseGroupTitle()];
+    return [role ? artists : browse, {label: config.label, hash: `#/${parent}`}, browseGroupTitle()];
   }
   if (name === "artists") return [artists.label];
   if (name === "albums") return state.artist ? [artists, state.artist] : [TagcastI18n.text("nav.sidebar.albums")];
@@ -104,14 +112,18 @@ function showScreen(name) {
   $("#show-favourites").classList.toggle("active", Object.values(favouriteViews).includes(name));
   $("#tracks-page").hidden = name !== "tracks";
   $("#browse-page").hidden = name !== "browse";
-  for (const kind of Object.keys(browseKinds)) $("#show-" + kind).classList.toggle("active", name === "browse" && browseView.kind === kind);
+  const kind = browseView.kind === "decades" ? "years" : browseView.kind;
+  for (const shortcutKind of Object.keys(browseKinds)) {
+    if (shortcutKind !== "decades") $("#show-" + shortcutKind).classList.toggle("active", name === "browse" && shortcutKind === kind);
+  }
   $("#show-overview").classList.toggle("active", name === "overview");
   $("#all-albums").classList.toggle("active", name === "albums" && !state.artist);
-  // Artists holds the three artist roles; Browse holds the browse groups and 1001 Albums.
-  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(browseView.kind);
-  $("#show-artists").classList.toggle("active", name === "artists" || artistRole || (name === "albums" && Boolean(state.artist)));
-  $("#show-browse").classList.toggle("active", (name === "browse" && !artistRole) || name === "album-guide");
+  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(kind);
+  const shortcut = name === "browse" ? $("#show-" + kind) : $("#show-album-guide");
+  $("#show-artists").classList.toggle("active", name === "artists" || (artistRole && shortcut.hidden) || (name === "albums" && Boolean(state.artist)));
+  $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut.hidden);
   $("#health-page").hidden = name !== "health";
+  $("#health-cleanup-actions").hidden = name !== "health" || !live();
   $("#search-page").hidden = name !== "search";
   $("#show-health").classList.toggle("active", name === "health");
   $("#show-tracks").classList.toggle("active", name === "tracks");
@@ -129,17 +141,15 @@ function showScreen(name) {
 }
 
 function overviewDisconnected() {
-  $("#overview-page").innerHTML = `${intro(TagcastI18n.html("overview.intro.disconnected"))}${serviceStatusPanel()}`;
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.disconnected"));
 }
 
 function overviewLoading() {
-  return `${intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`)}${serviceStatusPanel()}`;
+  return intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`);
 }
 
 function overviewFailed(error) {
-  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)})) + serviceStatusPanel();
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)}));
 }
 
 async function loadOverview() {
@@ -161,7 +171,7 @@ async function loadOverview() {
 }
 
 function intro(subtitle) {
-  return `<section class="page-intro"><div><div class="eyebrow">${TagcastI18n.html("overview.intro.eyebrow")}</div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
+  return `<section class="page-intro"><div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
 }
 
 function statTile(label, value, note = "") {
@@ -171,7 +181,7 @@ function statTile(label, value, note = "") {
 function renderOverview({account: a, stats: s}) {
   const plan = a.premium ? escapeHtml(`Premium${a.subscription?.frequency ? ` · ${a.subscription.frequency}` : ""}`) : TagcastI18n.html("overview.intro.freeAccount");
   const user = a.username ? escapeHtml(a.username) : TagcastI18n.html("overview.intro.yourAccount");
-  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: a.lastmodified || "—"})}`)
+  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: overviewRevisionDate(a.lastmodified)})}`)
     + `<div class="kpi-row">${[
       // Albums count merged disc sets once, as on the Albums page; the note names the discs behind them.
       statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), Number(s.album_discs) > Number(s.albums)
@@ -182,8 +192,7 @@ function renderOverview({account: a, stats: s}) {
       statTile(TagcastI18n.html("overview.stats.plays"), fmt(a.plays), TagcastI18n.html("overview.stats.playsNote")),
       statTile(TagcastI18n.html("overview.stats.size"), bytes(s.size)), statTile(TagcastI18n.html("overview.stats.playingTime"), duration(s.length)),
     ].join("")}</div>
-    ${serviceStatusPanel()}<div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
-  renderServiceStatus();
+    <div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
 }
 
 // The visible Overview state again, from memory: no request, no change to the data.
@@ -191,7 +200,7 @@ function renderOverviewPage() {
   if (!live()) overviewDisconnected();
   else if (overview.error) overviewFailed(overview.error);
   else if (overview.data) renderOverview(overview.data);
-  else { $("#overview-page").innerHTML = overviewLoading(); renderServiceStatus(); }
+  else $("#overview-page").innerHTML = overviewLoading();
 }
 
 // ---- metadata health: meters that open the matching filter ----------------------
@@ -317,7 +326,7 @@ document.addEventListener("click", event => {
       $("#artists-search").value = ""; $("#artists-filter").value = "no_image"; artistBrowse.page = 0;
       showArtistBrowse(); return;
     }
-    $("#filter").value = health.dataset.health; $("#search").value = ""; state.artist = null; state.page = 0;
+    setAlbumArtistScope(null); $("#filter").value = health.dataset.health; $("#search").value = ""; state.page = 0;
     showScreen("albums"); render(); return;
   }
   const artist = event.target.closest("[data-overview-artist]");

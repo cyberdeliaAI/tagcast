@@ -22,12 +22,12 @@ const fixture = spawn(process.env.TAGCAST_PYTHON || "python3", [path.join(__dirn
         await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
         await page.goto(origin + "/");await page.waitForFunction(() => typeof state !== "undefined" && !state.loading);
         await page.evaluate(appearance => {document.documentElement.dataset.theme=appearance;showBrowse("years");window.scrollTo(0,0);
-          setThemeMenu(true);toast("Synthetic notification: upstream service unavailable");}, appearance);
+          showSettings("appearance");toast("Synthetic notification: upstream service unavailable");}, appearance);
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const hit = await page.evaluate(`(${inspectToastTarget.toString()})()`);
         assert.equal(hit.visible,true);assert.equal(hit.role,"status");assert.equal(hit.children,0);
         await page.mouse.click(hit.point.x,hit.point.y);
-        const opened = await page.evaluate(() => state.screen === "settings" && settingsView.category === "appearance" && !!document.querySelector("#theme-editor"));
+        const opened = await page.evaluate(() => state.screen === "settings" && settingsView.category === "appearance" && localStorage.getItem("tagcast-theme")==="light");
         const sample = {width,height,appearance,...hit,opened,stillVisible:await page.evaluate(() => !document.querySelector("#toast").hidden)};
         samples.push(sample);
         if (!hit.receivesPointer || !opened || !sample.stillVisible) failures.push({engine,...sample});
@@ -41,5 +41,5 @@ const fixture = spawn(process.env.TAGCAST_PYTHON || "python3", [path.join(__dirn
     }
   }
   console.log(JSON.stringify({failures}));
-  assert.deepEqual(failures,[],"Visible notifications must never intercept the real theme-menu click");
+  assert.deepEqual(failures,[],"Visible notifications must never intercept the appearance choice");
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{fixture.stdin.end();if(fixture.exitCode===null)await once(fixture,"exit");});

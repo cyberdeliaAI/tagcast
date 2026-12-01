@@ -4,6 +4,9 @@
 const artistDiscover = {albums: null, details: null, session: null, entries: new Map(), request: 0, settings: null};
 
 function discoverSource() { return lookup.discoverSource; }
+function lastfmDiscoveryBlocked() {
+  return discoverSource() === "lastfm" && !lookup.sources.some(s => s.name === "lastfm" && s.enabled);
+}
 
 function discoverSourceLabel(source) {
   if (source === "listenbrainz") return "ListenBrainz";
@@ -28,7 +31,7 @@ function resetArtistDiscover() {
   artistDiscover.session = state.connection.playback_session;
   artistDiscover.settings = lookup.settingsRevision;
   $("#artist-discover").hidden = true;
-  $("#artist-discover").open = false;
+  syncArtistTabs();
   $("#artist-discover-cards").innerHTML = "";
 }
 
@@ -54,19 +57,19 @@ function renderArtistDiscover() {
     || artistDiscover.session !== state.connection.playback_session || artistDiscover.settings !== lookup.settingsRevision) resetArtistDiscover();
   const selection = discoverSelection(), section = $("#artist-discover");
   section.hidden = !selection;
+  syncArtistTabs();
   if (!selection) return;
-  const key = discoverEntryKey(selection), entry = artistDiscover.entries.get(key), opened = entry?.open === true;
+  const key = discoverEntryKey(selection), entry = artistDiscover.entries.get(key), opened = Boolean(entry);
   const source = discoverSource(), effective = entry?.data?.source ?? source;
-  $("#artist-discover-setup").hidden = source !== "lastfm" || lookup.sources.some(s => s.name === "lastfm" && s.enabled);
-  const button = $("#artist-discover-toggle"), results = $("#artist-discover-results");
+  const blocked = lastfmDiscoveryBlocked();
+  $("#artist-discover-setup").hidden = !blocked;
+  const results = $("#artist-discover-results");
   $("#artist-discover-label").textContent = TagcastI18n.text("discover.action");
   $("#artist-discover-source").textContent = discoverSourceLabel(effective);
-  // Restoring a completed disclosure never starts a provider request.
-  section.open = opened;
-  button.setAttribute("aria-expanded", String(opened));
-  results.hidden = !opened;
+  // Restoring a completed result never starts a provider request.
+  results.hidden = !opened || blocked;
   $("#artist-discover-refresh").textContent = TagcastI18n.text("discover.refresh");
-  $("#artist-discover-refresh").disabled = Boolean(entry?.loading);
+  $("#artist-discover-refresh").disabled = blocked || Boolean(entry?.loading);
   const intro = {lastfm: "discover.introLastfm", listenbrainz: "discover.introListenBrainz"};
   $("#artist-discover-intro").textContent = TagcastI18n.text(intro[entry?.data?.source] || "discover.intro", {artist: selection.name});
   const fallback = $("#artist-discover-fallback");
@@ -102,10 +105,10 @@ function leaveArtistDiscover() {
 async function loadArtistDiscover() {
   renderArtistDiscover();
   const selection = discoverSelection();
-  if (!selection) return;
+  if (!selection || lastfmDiscoveryBlocked()) return;
   const key = discoverEntryKey(selection), source = discoverSource(), settings = lookup.settingsRevision;
   if (artistDiscover.entries.get(key)?.loading) return;
-  const entry = {open: true, loading: true, data: null, error: null};
+  const entry = {loading: true, data: null, error: null};
   const albums = state.albums, details = state.details, request = ++artistDiscover.request;
   artistDiscover.entries.set(key, entry);
   while (artistDiscover.entries.size > 12) artistDiscover.entries.delete(artistDiscover.entries.keys().next().value);
@@ -142,20 +145,13 @@ async function loadArtistDiscover() {
   }
 }
 
-$("#artist-discover-toggle").addEventListener("click", event => {
-  // Native summary keyboard activation also dispatches click. Handle the state
-  // here, not on toggle: programmatic restoration must remain read-only.
-  event.preventDefault();
+function openArtistDiscover() {
   const selection = discoverSelection();
   if (!selection) return;
-  const key = discoverEntryKey(selection), entry = artistDiscover.entries.get(key);
-  if (entry?.open) {
-    entry.open = false;
-    if (entry.loading || discoverExpired(entry)) { leaveArtistDiscover(); artistDiscover.entries.delete(key); }
-    renderArtistDiscover();
-  } else if (entry && !discoverExpired(entry)) { entry.open = true; renderArtistDiscover(); }
+  const entry = artistDiscover.entries.get(discoverEntryKey(selection));
+  if (entry && !discoverExpired(entry)) renderArtistDiscover();
   else loadArtistDiscover();
-});
+}
 $("#artist-discover-refresh").addEventListener("click", loadArtistDiscover);
 
 // Translation only repaints the visible, already-read results; no request or state change.

@@ -71,12 +71,12 @@ async function probe(engine, origin) {
     for (const width of [420, 760, 1280]) {
       await page.setViewportSize({width, height:800});
       await page.evaluate(() => {document.documentElement.dataset.theme = "light";TagcastThemes.apply();showTheme();window.scrollTo(0, 0);});
-      await page.click("#theme-button");
-      await page.click("#appearance-dark");
+      await page.evaluate(() => showSettings("appearance"));
+      await page.click('[name="settings-appearance"][value="dark"]');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
       await page.keyboard.press("Escape");
     }
-    report.checks.push("pointer theme-menu interactions at 420, 760 and 1280px");
+    report.checks.push("pointer appearance interactions at 420, 760 and 1280px");
     await page.setViewportSize({width:1280, height:800});
     const artwork = await page.evaluate(async () => {
       const blob = URL.createObjectURL(new Blob([new Uint8Array([137,80,78,71])], {type:"image/png"}));

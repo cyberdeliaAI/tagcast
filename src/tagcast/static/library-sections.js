@@ -1,6 +1,6 @@
 "use strict";
 
-// Lists: section headers with a jump index, smart filter chips, selection mode and the one
+// Lists: section headers with a jump index, selection mode and the one
 // "Long lists" display setting. Everything here reads the summaries already in memory.
 
 // Section headers follow the sort: letters for name sorts, decades for year sorts. Other sorts
@@ -76,36 +76,17 @@ function jumpToAlbumSection(label) {
     if (page !== state.page) { state.page = page; render(); }
   }
   const target = document.querySelector(`#albums [data-section="${CSS.escape(label)}"]`);
-  target?.scrollIntoView?.({block: "start"});
-  target?.setAttribute?.("tabindex", "-1");
-  target?.focus?.({preventScroll: true});
+  if (!target) return;
+  const toolbar = $("#albums-page > .toolbar");
+  const inset = getComputedStyle(toolbar).position === "sticky" ? toolbar.getBoundingClientRect().height : 0;
+  target.style.scrollMarginTop = `${inset + 16}px`;
+  target.scrollIntoView({block: "start"});
+  target.setAttribute("tabindex", "-1");
+  target.focus({preventScroll: true});
 }
 document.addEventListener("click", event => {
   const jump = event.target.closest?.("[data-jump]");
   if (jump && !jump.disabled) jumpToAlbumSection(jump.dataset.jump);
-});
-
-// Smart filter chips: one per check that currently matches something, plus All and the active one.
-function filterChipsHtml(kind, filters, current) {
-  return filters.filter(option => option.value === "all" || option.value === current || option.count > 0).map(option => {
-    const count = libraryCountsPending() ? "" : `<span class="filter-chip-count">${TagcastI18n.number(option.count)}</span>`;
-    return `<button type="button" class="filter-chip" data-filter-chip="${kind}:${escapeHtml(option.value)}" aria-pressed="${option.value === current}" ${option.disabled ? "disabled" : ""}><span>${escapeHtml(option.label)}</span>${count}</button>`;
-  }).join("");
-}
-function renderFilterChips(kind, filters, current) {
-  const host = $(`#${kind}-chips`);
-  if (!host) return;
-  const html = filterChipsHtml(kind, filters, current);
-  if (host.innerHTML !== html) host.innerHTML = html;
-}
-document.addEventListener("click", event => {
-  const chip = event.target.closest?.("[data-filter-chip]");
-  if (!chip || chip.disabled) return;
-  const [kind, value] = chip.dataset.filterChip.split(":"), input = browseChoiceInputs(kind).filter;
-  if (input.value === value) return;
-  input.value = value;
-  if (kind === "artists") { artistBrowse.page = 0; renderArtistBrowse(); }
-  else { state.page = 0; render(); }
 });
 
 // Selection mode: checkboxes, the accent ring and the floating bar appear only while selecting.
@@ -194,5 +175,8 @@ document.addEventListener("click", event => {
   if (!button) return;
   const value = applyCoverSize(button.dataset.coverSize);
   try { localStorage.setItem("tagcast-cover-size", value); } catch { /* private window */ }
-  albumContinuous.resize?.();
+  for (const browser of [albumContinuous, artistContinuous]) {
+    browser.width = -1;
+    browser.resize?.();
+  }
 });

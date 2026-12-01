@@ -71,7 +71,7 @@ const HELP_TOPICS = {
     ["help.albums.collection.title", "help.albums.collection.body", ["#albums-page .page-intro"]],
     ["help.albums.artistFavourites.title", "help.albums.artistFavourites.body", ["#albums-page [data-artist-favourite]", "#artist-biography"], "help.albums.artistFavourites.hint"],
     ["help.albums.artistRating.title", "help.albums.artistRating.body", ["#artist-rating"], "help.albums.artistRating.hint"],
-    ["help.albums.discover.title", "help.albums.discover.body", ["#artist-discover-toggle"], "help.albums.discover.hint"],
+    ["help.albums.discover.title", "help.albums.discover.body", ["#artist-tab-similar"], "help.albums.discover.hint"],
     ["help.albums.search.title", "help.albums.search.body", ["#albums-page .toolbar"]],
     ["help.albums.open.title", "help.albums.open.body", ["#albums-page .album-card"]],
     ["help.albums.select.title", "help.albums.select.body", ["#albums-page .album-select", "#albums-page .selection-bar"]],
@@ -108,7 +108,6 @@ const HELP_TOPICS = {
   settings: {title: "help.settings.title", scope: "#settings", steps: [
     ["help.settings.find.title", "help.settings.find.body", ["#settings-nav", "#settings-category-description"]],
     ["help.settings.nowPlayingView.title", "help.settings.nowPlayingView.body", ["#player-view-mode"]],
-    ["listening.settings.transport", "listening.settings.note", ["#now-playing-open", "#player-transport-style", "#now-playing-meter"]],
     ["help.settings.nowPlayingLyrics.title", "help.settings.nowPlayingLyrics.body", ["#playback-lyrics-mode"]],
     ["help.settings.spectrum.title", "help.settings.spectrum.body", ["#player-visualizer-mode"]],
     ["help.settings.interface.title", "help.settings.interface.body", ["#settings [data-language-settings]"]],
@@ -204,6 +203,14 @@ const HELP_TOPICS = {
   ]},
 };
 
+function pageHelpContext() {
+  const screen = state.screen;
+  if (screen === "album-guide") return "guide";
+  if (screen === "playlists" && collectionsView.playlist) return collectionsView.data?.is_folder ? "playlist-folder" : "playlist";
+  // Browse builds its tour from the current group. Other pages use registered topics.
+  return screen === "browse" || Object.hasOwn(HELP_TOPICS, screen) ? screen : null;
+}
+
 function currentHelpContext() {
   if ($("#track-comparison").open) return "track-comparison";
   if ($("#lyrics-import").open) return "lyrics-import";
@@ -219,10 +226,7 @@ function currentHelpContext() {
   for (const [id, context] of [["duplicate-cleanup", "duplicate-cleanup"], ["review", "review"], ["guide-link-dialog", "guide-link"], ["editor", "editing"]]) {
     if ($(`#${id}`).open) return context === "editing" && editing?.tab === "tracks" ? "editing-tracks" : context;
   }
-  if (state.screen === "settings") return "settings";
-  if (state.screen === "album-guide") return "guide";
-  if (state.screen === "playlists" && collectionsView.playlist) return collectionsView.data?.is_folder ? "playlist-folder" : "playlist";
-  return state.screen;
+  return pageHelpContext();
 }
 
 // Keyed steps [title, text, targets, hint?] become plain text in the active language, in the
@@ -242,6 +246,9 @@ function helpContentFor(context) {
   }
   // Group names (browseView.label) are library data and stay as they are; the kind's label and
   // subtitle are browse.js page texts.
+  if (browseView.kind === "latest-uploads") return {title: browseKinds[browseView.kind].label, scope: "#browse-page", steps: helpSteps([
+    ["browse.latestUploads", "browse.latestUploads.subtitle", ["#browse-list"]],
+  ])};
   if (uploadBrowseKind()) return {title: browseKinds[browseView.kind].label, scope: "#browse-page", steps: helpSteps([
     ["help.browseUploads.history.title", "help.browseUploads.history.body", ["#browse-title", "#browse-subtitle"]],
     ["help.browseUploads.find.title", "help.browseUploads.find.body", ["#browse-toolbar", "#browse-upload-path"]],

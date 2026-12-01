@@ -28,7 +28,7 @@ class ContinuousBrowse {
   }
   selection(items) { return items.slice(0, this.count); }
   active() { return state.screen === this.screen && (!this.isActive || this.isActive()); }
-  update({items, key, scope, host, footer, layout, render, empty, changed, total = items.length, loadMore = null, auto = true, message = ""}) {
+  update({items, key, scope, host, footer, layout, render, empty, changed, total = items.length, loadMore = null, auto = true, message = "", showCompletedCount = true}) {
     const identity = `${key}\n${items.map(item => String(this.name === "artists" ? item[0] : item.id ?? item.key)).join("\n")}`;
     const id = item => String(this.name === "artists" ? item[0] : item.id ?? item.key);
     const grows = this.items.length > 0 && this.contextKey === key && this.scope === scope && items.length > this.items.length
@@ -46,7 +46,7 @@ class ContinuousBrowse {
     if (this.pendingCount !== null) { this.count = this.pendingCount; this.pendingCount = null; }
     this.count = Math.min(items.length, Math.max(this.batch, this.count));
     this.renderedCount = this.count;
-    Object.assign(this, {items, host, footer, layout, render, changed, total, loadMore, auto, message});
+    Object.assign(this, {items, host, footer, layout, render, changed, total, loadMore, auto, message, showCompletedCount});
     host.className = "continuous-browse";
     this.width = host.getBoundingClientRect().width;
     const chunks = Math.ceil(this.count / this.batch);
@@ -75,7 +75,8 @@ class ContinuousBrowse {
   }
   renderFooter() {
     // Nothing to show yet (loading or no results): no "Showing 0 of 0".
-    this.footer.innerHTML = (this.total ? `<span role="status">${TagcastI18n.html("continuous.progress", {shown: this.count, total: this.total})}</span>` : "")
+    const showCount = this.total && (this.count < this.total || this.showCompletedCount);
+    this.footer.innerHTML = (showCount ? `<span role="status">${TagcastI18n.html("continuous.progress", {shown: this.count, total: this.total})}</span>` : "")
       + (this.count < this.total ? `<button type="button" class="button small" data-continuous-more="${this.name}">${TagcastI18n.html("continuous.more")}</button>` : "") + this.message;
   }
   more() {

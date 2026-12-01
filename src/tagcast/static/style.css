@@ -383,18 +383,6 @@ body.has-player main{padding-bottom:80px}
 .album-tracks small{display:block;color:var(--muted);margin-top:5px;font-size:11px}
 .disc-icons{display:inline-flex;align-items:center;gap:3px;vertical-align:-3px}.disc-icons svg{width:15px;height:15px;fill:currentColor;fill-opacity:.15;fill-rule:evenodd;stroke:currentColor;stroke-width:1.2}.disc-icons small{margin-left:3px;font-size:inherit}
 .track-open{border:0;background:none;padding:0;color:inherit;text-align:left;font:inherit}.track-open:hover{color:var(--green);text-decoration:underline}.track-results .track-number{width:52px}.track-results .track-year{width:70px;color:var(--muted);font-variant-numeric:tabular-nums}@media(max-width:760px){.track-results .track-year{display:none}}
-/* Work overviews retain their typography and context, with less empty space. */
-:is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro,
-#collections-page>.page-intro:not(.playlist-intro),
-#browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro{padding:20px 0 18px}
-:is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro :is(.eyebrow,h1),
-#collections-page>.page-intro:not(.playlist-intro) :is(.eyebrow,h1),
-#browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro :is(.eyebrow,h1){margin-bottom:8px}
-@media(max-width:760px){
-  :is(#tracks-page,#artists-page,#favourites-hub,#recently-played-page)>.page-intro,
-  #collections-page>.page-intro:not(.playlist-intro),
-  #browse-page:not([data-kind="decades"]):has(>#browse-back[hidden])>.page-intro{padding:18px 0 16px}
-}
 /* Text categories need less image-card whitespace; people and decades keep their cards. */
 #browse-page:not([data-kind="decades"]) .browse-label-card{padding:12px 14px;min-height:72px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-content:center;text-align:left}
 #browse-page:not([data-kind="decades"]) .browse-label-card strong{grid-row:1/3;align-self:center;overflow-wrap:break-word}
@@ -413,8 +401,8 @@ body.has-player main{padding-bottom:80px}
 .upload-group-list .browse-label-card{width:100%;min-width:0}
 #browse-page[data-kind="upload-folders"] :is(h1,.browse-label-card strong),.upload-folder-path{overflow-wrap:anywhere}
 .upload-folder-path{margin:0 0 18px;font-size:12px;line-height:1.6}
-#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"]) .page-intro{padding:20px 0 18px}
-#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"]) .page-intro :is(.eyebrow,h1){margin-bottom:8px}
+:where(#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"])) .page-intro{padding:20px 0 18px}
+:where(#browse-page:is([data-kind="upload-folders"],[data-kind="uploaded"])) .page-intro :is(.eyebrow,h1){margin-bottom:8px}
 .upload-track-date{white-space:nowrap}
 .trash-check{margin:0 8px 0 0;accent-color:var(--green);vertical-align:middle}.album-tracks.trash-mode .track-number{width:104px}.trash-bar{margin:0 0 14px}.trash-row{font-size:12px;margin:7px 0}
 .album-tracks tr.disc-row td{padding:20px 16px 8px;font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
@@ -448,7 +436,7 @@ body.has-player main{padding-bottom:80px}
 .album-tracks tr.playing td{background:var(--palette-tint,#eef4e2)}
 .album-tracks tr.playing .album-track-play{color:var(--muted)}
 @media(max-width:760px){.album-detail-header{align-items:stretch;flex-direction:column;gap:18px}.album-detail-header>.album-cover-preview{width:100%}.album-detail-info{width:100%;min-width:0}.album-detail-header .cover-caption{display:none}.album-detail-info h1{font-size:24px;letter-spacing:-.7px}.album-tracks td,.album-tracks th{padding:12px 9px}.album-tracks .track-number{width:65px}.album-tracks .track-time{width:60px}.topbar{height:auto;min-height:70px;padding:14px 0;flex-direction:column;align-items:flex-start;gap:12px}.top-actions{gap:8px;flex-wrap:wrap;justify-content:flex-start}.topbar>div:first-child{min-width:0;overflow-wrap:anywhere}}
-.page-back{margin-top:30px}.page-back+.page-intro{padding-top:26px}
+.page-back{margin-top:30px}.page-back:not([hidden])+.page-intro{padding-top:26px}
 
 .search-with-clear input{flex:1;min-width:0}
 .search-clear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:4px;background:none;color:var(--muted)}
@@ -675,7 +663,7 @@ body.visual-player-open{overflow:hidden}
 #player-repeat{min-width:36px;font-size:13px}.now-playing-footer{gap:8px;flex-wrap:wrap}
 .collection-search,#favourite-albums-display,#playlist-form input:not([type=checkbox]),#playlist-form textarea,#playlist-form select,#remote-controls input:not([type=range]),#remote-controls select,.playback-settings select{font:inherit;background:var(--palette-surface,#fff);color:var(--ink);border:1px solid var(--palette-line,#d7dfd0);border-radius:6px;padding:11px 13px;min-height:40px}
 #collections-page>.clearable-search+.track-results{margin-top:16px}
-.collection-search{width:min(560px,100%)}#playlist-form textarea{min-height:80px;resize:vertical}.playback-settings>label:has(select){display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.collection-search{width:min(560px,100%)}#playlist-form textarea{min-height:80px;resize:vertical}
 .page-intro p.decade-intro{max-width:75ch;margin-bottom:12px;color:var(--ink)}
 .guide-card .guide-status{font-size:12px;color:var(--green);margin-bottom:10px}
 .guide-card .guide-possible{color:var(--ink);font-weight:700}
@@ -709,6 +697,7 @@ body.visual-player-open{overflow:hidden}
 #sidebar-layout-list{list-style:none;padding:0;margin:16px 0}
 .sidebar-setting-row{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid var(--line);padding:9px 0}
 .sidebar-setting-row label{display:flex;align-items:center;gap:10px;min-width:0}
+.sidebar-setting-row label>span{min-width:0;overflow-wrap:anywhere;hyphens:auto}
 .sidebar-setting-row small{display:block;color:var(--muted);line-height:1.5;font-size:11px;margin-top:3px}
 .sidebar-setting-row>div{display:flex;gap:5px;flex:none}
 
@@ -739,6 +728,10 @@ body.help-open{overflow:hidden}
 .audio-volume-controls output{font-variant-numeric:tabular-nums;text-align:right}
 .audio-volume-controls input{width:100%;min-width:0;accent-color:var(--green);cursor:pointer}
 .audio-volume-controls button{min-width:72px}
+@media(max-width:430px){
+  .audio-volume-controls input,.audio-volume-controls button{grid-column:1/-1}
+  .audio-volume-controls button{justify-self:start}
+}
 
 .audio-output-controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0}
 .audio-output-devices{display:flex;flex-direction:column;gap:7px;flex:1;min-width:180px;font-size:12px}
@@ -835,17 +828,17 @@ body.help-open{overflow:hidden}
 @media(hover:none),(pointer:coarse){.artist-choices-menu [role="option"]{min-height:44px}}
 .genre-validation{flex-basis:100%;margin:4px 0;overflow-wrap:anywhere}
 .genre-validation:empty{display:none}
-.browse-options-trigger{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:210px;text-align:left}
-.browse-options-trigger strong,.browse-options-trigger small{display:block;font-weight:500}
-.browse-options-trigger small{font-size:10px;color:var(--muted);margin-top:3px}
+.browse-options-trigger{display:flex;align-items:center;gap:10px;width:max-content;min-width:min(224px,100%);max-width:100%;text-align:left}
+.browse-options-trigger>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .browse-options-trigger>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5}
+.browse-options-trigger>.browse-filter-icon{width:16px;height:16px;stroke-linejoin:round}
 .browse-options-menu{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;position:fixed;z-index:90;width:320px;max-width:calc(100vw - 16px);padding:6px;overflow-y:auto;overscroll-behavior:contain;background:var(--palette-surface,#fff);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 25px #0002}
 .browse-options-menu button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;border:0;border-radius:5px;padding:8px 12px;text-align:left;background:none;color:inherit;font:inherit;font-size:12px}
 .browse-options-menu button:disabled{opacity:.5;cursor:default}
 .browse-options-menu button:hover:not(:disabled),.browse-options-menu button:focus-visible{background:var(--palette-tint,#edf2e7)}
 .browse-options-menu button>svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;opacity:0}
 .browse-options-menu button[aria-checked="true"]>svg{opacity:1}
-@media(max-width:760px){.toolbar .browse-options-trigger{flex:1;min-width:0}.browse-options-menu button{min-height:44px}}
+@media(max-width:760px){.toolbar .browse-options-trigger{flex:1 1 max-content}.browse-options-menu button{min-height:44px}}
 
 /* Artwork entry points retain the existing comparison and explicit save. */
 .image-edit-button{position:relative;display:block;border:0;padding:0;background:none;border-radius:8px;flex:none;cursor:pointer}
@@ -1019,6 +1012,13 @@ body.help-open{overflow:hidden}
 #settings-content p:last-child{margin-bottom:0}
 #settings-content .checkline{line-height:1.6;align-items:flex-start}
 #settings-content .checkline input{margin-top:4px;flex-shrink:0}
+#settings-content label:not(.field):has(> select) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 16px;
+}
+#settings-content label:has(> select) + label:has(> select) { margin-block-start:14px; }
 #settings-content select{max-width:100%;font:inherit;background:var(--palette-surface,#fff);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:9px 11px}
 #settings-content .settings-details{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
 #settings-content summary{cursor:pointer;font-size:12px;font-weight:600}
@@ -1072,37 +1072,56 @@ body.has-player .settings-save-bar{bottom:calc(var(--player-clearance,112px) + 1
 @media(max-width:760px){.album-page-selection{flex-basis:100%}#album-merge{width:calc(100vw - 40px)}}
 
 /* Explicit local audio downloads: page-scoped, independent of playback. */
-#downloads-page .downloads-grid { display:grid; grid-template-columns:minmax(0, .9fr) minmax(0, 1.3fr); gap:24px; align-items:start; }
-#downloads-page .card { min-width:0; padding:24px; }
-#downloads-page h2 { margin-top:0; }
-#downloads-page .downloads-heading { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
-#downloads-page .downloads-albums { list-style:none; margin:0; padding:0; max-height:420px; overflow:auto; }
-#downloads-page .downloads-albums li { display:flex; align-items:center; gap:16px; justify-content:space-between; padding:14px 0; border-bottom:1px solid var(--palette-border,#dedfd9); }
-#downloads-page .downloads-albums li:last-child { border-bottom:0; }
+#downloads-page .downloads-workspace { display:grid; gap:14px; max-width:1100px; container-type:inline-size; }
+#downloads-page .card { min-width:0; padding:20px 24px; }
+#downloads-page h2 { margin:0; font-size:17px; }
+#downloads-page .downloads-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
+#downloads-page .downloads-heading button { margin-inline-start:auto; }
+#downloads-page #audio-download-empty { margin-top:14px; }
+#downloads-page #audio-download-empty p { max-width:75ch; margin:4px 0 12px; }
+#downloads-page .downloads-albums { list-style:none; margin:12px 0 0; padding:0; max-height:min(28vh,240px); overflow:auto; }
+#downloads-page .downloads-albums li { display:flex; align-items:center; gap:12px; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); }
+#downloads-page .downloads-albums li:last-child { padding-bottom:2px; }
 #downloads-page .downloads-albums li div { min-width:0; overflow-wrap:anywhere; }
-#downloads-page .downloads-albums small { display:block; color:var(--palette-muted,#666e5c); margin-top:4px; }
+#downloads-page .downloads-albums small { display:block; color:var(--muted); margin-top:2px; }
 #downloads-page .downloads-albums button { flex:none; }
 #downloads-page fieldset { border:0; margin:0; padding:0; min-width:0; }
-#downloads-page .field { display:block; margin:18px 0; }
-#downloads-page .field input, #downloads-page .field select { width:100%; min-width:0; margin-top:6px; }
-#downloads-page .downloads-folder { display:flex; align-items:baseline; gap:8px; }
-#downloads-page .downloads-folder input { flex:1; }
+#downloads-page .downloads-basic { display:grid; gap:16px 24px; margin:16px 0; }
+#downloads-page .field { display:block; min-width:0; margin:0; }
+#downloads-page .field input, #downloads-page .field select { width:100%; min-width:0; margin:5px 0 0; }
+#downloads-page .field small { display:block; margin-top:4px; color:var(--muted); overflow-wrap:anywhere; }
+#downloads-page .downloads-folder { display:flex; align-items:stretch; gap:8px; margin-top:5px; }
+#downloads-page .downloads-folder input { flex:1; margin:0; }
 #downloads-page .downloads-folder button { flex:none; }
-#downloads-page .downloads-options { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
-#downloads-page .downloads-advanced { border-top:1px solid var(--palette-border,#dedfd9); padding-top:16px; }
-#downloads-page .downloads-advanced summary { cursor:pointer; }
-#downloads-page .downloads-review, #downloads-page .downloads-progress { margin-top:24px; }
-#downloads-page .downloads-path, #downloads-page .downloads-examples { overflow-wrap:anywhere; }
-#downloads-page .downloads-examples { padding-left:20px; }
-#downloads-page .downloads-examples li { margin:8px 0; }
-#downloads-page .downloads-buttons { display:flex; gap:12px; flex-wrap:wrap; margin-top:20px; }
-#downloads-page progress { width:100%; accent-color:var(--palette-accent,#638348); }
-@media (max-width:1100px) { #downloads-page .downloads-grid { grid-template-columns:1fr; } }
+#downloads-page .downloads-options, #downloads-page .downloads-naming { display:grid; gap:12px; }
+#downloads-page .downloads-format { min-width:0; }
+#downloads-page .downloads-format p { margin:6px 0 0; }
+#downloads-page .downloads-advanced { border-top:1px solid var(--line); padding-top:12px; }
+#downloads-page summary { cursor:pointer; font-weight:600; }
+#downloads-page summary:focus-visible { outline:3px solid var(--palette-focus,#759345); outline-offset:3px; }
+#downloads-page .downloads-advanced > :not(summary) { margin:12px 0 0; }
+#downloads-page .downloads-advanced > .muted { max-width:85ch; }
+#downloads-page .downloads-facts { display:grid; gap:12px 24px; padding:14px 0; border-block:1px solid var(--line); }
+#downloads-page .downloads-facts dt { font-size:12px; color:var(--muted); }
+#downloads-page .downloads-facts dd { margin:3px 0 0; overflow-wrap:anywhere; }
+#downloads-page .downloads-examples { padding-inline-start:20px; overflow-wrap:anywhere; }
+#downloads-page .downloads-examples li { margin:6px 0; }
+#downloads-page .downloads-buttons { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+#downloads-page progress { width:100%; accent-color:var(--green); }
+#downloads-page .downloads-review > .muted { margin:12px 0 0; }
+#downloads-page #audio-download-results > p { margin:6px 0 0; }
+#downloads-page #audio-download-companion { margin:0; }
+#downloads-page #audio-download-companion a { color:var(--green); text-decoration:underline; }
+@container (min-width:540px) {
+  #downloads-page .downloads-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #downloads-page .downloads-naming { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+  #downloads-page .downloads-facts { grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)); }
+}
+@container (min-width:900px) {
+  #downloads-page .downloads-basic { grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); }
+}
 @media (max-width:760px) {
-  #downloads-page .card { padding:20px; }
-  #downloads-page .downloads-options { grid-template-columns:1fr; gap:0; }
-  #downloads-page .downloads-albums { max-height:none; }
-  #downloads-page .downloads-buttons button { width:100%; }
+  #downloads-page .card { padding:16px; }
 }
 
 /* Optional music uploads: page-local layout, shared controls and palette roles. */

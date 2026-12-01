@@ -316,13 +316,13 @@ function renderAlbumView() {
     <section id="album-information" class="album-information artist-biography" aria-label="${TagcastI18n.html("album.information.label")}" hidden></section>
     <section id="album-guide-notes" aria-label="${TagcastI18n.html("album.background.label")}" hidden></section>
     ${typeof albumSideCards === "function" ? albumSideCards(album, discs, formats) : ""}</aside><div class="album-main">
-    <div class="tracks-heading"><h2>${TagcastI18n.html("album.tracks.heading")}</h2><span class="muted track-list-summary">${TagcastI18n.html("common.count.tracks", {count: album.tracks.length})}${total}${formats.label ? ` · ${escapeHtml(formats.label)}` : ""}${canPlay ? "" : ` · ${TagcastI18n.html("album.tracks.localPreview")}`}</span></div>
+    <div class="tracks-heading"><h2>${TagcastI18n.html("album.tracks.heading")}</h2></div>
     <div id="album-lyrics-check" class="lyrics-actions" hidden><span id="album-lyrics-status" class="muted" role="status" aria-live="polite"></span><button type="button" class="text-action" id="album-lyrics-stop" hidden>${TagcastI18n.html("album.lyrics.stop")}</button></div>
     ${albumView.trash ? trashBar(discs, trashYears) : ""}<table class="album-tracks album-tracklist ${albumView.trash ? "trash-mode" : ""}"><thead><tr><th class="track-number"><span class="track-number-label">#</span></th><th>${TagcastI18n.html("album.table.title")}</th><th class="track-time">${TagcastI18n.html("tracks.table.time")}</th><th class="track-heart" aria-label="${TagcastI18n.html("album.table.actions")}"></th></tr></thead><tbody>
       ${displayDiscs.map((d, i) => (displayDiscs.length > 1 ? `${i ? '<tr class="disc-gap" aria-hidden="true"><td colspan="4"></td></tr>' : ""}<tr class="disc-row"><td colspan="4"><span>${sourceDiscLabel(d)}</span>${d.virtualDisc ? "" : `<button class="text-action" data-edit-album="${escapeHtml(d.id)}">${TagcastI18n.html("album.disc.edit", {disc: d.disc || "?"})}</button>`}</td></tr>` : "") + d.tracks.map(t => `<tr data-row="${escapeHtml(t.id)}"${String(t.id) === albumView.found ? ' class="found"' : ""}><td class="track-number">${albumView.trash ? trashCheck(t) : ""}${albumTrackNumber(t, album.id, canPlay)}</td>
         <td><strong>${escapeHtml(t.title)}${duplicateTrackBadge(t, doubled.get(discs.find(a => a.id === d.id)), repeated.get(discs.find(a => a.id === d.id)))}</strong>${albumLyricsLabel(t)}${albumTrackMetadata(album, t, formats)}${trashAdvice ? trashTrackNote(t, trashAdvice, trashYears) : ""}</td><td class="track-time">${trackDuration(t.length)}${albumView.trash ? trackFormatLabel(t) : ""}</td><td class="track-heart"><div class="track-row-actions">${typeof trackTagControls === "function" ? trackTagControls(album, t) : ""}${queueButton(album.id, t)}${heartButton(t)}</div></td></tr>`).join("")).join("")}
     </tbody></table>
-    <p class="muted album-tracks-footer">${TagcastI18n.html("common.count.tracks", {count: album.tracks.length})}${total}${formats.label ? ` · ${escapeHtml(formats.label)}` : ""}${displayDiscs.length > 1 ? ` · ${TagcastI18n.html("album.details.discs", {count: displayDiscs.length})}` : ""}</p></div></div>`;
+    </div></div>`;
   if (typeof syncHistory === "function") syncHistory();
   markPlaying();
   renderAlbumLyricsCheck();
@@ -349,7 +349,7 @@ function keepFocusWhile(container, paint) {
 }
 
 document.addEventListener("click", event => {
-  if (!event.detail && event.target.closest("[data-cover-view]")) openCoverLightbox(coverPreviewFor(event.target));
+  if (event.target.closest("[data-cover-view]")) openCoverLightbox(coverPreviewFor(event.target));
   const more = event.target.closest("[data-album-more]");
   if (more) { openAlbumActions(more); return; }
   if (!event.target.closest("#album-action-menu")) closeAlbumActions();

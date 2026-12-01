@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 
 import requests
 
-from .sources import USER_AGENT, LastFm, SourceError, artist_name_key
+from .sources import USER_AGENT, LastFm, SourceError, artist_name_key, check_lastfm_pro
 
 MAX_BODY = 512 * 1024
 MAX_ARTISTS = 100
@@ -100,9 +100,8 @@ class LastfmSimilar:
                                 wait = 60
                             self.retry_at = time.monotonic() + max(1, wait)
                             raise lastfm_error("busy")
-                        if response.status_code in (401, 403):
-                            raise lastfm_error("key")
-                        if response.status_code != 200:
+                        refused = response.status_code in (401, 403)
+                        if response.status_code != 200 and not refused:
                             raise lastfm_error("unavailable")
                         body = bytearray()
                         deadline = time.monotonic() + 12
@@ -111,11 +110,17 @@ class LastfmSimilar:
                             body.extend(chunk)
                             if len(body) > MAX_BODY or time.monotonic() > deadline:
                                 raise lastfm_error("response")
-                        ttl = cache_lifetime(response.headers)
-                data = json.loads(body)
-            except (requests.RequestException, UnicodeError, json.JSONDecodeError):
+                        ttl = cache_lifetime(response.headers) if not refused else 0
+                try:
+                    data = json.loads(body)
+                except (UnicodeError, json.JSONDecodeError):
+                    raise lastfm_error("key" if refused else "unavailable") from None
+            except requests.RequestException:
                 raise lastfm_error("unavailable") from None
             valid()
+            check_lastfm_pro(data)
+            if refused:
+                raise lastfm_error("key")
             if not isinstance(data, dict):
                 raise lastfm_error("response")
             error = data.get("error")

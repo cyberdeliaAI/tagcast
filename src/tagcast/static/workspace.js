@@ -9,11 +9,15 @@ try { navigationCollapsed = localStorage.getItem("tagcast-navigation-collapsed")
 function syncNavigationToggle() {
   const desktop = globalThis.matchMedia?.("(min-width: 761px)").matches ?? true;
   const closed = desktop && navigationCollapsed;
-  if (closed && $("#sidebar").contains?.(document.activeElement)) $("#navigation-toggle").focus({preventScroll: true});
-  $("#sidebar").hidden = closed;
+  const sidebar = $("#sidebar"), toggle = $("#navigation-toggle");
+  const host = desktop && !closed ? $(".sidebar-header") : $("#navigation-reopen-slot");
+  const restoreFocus = document.activeElement === toggle || (closed && sidebar.contains?.(document.activeElement));
+  sidebar.hidden = closed;
   document.body.classList.toggle("navigation-collapsed", closed);
-  $("#navigation-toggle").setAttribute("aria-expanded", String(!closed));
-  $("#navigation-toggle").setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (toggle.parentElement !== host) host.appendChild(toggle);
+  toggle.setAttribute("aria-expanded", String(!closed));
+  toggle.setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (restoreFocus) (desktop ? toggle : $("#menu-toggle")).focus({preventScroll: true});
 }
 $("#navigation-toggle").addEventListener("click", () => {
   navigationCollapsed = !navigationCollapsed;
@@ -40,10 +44,11 @@ const workspaceSortGroups = {
 function syncWorkspaceSort(kind) {
   const host = $(`#${kind}-sort-buttons`), groups = workspaceSortGroups[kind];
   if (!host || !groups) return;
-  const current = browseChoiceInputs(kind).sort.value;
+  const current = kind === "albums" ? currentAlbumSort() : browseChoiceInputs(kind).sort.value;
   const labels = kind === "albums" ? albumSortLabels : artistSortLabels;
   const focused = host.contains?.(document.activeElement) ? document.activeElement.dataset.sortGroup : null;
   const markup = groups.map(([key, first, second, up, down], index) => {
+    if (kind === "albums" && state.artist && first === "artist") return "";
     const selected = [first, second].includes(current), next = current === first ? second : first;
     const random = kind === "albums" && first === "random";
     const label = random ? TagcastI18n.text("page.albums.randomOrderTitle") : labels[next];
@@ -183,6 +188,7 @@ function syncWorkspacePanel() {
   $("#workspace-details").hidden = !details;
   $("#workspace-playlist").hidden = details;
   $(".now-playing-footer").hidden = details || (page && !player.queue.length);
+  $("#help-button").hidden = !pageHelpContext();
   $("#workspace-panel-toggle").hidden = page;
   $("#workspace-panel-toggle").setAttribute("aria-expanded", String(!panel.hidden && !page));
   panel.dataset.workspaceTab = details ? "details" : "playlist";
@@ -203,8 +209,6 @@ function setWorkspaceTab(tab, focus = false) {
   workspacePanel.tab = tab;
   syncWorkspacePanel();
   if (tab === "playlist") renderNowPlaying();
-  // Existing native reads retire their player context when it is no longer visible.
-  if (typeof renderLyrics === "function") renderLyrics("player");
   if (focus) $(`#workspace-tab-${tab}`).focus({preventScroll: true});
 }
 $("#workspace-panel-toggle").addEventListener("click", () => {

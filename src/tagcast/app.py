@@ -261,7 +261,7 @@ class Handler(SimpleHTTPRequestHandler):
             ids = [i for i in (parse_qs(url.query).get("ids") or [""])[0].split(",") if i]
             self._run(lambda: {"albums": self.studio.album_details(ids)})
         elif url.path == "/api/tracks":
-            self._run(lambda: self.studio.search_tracks(query.get("q")))
+            self._run(lambda: self.studio.search_tracks(query.get("q"), query.get("order")))
         elif url.path == "/api/queue-sync":
             self._run(self.studio.queue_sync.view)
         elif url.path == "/api/playlists":

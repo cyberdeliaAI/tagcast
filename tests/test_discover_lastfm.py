@@ -300,6 +300,15 @@ class LastfmTransportTests(unittest.TestCase):
         self.assertNotIn("secret-key", str(error.exception))
         self.assertEqual(self.session.get.call_count, 2)
 
+    def test_pro_required_on_an_existing_key_returns_the_localized_access_error(self):
+        self.response.status_code = 403
+        self.body = {"error": 33, "message": "private provider text"}
+        with self.assertRaises(SourceError) as denied:
+            self.read()
+        self.assertEqual(denied.exception.code, "sources.lastfm_pro")
+        self.assertNotIn("private provider text", str(denied.exception))
+        self.assertFalse(self.provider.cache)
+
     def test_late_replacement_during_body_read_is_never_published(self):
         def replaced(size):
             self.valid.side_effect = ConflictError("Changed")

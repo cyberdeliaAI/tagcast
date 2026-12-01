@@ -12,15 +12,36 @@ Resizing between the two layouts never leaves mobile navigation hidden by a
 desktop preference. Opening Playlist or Details never collapses it automatically.
 Collapsing navigation does not change the page or playback.
 
-Settings → Interface still controls which optional shortcuts are visible and
-their order. This is separate from collapsing the whole sidebar. Existing
-mandatory shortcuts, source permission gates and Restore defaults are retained.
+The status button opens connection details. Reload library sits beside it when connected.
+Disconnect is below the categories in Settings and asks for confirmation. Settings → Interface contains the language choice. Settings →
+Appearance contains the Light, Dark and Auto switch, colour palettes and theme editor.
+The sidebar footer contains the iBroadcast credit, Settings and the app version.
+Page Help sits immediately before the right panel toggle in the header.
+
+Settings → Interface groups sidebar shortcuts under Listen, Library and Manage.
+Use the checkboxes to show optional shortcuts and the arrows to reorder entries
+within a group. Upgrading to the compact sidebar resets its visibility and order
+once. Subsequent choices are saved in the current browser or Electron profile.
+
+Browse opens the last Browse tab visited in the session. Years includes a link
+to explore each decade. The former Decades overview address opens Years.
+Latest uploads lists each album or combined set once under the most recent
+upload day of its tracks. Albums with no known upload date appear last. Date
+uploaded still finds every album with a track uploaded on the selected day.
 
 ## Fixed sort buttons
 
 Albums and Album artists have a second row beneath the search controls. It stays
 in the existing sticky toolbar during ordinary document scrolling. Very short
 windows retain the existing normal-scroll fallback.
+
+On Albums and Album artists, **Filters** shows the current choice. Open it to
+see the available filters and their counts. Sorting has its own buttons.
+
+On Albums, cover size and grid/list stay together. Choose **Select** in the
+sticky toolbar, then tick an album to show the selection actions. **Done**
+clears the selection and returns to browsing. The artist's Albums tab uses
+the same Select control.
 
 Albums offers Artist, Title, Year, Added, Rating and Random. For the first five,
 clicking a new choice selects its initial direction; clicking it again reverses

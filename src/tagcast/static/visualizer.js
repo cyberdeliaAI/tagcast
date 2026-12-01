@@ -89,7 +89,7 @@ function visualizerSettings() {
     ? visualizerHtml("visualizer.settings.note", "Bars follow the music that is playing and also replace the speaker in the playing row of album and playlist tracklists. Along the top edge uses Next to the title in narrow windows. Playback, volume and audio output stay unchanged.")
     : visualizerHtml("visualizer.settings.unsupported", "This browser cannot share the playing audio with the page, so the spectrum is unavailable. Playback is unaffected.");
   return `<section class="player-visualizer-settings" data-settings-category="playback"><h3>${visualizerHtml("visualizer.settings.heading", "Player spectrum")} <span class="settings-mode">${visualizerHtml("settings.mode.immediate", "Immediate · this browser")}</span></h3>
-    <label>${visualizerHtml("visualizer.settings.label", "Spectrum in the compact player")} <select id="player-visualizer-mode" ${supported ? "" : "disabled"}>${options}</select></label>
+    <label>${visualizerHtml("visualizer.settings.label", "Spectrum in the player bar")} <select id="player-visualizer-mode" ${supported ? "" : "disabled"}>${options}</select></label>
     <p class="muted">${note}</p></section>${typeof musicVisualizationSettings === "function" ? musicVisualizationSettings() : ""}`;
 }
 
@@ -272,6 +272,7 @@ function drawVisualizer(mode) {
   g.fillStyle = visualizer.colour || "#fff";
   const bar = (x, y, w, h) => { if (g.roundRect) { g.beginPath(); g.roundRect(x, y, w, h, w / 2); g.fill(); } else g.fillRect(x, y, w, h); };
   if (mode === "title") { // ten slim bars from the middle line
+    if (audio.paused || !visualizer.levels.some(level => level > 0.015)) return;
     const count = 10, w = 2.5, gap = (width - count * w) / (count - 1);
     for (let i = 0; i < count; i++) {
       const h = Math.max(w, visualizerLevelAt(i / (count - 1)) * height);

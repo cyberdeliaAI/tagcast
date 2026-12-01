@@ -459,6 +459,8 @@ function page({hash = "", storage = {}, server = true, browserNavigator = {}, me
       if (!nodes.has(selector)) nodes.set(selector, element());
       return nodes.get(selector);
     }, querySelectorAll() { return []; }};
+  document.querySelector("#audio").hidden = true;
+  document.querySelector("#gapless-transport").hidden = false;
   document.querySelector("#sort").value = "artist";
   document.querySelector("#now-playing-panel").hidden = true;
   const window = {scrollY: 0, scrollTo({top}) { this.scrollY = top; },
@@ -1639,13 +1641,24 @@ test('the question mark selects only the current page or dialog help', async () 
   for (const [screen, context] of [['artists', 'artists'], ['albums', 'albums'], ['album', 'album'],
     ['tracks', 'tracks'], ['favourites', 'favourites'], ['album-favourites', 'album-favourites'], ['artist-favourites', 'artist-favourites'],
     ['playlists', 'playlists'], ['recently-played', 'recently-played'], ['overview', 'overview'],
-    ['album-guide', 'guide'], ['browse', 'browse']]) {
-    p.run(`state.screen = ${JSON.stringify(screen)}`);
+    ['album-guide', 'guide'], ['browse', 'browse'], ['downloads', 'downloads'], ['uploads', 'uploads']]) {
+    p.run(`state.screen = ${JSON.stringify(screen)}; syncWorkspacePanel()`);
+    assert.equal(p.nodes.get('#help-button').hidden, false, screen);
     await p.click({'#help-button': {}});
     assert.equal(p.run('helpTour.topic'), context);
     if (screen !== 'album-guide') assert.doesNotMatch(p.json('helpTour.content').steps.flat().join(' '), /1001/);
     await p.click({'#help-close': {}});
   }
+  for (const screen of ['health', 'search', 'now-playing']) {
+    p.run(`state.screen = ${JSON.stringify(screen)}; syncWorkspacePanel(); openHelp()`);
+    assert.equal(p.nodes.get('#help-button').hidden, true, screen);
+    assert.equal(p.nodes.get('#help-dialog').open, false, screen);
+    assert.equal(p.nodes.get('#workspace-panel-toggle').hidden, screen === 'now-playing', screen);
+  }
+  p.run('$("#editor").showModal(); syncWorkspacePanel(); openHelp()');
+  assert.equal(p.nodes.get('#help-button').hidden, true, 'A dialog keeps its own help');
+  assert.equal(p.run('helpTour.topic'), 'editing');
+  p.run('closeHelp(); $("#editor").close()');
   p.run('state.screen = "playlists"; collectionsView.playlist = "25"; openHelp()');
   assert.equal(p.run('helpTour.topic'), 'playlist');
   p.run('closeHelp(); collectionsView.data={is_folder:true}; openHelp()');
@@ -3412,7 +3425,7 @@ test("artist header puts its image action on the photo and demo cards keep navig
   assert.match(html, /<button type="button" class="artist-photo image-edit-button" id="change-artist-page-image"/);
   assert.equal((html.match(/Change image/g)||[]).length, 2, 'One accessible label and one overlay label');
   assert.doesNotMatch(html, /artist-meta|albums<|tracks</, 'The redundant header counts are removed');
-  assert.match(p.nodes.get('#results-count').textContent, /2 albums by Kate Bush/);
+  assert.equal(p.run('filteredAlbums().length'), 2);
   p.run('state.mode="demo"; showArtistBrowse()');
   assert.doesNotMatch(p.nodes.get('#artists-grid').innerHTML, /data-artist-image=/);
   assert.match(p.nodes.get('#artists-grid').innerHTML, /data-browse-artist=/);
@@ -3764,7 +3777,7 @@ test('sidebar shortcuts hide independently of feature settings, persist and pres
 });
 
 test('sidebar order changes DOM and keyboard order, restores defaults, and ignores invalid saved items', async () => {
-  const storage = {'tagcast-sidebar':JSON.stringify({order:['unknown','show-genres','show-genres'],hidden:['show-artists','unknown','show-composers']})};
+  const storage = {'tagcast-sidebar':JSON.stringify({version:3,order:['unknown','show-genres','show-genres'],hidden:['show-artists','unknown','show-composers']})};
   const p = page({storage}); await settle();
   assert.equal(p.run('sidebarLayout.order[0]'), 'show-genres');
   const library = node => node.nodes.get('[data-nav-group="library"]');
@@ -3775,7 +3788,7 @@ test('sidebar order changes DOM and keyboard order, restores defaults, and ignor
   await p.click({'[data-sidebar-move]': {dataset:{sidebarMove:'show-genres',direction:'1'}}});
   assert.equal(library(p).children[1], p.nodes.get('#show-genres'));
   assert.equal(p.run('sidebarGroupItems("library")[1]'), 'show-genres');
-  assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 2);
+  assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 3);
   const reloaded = page({storage}); await settle();
   assert.equal(library(reloaded).children[1], reloaded.nodes.get('#show-genres'));
   await p.click({'[data-sidebar-reset]': {}});
@@ -4238,8 +4251,8 @@ test("Health artist-image check opens only the missing album artists and preserv
     return {ok: true, json: async () => ({account: {preferences: {}, linked: {}}, stats})};
   });
   p.run('showHealth()'); await settle();
-  assert.match(p.nodes.get('#health-page').innerHTML, /72 album artists without an image/);
-  assert.match(p.nodes.get('#health-page').innerHTML, /data-health="artist_image">Show album artists →/);
+  assert.match(p.nodes.get('#health-library').innerHTML, /72 album artists without an image/);
+  assert.match(p.nodes.get('#health-library').innerHTML, /data-health="artist_image">Show album artists →/);
   const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), requests = p.requests.length;
   await p.click({'[data-health]': {dataset: {health: 'artist_image'}}});
   assert.equal(p.run('state.screen'), 'artists');
@@ -4255,7 +4268,7 @@ test("Health artist-image check opens only the missing album artists and preserv
   await p.click({'[data-browse-artist]': {dataset: {browseArtist: 'Missing 040'}}});
   assert.equal(p.run('state.artist'), 'Missing 040');
   assert.equal(p.nodes.get('#filter').value, 'all', 'Opening an artist shows all of their albums');
-  assert.equal(p.nodes.get('#results-count').textContent, '1 album by Missing 040');
+  assert.equal(p.run('filteredAlbums().length'), 1);
   p.history.back(); await settle();
   assert.equal(p.location.hash, '#/artists');
   assert.equal(p.run('artistBrowse.page'), 1);
@@ -4497,7 +4510,8 @@ test("Tracks searches every track by title, artist, album or composer and opens 
   assert.equal(p.run("state.screen"), "tracks");
   assert.equal(p.location.hash, "#/tracks");
   assert.equal(p.nodes.get("#tracks-page").hidden, false);
-  assert.match(p.nodes.get("#tracks-list").innerHTML, /at least two letters/);
+  assert.equal(p.nodes.get("#tracks-results").textContent, "Recently added tracks");
+  assert.match(p.nodes.get("#tracks-list").innerHTML, /data-track-open/);
   const search = async query => {
     p.nodes.get("#tracks-search").value = query;
     await p.nodes.get("#tracks-search").emit("input");
@@ -4722,17 +4736,17 @@ test("browse counts include albums for all four groups and count a disc set once
   for (const [kind, key] of [["genres", "rock"], ["track-artists", "9"], ["composers", "55"], ["years", "2000"]]) {
     p.run(`showBrowse(${JSON.stringify(kind)})`); await settle();
     assert.equal(p.run(`browseView.rows.find(g => g.key === ${JSON.stringify(key)}).albums`), 1);
-    assert.match(p.nodes.get("#browse-list").innerHTML, ["genres", "years"].includes(kind) ? /class="browse-card-meta">1 album · 2 tracks<\/span>/
+    assert.match(p.nodes.get("#browse-list").innerHTML, ["genres", "years"].includes(kind) ? /class="browse-card-meta">1 album<\/span>/
       : /class="artist-card-count">1 album<\/span><small class="artist-card-tracks">2 tracks<\/small>/);
   }
   p.run('showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1 album · 1 track<\/span>/);
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1 album<\/span>/);
   p.run('state.albums = state.albums.map(a => ({...a, disc: 1})); resetBrowse(); showBrowse("genres")'); await settle();
-  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">2 albums · 2 tracks<\/span>/, "Duplicate disc numbers stay separate");
+  assert.match(p.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">2 albums<\/span>/, "Duplicate disc numbers stay separate");
   const live = livePage(); await settle();
   live.setFetch(() => ({ok: true, json: async () => ({groups: [{key: "x", label: "Rock", tracks: 5000, albums: 1234}], total: 1, offset: 0})}));
   live.run('showBrowse("genres")'); await settle();
-  assert.match(live.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1,234 albums · 5,000 tracks<\/span>/);
+  assert.match(live.nodes.get("#browse-list").innerHTML, /class="browse-card-meta">1,234 albums<\/span>/);
 });
 
 test("sidebar account status is compact, safe and preserves preview and snapshot explanations", async () => {
@@ -5205,7 +5219,7 @@ test("MP3 stays on its original URL until the user seeks into a completed RAM co
   p.flushTimers(1000); await settle();
   assert.equal(audio.src,source); assert.equal(loads(),0);
   assert.equal(p.run('mp3BufferDuration()'),undefined);
-  p.run('gaplessControls.spacious=true;gaplessRenderTransport()');
+  p.run('gaplessRenderTransport()');
   assert.equal(p.nodes.get('#gapless-play').disabled,false);
   assert.equal(p.nodes.get('#gapless-position').disabled,true);
   assert.equal(p.nodes.get('#gapless-time').textContent,"0:03 / 3:00");
@@ -5561,6 +5575,7 @@ test("compact player choices survive reloads and work when browser storage is un
 
 test("the pinned Now playing page escapes metadata, supports history and shares queue controls", async () => {
   const p = livePage(); await settle();
+  assert.equal(p.nodes.get("#help-button").hidden, false);
   p.run('$("#now-playing-panel").hidden = true');
   p.run('state.details.get("1").tracks[0].title = "<script>unsafe</script>"; playTracks(state.details.get("1"), "100")');
   const length = p.history.length;
@@ -5570,6 +5585,7 @@ test("the pinned Now playing page escapes metadata, supports history and shares 
   assert.doesNotMatch(p.nodes.get("#now-playing-list").innerHTML, /<script>/);
   assert.equal(p.history.length, length + 1);
   assert.equal(p.location.hash, "#/now-playing");
+  assert.equal(p.nodes.get("#help-button").hidden, true);
   await p.click({"[data-queue-index]": {dataset: {queueIndex: "1"}}});
   assert.equal(p.run("player.index"), 1);
   await p.nodes.get("#queue-clear").emit("click");
@@ -5580,6 +5596,7 @@ test("the pinned Now playing page escapes metadata, supports history and shares 
   assert.equal(p.nodes.get("#queue-clear").disabled, true);
   await p.keydown("Escape");
   assert.equal(p.nodes.get("#now-playing-panel").hidden, true);
+  assert.equal(p.nodes.get("#help-button").hidden, false);
 });
 
 function queueRemoveControl(p, index) {
@@ -5749,8 +5766,8 @@ test("decades sample unique merged albums, Surprise reshuffles locally and Back 
   const introduction = p.nodes.get("#browse-decade-intro").textContent;
   assert.match(introduction, /Synth-pop/);
   assert.equal(p.nodes.get("#browse-decade-intro").hidden, false);
-  assert.equal(p.nodes.get("#browse-toolbar").hidden, false);
-  assert.equal(p.nodes.get("#browse-per-page").hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
+  assert.notEqual(p.nodes.get("#browse-per-page").hidden, true);
   await p.run(`openAlbum("${selected[0]}")`); p.history.back(); await settle();
   assert.deepEqual(p.json('browseView.randomIds'), selected);
   assert.equal(p.nodes.get("#browse-decade-intro").textContent, introduction);
@@ -5763,28 +5780,25 @@ test("decades sample unique merged albums, Surprise reshuffles locally and Back 
   assert.equal(p.nodes.get("#browse-sort").hidden, true);
 });
 
-test("the decade overview has no toolbar and introductions follow the chosen decade without leaking into other browse pages", async () => {
-  const p = page(); await settle();
-  p.run('showBrowse("decades", null, {sort: "count"})');
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, true);
-  assert.equal(p.nodes.get('#browse-sort').hidden, true);
-  assert.equal(p.nodes.get('#browse-per-page').hidden, true);
-  assert.equal(p.nodes.get('#browse-decade-intro').hidden, true);
-  const keys = p.json('browseView.rows.map(g => Number(g.key))');
-  assert.deepEqual(keys, [...keys].sort((a, b) => b - a));
+test("the former decade overview opens Years and each Explore link opens its decade", async () => {
+  const p = page({hash:"#/decades"}); await settle();
+  assert.equal(p.run("browseView.kind"), "years");
+  p.run('showBrowse("decades")');
+  assert.equal(p.location.hash, "#/years");
+  assert.match(p.nodes.get('#browse-list').innerHTML, /Explore the 1980s/);
   const calls = p.requests.length;
-  await p.click({'[data-browse-key]': {dataset: {browseKey: '1980', browseLabel: '1980s'}}});
+  await p.click({'[data-browse-kind]': {dataset: {browseKind: 'decades', browseKey: '1980', browseLabel: '1980s'}}});
   assert.match(p.nodes.get('#browse-decade-intro').textContent, /Synth-pop/);
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, false);
-  assert.equal(p.nodes.get('#browse-search-field').hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
+  assert.notEqual(p.run('$("#browse-search-field").hidden'), true);
   assert.equal(p.nodes.get('#browse-surprise').hidden, false);
   p.run('showBrowse("decades", "1990", {label: "1990s"})');
   assert.match(p.nodes.get('#browse-decade-intro').textContent, /Grunge/);
   assert.doesNotMatch(p.nodes.get('#browse-decade-intro').textContent, /Synth-pop/);
   p.run('showBrowse("genres")');
-  assert.equal(p.nodes.get('#browse-toolbar').hidden, false);
+  assert.notEqual(p.run('$("#browse-toolbar").hidden'), true);
   assert.equal(p.nodes.get('#browse-sort').hidden, false);
-  assert.equal(p.nodes.get('#browse-per-page').hidden, false);
+  assert.notEqual(p.nodes.get('#browse-per-page').hidden, true);
   assert.equal(p.nodes.get('#browse-decade-intro').hidden, true);
   assert.equal(p.nodes.get('#browse-decade-intro').textContent, '');
   assert.equal(p.requests.length, calls);
@@ -6217,7 +6231,7 @@ test("fullscreen Now playing reuses audio and queue, updates metadata safely and
   assert.equal(p.run('document.activeElement === $("#player-fullscreen")'), true);
   assert.equal(p.history.length, history);
   await p.nodes.get("#player-fullscreen").emit("click");
-  await p.nodes.get("#player-close").emit("click");
+  await p.nodes.get("#queue-clear").emit("click");
   assert.equal(p.run('visualPlayer.open'), false);
   assert.equal(p.run('player.queue.length'), 0);
   assert.equal(p.run('document.activeElement === $("#home")'), true);
@@ -6350,11 +6364,11 @@ test("native fullscreen handles browser Escape, rejection and a late request aft
 
 test("fullscreen keyboard focus stays on its controls and failed artwork falls back without retrying", async () => {
   const p = livePage(); await settle();
-  p.run('const visualAlbum = state.details.get("1"); visualAlbum.artwork = "https://example.test/cover-300"; playTracks(visualAlbum); openVisualPlayer(); $("#player-stage").querySelectorAll = () => [$("#visual-player-close"), audio, $("#player-close")]; for (const node of $("#player-stage").querySelectorAll()) node.getClientRects = () => [1]');
+  p.run('const visualAlbum = state.details.get("1"); visualAlbum.artwork = "https://example.test/cover-300"; playTracks(visualAlbum); openVisualPlayer(); $("#player-stage").querySelectorAll = () => [$("#visual-player-close"), audio, $("#player-fullscreen")]; for (const node of $("#player-stage").querySelectorAll()) node.getClientRects = () => [1]');
   let prevented = false;
   await p.emitDocument("keydown", {key: "Tab", shiftKey: true, preventDefault() { prevented = true; }});
   assert.equal(prevented, true);
-  assert.equal(p.run('document.activeElement === $("#player-close")'), true);
+  assert.equal(p.run('document.activeElement === $("#player-fullscreen")'), true);
   await p.emitDocument("keydown", {key: "Tab", shiftKey: false, preventDefault() {}});
   assert.equal(p.run('document.activeElement === $("#visual-player-close")'), true);
   await p.nodes.get("#visual-player-art").emit("error");
@@ -6428,24 +6442,16 @@ function paletteTileChecked(p, palette) {
   return new RegExp(`value="${palette}" id="palette-${palette}" data-palette-choice checked`).test(p.run("themeTilesHtml()"));
 }
 
-test("appearance: the connection menu holds a Light/Dark/Auto switch and Settings shows colour tiles", async () => {
+test("appearance: Settings offers light, dark and automatic appearance alongside the colour tiles", async () => {
   const p = page({storage:{"tagcast-theme":"dark", "tagcast-palette":"ocean"}});
   await settle();
-  const history = p.history.length, requests = p.requests.length;
-  assert.equal(p.nodes.get("#appearance-dark").checked, true);
+  p.run('showSettings("appearance")');
+  assert.match(p.run("themeTilesPanel()"), /value="dark" data-appearance-choice checked/);
   await p.emitDocument("change", {target: {matches: () => false, closest: () => null, value: "light", dataset: {appearanceChoice: ""}}});
-  assert.equal(p.run('document.documentElement.dataset.theme'), "light");
-  assert.equal(p.run('document.documentElement.dataset.palette'), "ocean", "The switch never changes the colour");
-  assert.equal(p.nodes.get("#appearance-light").checked, true);
+  assert.equal(p.run('document.documentElement.dataset.palette'), "ocean");
   const tiles = p.run("themeTilesPanel()");
-  assert.match(tiles, /data-settings-category="appearance"/);
+  assert.match(tiles, /value="light" data-appearance-choice checked/);
   assert.equal((tiles.match(/class="theme-tile"/g) || []).length, p.run("TagcastThemes.builtins.length"));
-  assert.match(tiles, /value="ocean" id="palette-ocean" data-palette-choice checked><span class="theme-tile-preview" aria-hidden="true" style="--tile-sidebar:#[0-9a-f]{6}/);
-  await p.click({"[data-open-theme-editor]": {}});
-  assert.equal(p.run("state.screen"), "settings");
-  assert.equal(p.run("settingsView.category"), "appearance");
-  assert.equal(p.history.length, history + 1);
-  assert.equal(p.requests.length, requests);
 });
 
 
@@ -6537,7 +6543,7 @@ test("track format labels use existing metadata in album rows and search, hide u
   const count = p.requests.length;
   await p.run('openAlbum("1")');
   const html = p.nodes.get("#album-page").innerHTML;
-  assert.match(html, /track-list-summary">5 tracks · FLAC \/ MP3 \(known files\)/);
+  assert.match(html, /5 tracks · FLAC \/ MP3 \(known files\)/);
   assert.match(html, /track-format-exception"[^>]*>MP3/);
   assert.equal((html.match(/class="pill missing track-format-exception"/g)||[]).length,2,"Tied formats are both identified; missing data stays blank");
   assert.equal(p.requests.length,count,"Format labels do not fetch more data");
@@ -6660,8 +6666,8 @@ test("cover clicks preserve title and keyboard navigation while a double-click o
 
 test("player covers keep immediate actions without enlargement; the album viewer preserves audio", async () => {
   const p = livePage(); await settle();
-  p.run('const coverAlbum = state.details.get("1"); coverAlbum.artwork = "https://art.example/artwork/9-300"; playTracks(coverAlbum, "100"); nowPlayingPreferences.open = "panel"; setNowPlaying(false)');
-  const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), route = p.location.hash;
+  p.run('const coverAlbum = state.details.get("1"); coverAlbum.artwork = "https://art.example/artwork/9-300"; playTracks(coverAlbum, "100"); setNowPlaying(false)');
+  const source = p.nodes.get('#audio').src, queue = p.json('player.queue');
   await p.nodes.get('#player-cover-button').emit('click', {detail: 1});
   assert.equal(p.nodes.get('#now-playing-panel').hidden, false, 'One click opens Now playing immediately');
   const origin = p.nodes.get('#player-cover-button');
@@ -6679,7 +6685,7 @@ test("player covers keep immediate actions without enlargement; the album viewer
   assert.equal(p.run('coverLightbox.open'), false);
   assert.equal(p.nodes.get('#audio').src, source);
   assert.deepEqual(p.json('player.queue'), queue);
-  assert.equal(p.location.hash, route);
+  assert.equal(p.location.hash, "#/now-playing");
   p.run('openCoverLightbox({album: player.queue[player.index].album}); closeVisualPlayer()');
   assert.equal(p.run('coverLightbox.open'), false);
 });
@@ -7668,7 +7674,7 @@ test("album format summaries distinguish a common format, ties and missing file 
   const before = p.requests.length;
   await p.run('openAlbum("1")');
   const html=p.nodes.get('#album-page').innerHTML;
-  assert.match(html,/track-list-summary">5 tracks · 5:00 · FLAC · mixed formats/);
+  assert.match(html,/5 tracks · 5:00 · FLAC · mixed formats/);
   assert.equal((html.match(/track-format-exception/g)||[]).length,1);
   assert.match(html,/title="File format: MP3 · album mainly FLAC">MP3/);
   assert.doesNotMatch(html,/class="track-format"/,'Repeated file labels are absent from ordinary time cells');
@@ -7776,9 +7782,14 @@ test("artist biographies are opt-in, lazy and cached, and provider text is escap
   });
   p.run('applyArtistSettings({artist_biographies:true})'); await settle();
   assert.equal(reads,1); assert.equal(lookups,1);
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,true);
   assert.match(p.nodes.get('#artist-biography').innerHTML,/Loading artist biography/);
   finish({ok:true,json:async()=>({enabled:true,status:'ready',biography:'A <script>bad()<\/script> & B.\n\nSecond paragraph.',url:'https://www.theaudiodb.com/artist/123',needs_lookup:false})}); await settle();
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,false);
+  p.run('selectArtistTab("about")');
+  assert.equal(p.nodes.get('#artist-tab-about').getAttribute('aria-selected'),'true');
   const html=p.nodes.get('#artist-biography').innerHTML;
+  assert.doesNotMatch(html, /<details|data-biography-expand/);
   assert.match(html,/About this artist/); assert.match(html,/&lt;script&gt;bad\(\)&lt;\/script&gt; &amp; B/);
   assert.doesNotMatch(html,/<script>/); assert.match(html,/Second paragraph/); assert.match(html,/TheAudioDB ↗/);
   p.run('showArtistBrowse(); setArtist("Pink Floyd"); render()'); await settle();
@@ -7830,7 +7841,7 @@ test("Settings enables biographies only on saving and missing biographies stay c
   assert.equal(p.run('artistProfile.enabled'),true);
   assert.equal(p.requests.filter(r=>r.url==='/api/artist-biography').length,0,'Enabling does not scan artists');
   p.run('setArtist("Pink Floyd")'); await settle();
-  assert.match(p.nodes.get('#artist-biography').innerHTML,/More than one artist matches/);
+  assert.equal(p.nodes.get('#artist-tab-about').hidden,true);
   assert.doesNotMatch(p.nodes.get('#artist-biography').innerHTML,/<details/);
 });
 
@@ -7851,12 +7862,16 @@ test('one Favourites shortcut switches three independent lists without writes, d
   assert.equal(p.nodes.get('#favourites-tab-albums').getAttribute('aria-selected'), 'true');
   assert.equal(p.nodes.get('#favourites-tab-tracks').getAttribute('tabindex'), '-1');
   assert.match(p.nodes.get('#collections-page').innerHTML, /data-album="1"/);
+  assert.equal(p.nodes.get('#favourite-album-count').hidden, true);
   p.run('showFavouriteView("artists")');
   assert.equal(p.location.hash, '#/artist-favourites');
   assert.equal(p.nodes.get('#collections-page').hidden, true);
   assert.equal(p.nodes.get('#artist-favourites-page').hidden, false);
   assert.match(p.nodes.get('#favourite-artists-grid').innerHTML, /Open albums by Pink Floyd/);
   assert.equal(p.nodes.get('#favourite-artists-count').textContent, '1');
+  assert.equal(p.nodes.get('#favourite-artists-results').hidden, true);
+  p.run('$("#favourite-artists-search").value="No match"; renderFavouriteArtists()');
+  assert.equal(p.nodes.get('#favourite-artists-results').hidden, false);
   assert.equal(p.requests.length, count, 'Album and artist tabs use only compact summaries');
   p.run('showFavouriteView("tracks")'); await settle();
   assert.equal(p.location.hash, '#/favourites');
@@ -7928,16 +7943,31 @@ test('favourite tabs support keyboard selection and direct links, with safe empt
   assert.ok(p.requests.every(r=>!r.options?.body), 'Navigation never changes any favourites');
 });
 
-test('legacy album-favourites shortcuts merge without losing the only visible favourite entry', async () => {
-  const saved = {order:['show-album-favourites','show-favourites'],hidden:['show-favourites']};
-  const p = page({storage:{'tagcast-sidebar':JSON.stringify(saved)}}); await settle();
-  assert.equal(p.run('sidebarLayout.order[0]'), 'show-favourites');
-  assert.equal(p.run('sidebarLayout.order.filter(id=>id==="show-favourites").length'), 1);
-  assert.equal(p.run('sidebarLayout.order.includes("show-album-favourites")'), false);
-  assert.equal(p.nodes.get('#show-favourites').hidden, false);
-  saved.hidden.push('show-album-favourites');
-  const hidden = page({storage:{'tagcast-sidebar':JSON.stringify(saved)}}); await settle();
-  assert.equal(hidden.nodes.get('#show-favourites').hidden, true);
+test('upgrading resets only sidebar choices once and settings keep moves inside each group', async () => {
+  for (const version of [undefined, 2]) {
+    const saved = {version, order:['show-tags','show-album-favourites'], hidden:['show-favourites']};
+    const storage = {'tagcast-sidebar':JSON.stringify(saved), 'tagcast-palette':'ocean'};
+    const p = page({storage}); await settle();
+    assert.deepEqual(p.json('sidebarLayout.order'), p.json('SIDEBAR_ITEMS.map(item => item[0])'));
+    assert.equal(p.nodes.get('#show-tags').hidden, true);
+    assert.equal(p.nodes.get('#show-favourites').hidden, false);
+    assert.equal(JSON.parse(storage['tagcast-sidebar']).version, 3);
+    const settings = p.run('sidebarSettingsRows()');
+    assert.match(settings, /id="sidebar-heading-listen".*id="sidebar-heading-library".*id="sidebar-heading-manage"/s);
+    assert.match(settings, /data-sidebar-move="all-albums" data-direction="-1"[^>]*disabled/);
+    const order = p.json('sidebarLayout.order');
+    await p.click({'[data-sidebar-move]': {dataset:{sidebarMove:'all-albums',direction:'-1'}}});
+    assert.deepEqual(p.json('sidebarLayout.order'), order);
+    await p.change({checked:true, dataset:{sidebarItem:'show-tags'}, matches:s=>s==='[data-sidebar-item]'});
+    const fresh = page({storage}); await settle();
+    assert.equal(fresh.nodes.get('#show-tags').hidden, false);
+    fresh.run('showBrowse("tags")');
+    assert.equal(fresh.nodes.get('#show-tags').classList.contains('active'), true);
+    assert.equal(fresh.nodes.get('#show-browse').classList.contains('active'), false);
+    fresh.run('showBrowse("genres")');
+    assert.equal(fresh.nodes.get('#show-browse').classList.contains('active'), true);
+    assert.equal(storage['tagcast-palette'], 'ocean');
+  }
 });
 
 test('Settings exports the existing browser history without saving preferences or disturbing playback', async () => {
@@ -7960,7 +7990,7 @@ test('Settings exports the existing browser history without saving preferences o
   p.run('state.history=[]; openSettings()');
   assert.match(p.nodes.get('#settings-content').innerHTML, /id="export-button" disabled/);
   const html = readFileSync(path.join(staticDir, 'index.html'),'utf8');
-  assert.doesNotMatch(html.match(/<header class="topbar">.*?<\/header>/)[0], /export-button|Export changes/);
+  assert.doesNotMatch(html.match(/<header class="topbar">.*?<\/header>/s)[0], /export-button|Export changes/);
 });
 
 test('albums sort by native rating and latest upload, with unknown values last and all set discs included', async () => {
@@ -8303,6 +8333,16 @@ test('genre input accepts 200 characters and keeps oversized input instead of tr
   assert.equal(p.run('longGenreInput.value.length'), 201);
   assert.equal(p.run('longGenreField.dataset.value'), '[]');
   assert.doesNotMatch(p.run('genreField("genres", "Genres", [])'), /maxlength=/);
+});
+
+test('cancelling one star for an unrated track sends no iBroadcast write', async () => {
+  const p = livePage(); await settle();
+  p.run('confirm = message => { globalThis.oneStarQuestion = message; return false; }');
+  let writes = 0;
+  p.setFetch(() => { writes++; throw new Error("Unexpected request"); });
+  await p.run('toggleFavourite("42", 0, "My Girl", 1)');
+  assert.match(p.run('oneStarQuestion'), /My Girl.*one star on iBroadcast/i);
+  assert.equal(writes, 0);
 });
 
 test('track thumbs-down waits for read-back, clears a heart and can be removed without touching playback', async () => {
@@ -8658,12 +8698,34 @@ test('album menu counts merged albums in the current artist scope and keeps sear
     ['sort:artist','sort:artist_za','sort:title','sort:title_za','sort:random','sort:year','sort:newest','sort:rating_high','sort:rating_low','sort:uploaded_newest','sort:uploaded_oldest']);
   p.run(`chooseBrowseOption('sort:title_za'); $('#filter').value='cover';
     state.albums=state.albums.map(a=>({...a,no_cover:0})); render(); openBrowseOptions($('#albums-browse-options'));`);
-  assert.doesNotMatch(p.nodes.get('#browse-options-menu').innerHTML,/filter:cover/);
+  assert.match(p.nodes.get('#browse-options-menu').innerHTML,/aria-checked="true" data-browse-choice="filter:cover"[^>]*>.*? · 0<\/span>/);
   assert.equal(p.nodes.get('#filter').value,'cover','A selected filter survives results disappearing');
   assert.equal(p.nodes.get('#search').value,'no matches');
   p.run('chooseBrowseOption("filter:all")');
   assert.equal(p.nodes.get('#sort').value,'title_za');
   assert.equal(p.nodes.get('#filter').value,'all');
+});
+
+test('artist album toolbar scopes filter counts and exposes title sorting while preserving the overview', async () => {
+  const p = livePage(); await settle();
+  p.run(`setArtist(null); $("#sort").value = "artist_za"; $("#filter").value = "year";
+    setArtist("Kate Bush"); $("#albums-browse-options").dataset.browseOptions = "albums"`);
+  const trigger = p.nodes.get('#albums-browse-options'), sorts = p.nodes.get('#albums-sort-buttons');
+  assert.match(trigger.innerHTML, />Filters<\/span>/);
+  assert.doesNotMatch(sorts.innerHTML, /data-sort-value="artist(?:_za)?"/);
+  assert.match(sorts.innerHTML, /data-sort-value="title_za" aria-pressed="true"/);
+  p.run('openBrowseOptions($("#albums-browse-options")); chooseBrowseOption("filter:genre")');
+  assert.match(trigger.innerHTML, />Missing genre · 1<\/span>/);
+  assert.deepEqual(p.json('filteredAlbums().map(a => a.artist)'), ['Kate Bush']);
+  p.run('setArtist("Pink Floyd")');
+  assert.equal(p.nodes.get('#filter').value, 'all');
+  assert.match(trigger.innerHTML, />Filters<\/span>/);
+  p.run('showRoute({screen:"albums", artist:"Kate Bush"}, {sort:"artist",filter:"genre"})');
+  assert.match(trigger.innerHTML, />Missing genre · 1<\/span>/);
+  p.run('setArtist(null)');
+  assert.equal(p.nodes.get('#filter').value, 'year');
+  assert.match(sorts.innerHTML, /data-sort-value="artist_za" aria-pressed="true"/);
+  assert.match(trigger.innerHTML, />Missing year<\/span>/);
 });
 
 test('browse menus support keyboard focus, dismissal, navigation and stale-library guards without changing playback', async () => {
@@ -8746,7 +8808,7 @@ test('album information is off by default, lazy, escaped and cached without chan
   assert.equal(p.history.length,history); assert.equal(p.run('state.history.length'),0);
 });
 
-test('album text keeps its disclosure and source through refresh failures and explicit retries', async () => {
+test('album preview and source stay visible through refresh failures and explicit retries', async () => {
   const p=livePage(); await settle(); await p.run('openAlbum("1")');
   let finish, lookups=0;
   p.setFetch((url,options)=>{
@@ -8757,9 +8819,10 @@ test('album text keeps its disclosure and source through refresh failures and ex
   p.run('applyAlbumInformationSettings({album_information:true})'); await settle();
   const panel=p.nodes.get('#album-information');
   assert.match(panel.innerHTML,/Stored album text/);
-  await p.emitDocument('toggle',{target:{isConnected:true,open:true,matches:s=>s==='#album-information details'}});
+  assert.match(panel.innerHTML,/<h2>About this album<\/h2>/);
+  assert.match(panel.innerHTML,/aria-controls="album-review-text">Read full review/);
   finish({ok:false,status:429,json:async()=>({error:'TheAudioDB is busy.',retry_after:60})}); await settle();
-  assert.match(panel.innerHTML,/<details open/);
+  assert.doesNotMatch(panel.innerHTML,/<details|<summary/);
   assert.match(panel.innerHTML,/Stored album text/);
   assert.match(panel.innerHTML,/data-album-information-retry disabled/);
   const requests=p.requests.length;
@@ -8770,7 +8833,7 @@ test('album text keeps its disclosure and source through refresh failures and ex
   await p.click({'[data-album-information-retry]':{}}); await settle();
   assert.equal(lookups,2); assert.match(panel.innerHTML,/Stored album text/);
   finish({ok:true,json:async()=>albumInformationReply({description:'Updated album text.'})}); await settle();
-  assert.match(panel.innerHTML,/<details open/); assert.match(panel.innerHTML,/Updated album text/);
+  assert.doesNotMatch(panel.innerHTML,/<details|<summary/); assert.match(panel.innerHTML,/Updated album text/);
   assert.doesNotMatch(panel.innerHTML,/Try again|is busy/);
 });
 
@@ -8849,7 +8912,8 @@ test('missing album text stays compact, uncertain matches stay unresolved and un
     const html=p.nodes.get('#album-information').innerHTML;
     assert.doesNotMatch(html,/javascript:/);
     if(status==='ready') assert.match(html,/href="https:\/\/www.theaudiodb.com\/"/);
-    else {assert.doesNotMatch(html,/<details/);assert.match(html,/No matching album|Album found on TheAudioDB|More than one album/);}
+    else if (status === 'missing') { assert.equal(html, ''); assert.equal(p.nodes.get('#album-information').hidden, true); }
+    else {assert.doesNotMatch(html,/<details/);assert.match(html,/Album found on TheAudioDB|More than one album/);}
   }
 });
 
@@ -10371,14 +10435,17 @@ test('empty replies from an older album lookup cannot hide the newer matches',as
   assert.equal(p.nodes.get('#lookup-empty').hidden,true);
 });
 
-test('Settings offers selected source switches even without keys and keeps saved-key controls when disabled', async () => {
+test('Settings requires a saved key for Last.fm options and keeps the key field available', async () => {
   const p=page(); await settle();
   const sources=selectableSources(); sources[1].selected=false; sources[1].enabled=false;
   sources[3].selected=false; sources[3].enabled=false;
   p.run(`lookup.sources=${JSON.stringify(sources)}; openSettings()`);
   const html=p.nodes.get('#settings-content').innerHTML;
   assert.match(html,/data-source-toggle="itunes" checked/);
-  assert.match(html,/data-source-toggle="lastfm" checked/,'No key does not change the source preference');
+  assert.match(html,/data-source-toggle="lastfm" disabled>/);
+  assert.match(html,/<option value="lastfm" disabled>Last.fm Pro</);
+  assert.doesNotMatch(html,/<input[^>]*name="lastfm_api_key"[^>]*disabled/);
+  assert.match(html,/name="lastfm_api_key"/);
   assert.doesNotMatch(html,/data-source-toggle="deezer" checked/);
   assert.doesNotMatch(html,/data-source-toggle="discogs" checked/);
   assert.match(html,/data-clear-key="discogs_token"/,'Disabling preserves the saved key and its Remove control');
@@ -10387,6 +10454,15 @@ test('Settings offers selected source switches even without keys and keeps saved
   const before=p.requests.length;
   await p.emitDocument('change',{target:{dataset:{sourceToggle:'itunes'},checked:false,closest:()=>null,matches:()=>false}});
   assert.equal(p.requests.length,before,'Changing a checkbox is a draft until Save');
+});
+
+test('an unavailable saved Last.fm discovery choice shows setup without sending a lookup',async()=>{
+  const {p}=await lastfmDiscoverPage();
+  p.run('applyLookupSources([{name:"lastfm",available:false,selected:true,enabled:false}]);openArtistDiscover()');
+  await settle();
+  assert.equal(p.nodes.get('#artist-discover-setup').hidden,false);
+  assert.equal(p.nodes.get('#artist-discover-refresh').disabled,true);
+  assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,0);
 });
 
 test('saving and reenabling sources uses the settings POST, preserving playback and editor draft', async () => {
@@ -10570,21 +10646,26 @@ test('revisiting an album restores saved labels after the bounded memory cache e
   assert.equal(p.requests.filter(r=>r.url.startsWith('/api/lyrics?')).length,0);
 });
 
+function openTestTrackLyrics(p) {
+  p.run('editing = { originals: [state.details.get("1")] }; $("#track-inline").dataset.track = String(editing.originals[0].tracks[0].id); $("#editor").showModal(); renderLyrics()');
+}
+
 test('changing lyrics sources during a read starts a fresh read and keeps late completion separate', async () => {
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   const pending=[];
   p.setFetch(()=>new Promise(resolve=>pending.push(resolve)));
-  p.run('setNowPlaying(true); lyricsEntry(visibleLyricsSelection("player")).draft="Keep my draft"; invalidateLyricsSource()');
+  openTestTrackLyrics(p);
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="Keep my draft"; invalidateLyricsSource()');
   assert.equal(pending.length,2);
   const reply=text=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text,native_text:text,can_save:true,can_lookup:false})});
   pending[0](reply('Old source result')); await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).loading'),true);
-  p.run('loadTrackLyrics(visibleLyricsSelection("player"),lyricsEntry(visibleLyricsSelection("player")))');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).loading'),true);
+  p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.equal(pending.length,2,'The current request remains coalesced after an old request finishes');
   pending[1](reply('Current result')); await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).data.text'),'Current result');
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).draft'),'Keep my draft');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).data.text'),'Current result');
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),'Keep my draft');
 });
 
 test('reviewing disk-cached lyrics first checks current native text and preserves a changed draft', async () => {
@@ -10696,12 +10777,12 @@ test('album checking coalesces an open track read and never exceeds the existing
   let release;
   p.setFetch(()=>new Promise(resolve=>{release=resolve;}));
   const work=p.run('checkAlbumLyrics()');
-  p.run('setNowPlaying(true)'); await settle();
+  openTestTrackLyrics(p); await settle();
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,1);
   p.run('stopAlbumLyricsCheck()');
   release({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'Preview verse'})});
   await work; await settle();
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Preview verse/);
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Preview verse/);
   p.run('setNowPlaying(false); state.details.get("1").tracks=Array.from({length:101},(_,i)=>({id:String(1000+i),title:"Preview "+i,artist:"Preview"}));');
   await p.run('checkAlbumLyrics()');
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,1);
@@ -10716,8 +10797,8 @@ test('album Lyrics labels reuse known text and open a read-only dialog without r
   assert.equal(p.run('trackLyrics.entries.size'),0);
   assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,0);
   p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'<b>Preview verse</b>\nNext line',native_text:'Preview verse',can_save:true,can_lookup:false})}));
-  p.run('setNowPlaying(true)'); await settle();
-  p.run('setNowPlaying(false); renderAlbumView()');
+  openTestTrackLyrics(p); await settle();
+  p.run('$("#editor").close(); renderAlbumView()');
   assert.match(p.nodes.get('#album-page').innerHTML,/data-lyrics-view="100"[^>]*title="Lyrics saved in iBroadcast"/);
   const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index,paused:audio.paused,time:audio.currentTime,history:history.length})');
   const reads=p.requests.length;
@@ -10776,60 +10857,60 @@ test('free accounts can read native and public lyrics but have no lyrics editing
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Stored preview/);
   assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics|Use these lyrics|Save lyrics|Premium/);
   response={status:'not_cached',source:'ibroadcast',text:'',native_text:'',can_save:false,can_lookup:true};
-  await p.run('loadTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   response={status:'ready',source:'lrclib',text:'Public preview',native_text:'',can_save:false,can_lookup:false};
-  await p.run('loadTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")),true)');
+  await p.run('loadTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()),true)');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Public preview|LRCLIB/);
   assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics|Use these lyrics/);
-  p.run('lyricsEntry(visibleLyricsSelection("track")).data.can_save=true; renderLyrics("track")');
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  p.run('lyricsEntry(visibleLyricsSelection()).data.can_save=true; renderLyrics()');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/review').length,0,'Known free account overrides old cached capability');
   p.run('lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; lookup.streamQuality="orig"; openSettings()');
   assert.match(p.nodes.get('#settings-content').innerHTML,/MP3 128 kbps/);
   assert.doesNotMatch(p.nodes.get('#settings-content').innerHTML,/name="stream_quality"|Original file \(Premium\)|MP3 320/);
   assert.equal(p.run('lookup.streamQuality'),'orig','Opening settings does not rewrite a saved preference');
-  p.run('state.connection.premium=true; openSettings(); renderLyrics("track")');
+  p.run('state.connection.premium=true; openSettings(); renderLyrics()');
   assert.match(p.nodes.get('#settings-content').innerHTML,/name="stream_quality"|Original file \(Premium\)/);
-  p.run('closeSettings(); renderLyrics("track")');
+  p.run('closeSettings(); renderLyrics()');
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/textarea|Review lyrics/);
 });
 
-test('Now playing reads native lyrics lazily, escapes text and leaves audio and queue intact', async () => {
-  const p=page(); await settle();
-  p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
-  assert.equal(p.requests.filter(r=>(r.url.startsWith('/api/lyrics?')||r.url==='/api/lyrics')).length,0);
-  const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})');
-  p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'ibroadcast',text:'<script>Verse</script>\nNext',native_text:'Verse',can_save:true,can_lookup:false,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  const html=p.nodes.get('#now-playing-lyrics').innerHTML;
-  assert.match(html,/&lt;script&gt;Verse&lt;\/script&gt;/);
-  assert.doesNotMatch(html,/<script>|Find lyrics/);
-  assert.match(html,/<summary>iBroadcast<\/summary>/);
-  p.run('renderNowPlaying()'); await settle();
-  assert.equal(p.requests.filter(r=>r.url.startsWith('/api/lyrics?')).length,1);
-  assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
-  assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})'),before);
+test('Up next shows the queue directly and clears it without fetching lyrics', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); setNowPlaying(true); setWorkspaceTab("details"); setWorkspaceTab("playlist")');
+  await settle();
+  assert.doesNotMatch(p.nodes.get('#now-playing-current').innerHTML, /lyrics|data-playlist-track/i);
+  assert.equal(p.requests.some(r => r.url.startsWith('/api/lyrics')), false);
+  assert.equal(p.nodes.get('#queue-save').hidden, true);
+  assert.equal(p.nodes.get('.queue-more').hidden, true);
+  const clear = p.nodes.get('#up-next-clear');
+  assert.equal(clear.hidden, false);
+  assert.equal(clear.disabled, false);
+  await clear.emit('click');
+  assert.equal(p.run('player.queue.length'), 0);
+  assert.equal(p.nodes.get('#audio').paused, true);
+  assert.equal(clear.disabled, true);
 });
 
 test('LRCLIB lookup is explicit and a late reply cannot fill a replacement library', async () => {
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   p.setFetch(()=>({ok:true,json:async()=>({status:'not_cached',source:'ibroadcast',native_text:'',text:'',can_save:true,can_lookup:true,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Find lyrics on LRCLIB/);
+  openTestTrackLyrics(p); await settle();
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
   p.setFetch(()=>({ok:true,json:async()=>({status:'ready',source:'lrclib',text:'Public verse',native_text:'',can_save:true,can_lookup:false,before_token:'before'})}));
-  await p.run('loadTrackLyrics(visibleLyricsSelection("player"), lyricsEntry(visibleLyricsSelection("player")), true)');
-  assert.match(p.nodes.get('#now-playing-lyrics').innerHTML,/Public verse|LRCLIB/);
+  await p.run('loadTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()), true)');
+  assert.match(p.nodes.get('#track-lyrics').innerHTML,/Public verse|LRCLIB/);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics').length,1);
   let release;
   p.setFetch(()=>new Promise(resolve=>{release=resolve;}));
-  p.run('loadTrackLyrics(visibleLyricsSelection("player"), lyricsEntry(visibleLyricsSelection("player")), true)');
-  const html=p.nodes.get('#now-playing-lyrics').innerHTML;
+  p.run('loadTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()), true)');
+  const html=p.nodes.get('#track-lyrics').innerHTML;
   p.run('state.details=new Map(); resetTrackLyrics()');
   release({ok:true,json:async()=>({status:'ready',source:'lrclib',text:'Stale verse'})}); await settle();
-  assert.equal(p.nodes.get('#now-playing-lyrics').innerHTML,html);
+  assert.equal(p.nodes.get('#track-lyrics').innerHTML,html);
   assert.equal(p.run('trackLyrics.entries.size'),0);
 });
 
@@ -10846,14 +10927,14 @@ test('found LRCLIB text requires Use, Review and Save without filling ordinary m
   p.run('editTrack(String(editing.originals[0].tracks[0].id))');await settle();
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
   await p.click({'[data-lyrics-action]':{dataset:{lyricsAction:'find',lyricsContext:'track'}}});await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).data.text'),plain);
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).draft'),null);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).data.text'),plain);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),null);
   assert.match(p.nodes.get('#track-lyrics').innerHTML,/Use these lyrics/);
   assert.equal(p.requests.filter(r=>/\/lyrics\/(review|save)/.test(r.url)).length,0);
   await p.click({'[data-lyrics-action]':{dataset:{lyricsAction:'use',lyricsContext:'track'}}});
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("track")).draft'),plain);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),plain);
   assert.equal(p.requests.filter(r=>/\/lyrics\/(review|save)/.test(r.url)).length,0);
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"),lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(),lyricsEntry(visibleLyricsSelection()))');
   const review=p.requests.find(r=>r.url==='/api/lyrics/review');
   assert.equal(JSON.parse(review.options.body).lyrics,plain);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/save').length,0);
@@ -10874,14 +10955,14 @@ test('track lyrics use a separate editable field and explicit review, without no
   assert.match(html,/textarea id="track-lyrics-text"/);
   assert.match(html,/Old verse/);
   assert.doesNotMatch(html,/data-key="lyrics"/);
-  p.run('lyricsEntry(visibleLyricsSelection("track")).draft="New verse"');
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="New verse"');
   const beforeClick=p.nodes.get('#track-inline').innerHTML;
   p.run('let lyricsReopened=0; const lyricsOriginalEdit=editTrack; editTrack=()=>{lyricsReopened+=1;}');
   await p.click({'[data-track]':p.nodes.get('#track-inline')});
   assert.equal(p.run('lyricsReopened'),0);
   p.run('editTrack=lyricsOriginalEdit');
   assert.equal(p.nodes.get('#track-inline').innerHTML,beforeClick,'Clicks inside the track pane must not reopen the editor');
-  await p.run('reviewTrackLyrics(visibleLyricsSelection("track"), lyricsEntry(visibleLyricsSelection("track")))');
+  await p.run('reviewTrackLyrics(visibleLyricsSelection(), lyricsEntry(visibleLyricsSelection()))');
   assert.equal(p.nodes.get('#lyrics-review').open,true);
   assert.match(p.nodes.get('#lyrics-review-content').innerHTML,/Old verse|New verse/);
   assert.equal(p.requests.filter(r=>r.url==='/api/lyrics/save').length,0);
@@ -10896,11 +10977,11 @@ test('changing the lyrics source invalidates public results while preserving a t
   const p=page(); await settle();
   p.run('state.mode="live"; state.connection.playback_session="lyrics-session"; playTracks(state.details.get("1"));');
   p.setFetch(()=>({ok:true,json:async()=>({status:'not_cached',source:'ibroadcast',native_text:'',text:'',can_save:true,can_lookup:false,before_token:'before'})}));
-  p.run('setNowPlaying(true)'); await settle();
-  p.run('lyricsEntry(visibleLyricsSelection("player")).draft="Keep typed lyrics"; lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; applyLookupSources([{name:"lrclib",enabled:false,selected:false}]);');
+  openTestTrackLyrics(p); await settle();
+  p.run('lyricsEntry(visibleLyricsSelection()).draft="Keep typed lyrics"; lookup.sources=[{name:"lrclib",enabled:true,selected:true}]; applyLookupSources([{name:"lrclib",enabled:false,selected:false}]);');
   await settle();
-  assert.equal(p.run('lyricsEntry(visibleLyricsSelection("player")).draft'),'Keep typed lyrics');
-  assert.doesNotMatch(p.nodes.get('#now-playing-lyrics').innerHTML,/Find lyrics on LRCLIB/);
+  assert.equal(p.run('lyricsEntry(visibleLyricsSelection()).draft'),'Keep typed lyrics');
+  assert.doesNotMatch(p.nodes.get('#track-lyrics').innerHTML,/Find lyrics on LRCLIB/);
   assert.equal(p.requests.filter(r=>r.options?.method==='POST').length,0);
 });
 
@@ -11574,10 +11655,10 @@ test('gapless fallback failures are scoped to both quality and account session',
 test('gapless clock handles minutes, hours and unavailable durations',()=>{
  const p=page();assert.equal(p.run('gaplessClock(336)'), '5:36');assert.equal(p.run('gaplessClock(3745)'), '1:02:25');assert.equal(p.run('gaplessClock(NaN)'), '0:00');
 });
-test('gapless transport displays only the current track and restores native controls on fallback',async()=>{
+test('gapless transport displays only the current track and keeps the same controls on fallback',async()=>{
  const p=livePage({storage:{'tagcast-player-transport':'compact'}});await settle();p.run(`playTracks(state.details.get('1'));player.index=1;gaplessTrial.active={started:true,current:{entry:player.queue[1],start:145,end:481}};audio.currentTime=151;audio.duration=700;gaplessRenderTransport();`);
  assert.equal(p.nodes.get('#gapless-time').textContent,'0:06 / 5:36');assert.equal(p.nodes.get('#gapless-position').max,'336');assert.equal(p.nodes.get('#gapless-position').value,'6');assert.equal(p.nodes.get('#audio').hidden,true);assert.equal(p.nodes.get('#gapless-transport').hidden,false);
- p.run('gaplessTrial.active=null;gaplessRenderTransport()');assert.equal(p.nodes.get('#audio').hidden,false);assert.equal(p.nodes.get('#gapless-transport').hidden,true);
+ p.run('gaplessTrial.active=null;gaplessRenderTransport()');assert.equal(p.nodes.get('#audio').hidden,true);assert.equal(p.nodes.get('#gapless-transport').hidden,false);
 });
 test('gapless timeline previews a seek without moving audio and commits a relative track position',async()=>{
  const p=livePage();await settle();p.run(`playTracks(state.details.get('1'));gaplessTrial.active={started:true,current:{entry:player.queue[0],start:145,end:481}};audio.currentTime=150;gaplessRenderTransport();`);
@@ -11722,14 +11803,17 @@ function publicStatusFixture(mode='operational') {
 }
 test('public service status works while disconnected and coalesces requests independently of account status',async()=>{
  const p=page();await settle();let finish,reads=0;p.setServiceStatusFetch(()=>{reads++;return new Promise(resolve=>{finish=resolve;});});
- p.run('showScreen("overview")');const pending=p.run('refreshServiceStatus()');p.run('refreshServiceStatus()');assert.equal(reads,1);
+ p.run('showScreen("overview")');assert.equal(reads,0);
+ p.run('showHealth()');const pending=p.run('refreshServiceStatus()');p.run('refreshServiceStatus()');assert.equal(reads,1);
+ assert.match(p.nodes.get('#service-status-content').innerHTML,/Checking the public status feed/);
+ assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/status unavailable/);
  finish({ok:true,json:async()=>publicStatusFixture()});await pending;await settle();
  assert.match(p.nodes.get('#service-status-content').innerHTML,/All five services operational/);
  assert.equal(p.run('state.connection.connected'),false);assert.equal(p.run('serviceStatus.pending'),null);
  const count=p.requests.length;p.run('showScreen("artists")');p.flushTimers(300000);await settle();assert.equal(p.requests.length,count);
 });
 test('public service health presents degraded/outage details safely and recovers without changing connection state',async()=>{
- const p=page();await settle();p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('degraded')}));p.run('showScreen("overview")');await settle();
+ const p=page();await settle();p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('degraded')}));p.run('showHealth()');await settle();
  assert.match(p.nodes.get('#service-status-content').innerHTML,/Degraded performance/);
  p.setServiceStatusFetch(()=>({ok:true,json:async()=>publicStatusFixture('outage')}));await p.run('refreshServiceStatus(true)');
  assert.match(p.nodes.get('#service-status-content').innerHTML,/Service disruption/);assert.match(p.nodes.get('#service-status-content').innerHTML,/&lt;script&gt;/);assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/<script>/);
@@ -11737,7 +11821,7 @@ test('public service health presents degraded/outage details safely and recovers
  assert.equal(p.run('state.connection.connected'),false);
 });
 test('missing, stale, invalid and failed public status cannot display a current green state',async()=>{
- const p=page();await settle();p.run('showScreen("overview")');await settle();
+ const p=page();await settle();p.run('showHealth()');await settle();
  for(const data of [{}, {...publicStatusFixture(),stale:true}, {...publicStatusFixture(),reported_at:'2020-01-01T00:00:00Z'}, {...publicStatusFixture(),services:[]}]){
   p.setServiceStatusFetch(()=>({ok:true,json:async()=>data}));await p.run('refreshServiceStatus(true)');
   assert.doesNotMatch(p.nodes.get('#service-status-content').innerHTML,/All five services operational|state-operational/);
@@ -11840,7 +11924,7 @@ test('production gapless-off playback uses the ordinary audio and retains seekin
  p.run('seekSystemPlayback(25)');assert.equal(identity.currentTime,25);
  p.run('step(1)');assert.equal(p.run('player.index'),1);assert.equal(p.run('gaplessTrial.active'),null);
  p.run('step(-1)');assert.equal(p.run('player.index'),0);assert.equal(identity.src,'/api/stream/100?quality=128');
- assert.equal(p.nodes.get('#audio'),identity);assert.equal(identity.hidden,false);assert.equal(p.run('gaplessDiagnostics.enabled'),false);
+ assert.equal(p.nodes.get('#audio'),identity);assert.equal(identity.hidden,true);assert.equal(p.run('gaplessDiagnostics.enabled'),false);
 });
 
 test('a damaged Original FLAC tail falls back once at the paused position after early playback', async () => {
@@ -12301,10 +12385,21 @@ test('Download review focuses its heading and escapes filenames without replacin
   p.run(`state.screen="downloads";audioDownloadsView.session="download-session";audioDownloadsView.data=${JSON.stringify(data)};audioDownloadsView.expectReview=true;renderAudioDownloads();`);
   assert.equal(p.run('document.activeElement'),p.nodes.get('#audio-download-review-heading'));
   assert.match(p.nodes.get('#audio-download-review').innerHTML,/&lt;script&gt;bad&lt;\/script&gt;/);
+  assert.equal(p.nodes.get('#audio-download-setup').hidden,true);
+  assert.equal(p.nodes.get('#audio-download-review').hidden,false);
   const form=p.nodes.get('#downloads-page').innerHTML;
   p.nodes.get('#audio-download-out').value='/my/unsent/change';
   p.run('renderAudioDownloads();');
   assert.equal(p.nodes.get('#downloads-page').innerHTML,form);
+  assert.equal(p.nodes.get('#audio-download-out').value,'/my/unsent/change');
+  const edit={hasAttribute:key=>key==='data-audio-download-edit'};
+  await p.nodes.get('#downloads-page').emit('click',{target:{closest:()=>edit}});
+  assert.equal(p.nodes.get('#audio-download-review').hidden,true);
+  assert.equal(p.run('document.activeElement'),p.nodes.get('#audio-download-out'));
+  p.setFetch(()=>({ok:true,json:async()=>data}));
+  await p.run('loadAudioDownloads()');
+  assert.equal(p.nodes.get('#audio-download-setup').hidden,false);
+  assert.equal(p.nodes.get('#audio-download-review').hidden,true);
   assert.equal(p.nodes.get('#audio-download-out').value,'/my/unsent/change');
 });
 
@@ -12382,7 +12477,7 @@ test('sidebar icon editing is optional, preview-only and resets to state-depende
 test('Apple Music Classic remains a built-in palette and icon reset restores its base colour',async()=>{
  const p=page({storage:{'tagcast-palette':'apple','tagcast-theme':'light'}});await settle();
  assert.equal(p.run('TagcastThemes.builtins.includes("apple")'),true);assert.equal(paletteTileChecked(p,'apple'),true);
- assert.match(p.nodes.get('#theme-menu').title,/Apple Music Classic/);
+ assert.match(p.run('themeTilesHtml()'),/Apple Music Classic/);
  p.run('showSettings("appearance");themeEditorLoad(themeEditorBase("apple"));themeEditorView.mode="light";renderThemeEditor()');
  assert.match(p.run('themeRoleControl("nav-icon")'),/restore this palette(?:'|&#39;)s icon colour/);
  p.run('themeEditorColour("nav-icon","#123456",false);themeEditorColour("nav-icon","",false)');
@@ -12918,89 +13013,45 @@ function playbackState(p) {
     sink: audio.sinkId, queue: player.queue, index: player.index, epoch: player.epoch, history: state.history.length})`);
 }
 
-test("header language: opening is read-only, offers autonyms and dismisses with focus return", async () => {
-  const p = languagePage(); await settle();
-  const before = p.requests.length, button = p.nodes.get("#language-button"), menu = p.nodes.get("#language-menu");
-  assert.equal(p.nodes.get("#language-code").textContent, "EN");
-  assert.equal(button.getAttribute("aria-label"), "Choose interface language (English)");
-  for (const name of ["English", "Nederlands", "Deutsch", "Français", "Español", "日本語", "Automatic · follow system"]) assert.ok(menu.innerHTML.includes(name));
-  await button.emit("click");
-  assert.equal(p.nodes.get("#language-panel").hidden, false);
-  assert.equal(button.getAttribute("aria-expanded"), "true");
-  let prevented = false;
-  await p.emitDocument("keydown", {key: "Escape", preventDefault() { prevented = true; }});
-  assert.equal(prevented, true);
-  assert.equal(p.nodes.get("#language-panel").hidden, true);
-  assert.equal(p.run('document.activeElement === $("#language-button")'), true);
-  await button.emit("click"); await p.emitDocument("click");
-  assert.equal(p.nodes.get("#language-panel").hidden, true);
-  await button.emit("click"); await p.emitDocument("focusin");
-  assert.equal(p.nodes.get("#language-panel").hidden, true);
-  assert.equal(p.requests.length, before);
-});
-
-test("header language: the shortcut shares persistence with Settings and preserves playback and drafts", async () => {
+test("interface language: Settings persists the choice and preserves playback and drafts", async () => {
   const p = languagePage(); await settle();
   p.run('playTracks(state.details.get("1")); audio.currentTime=42; audio.volume=.4');
   await p.run('openEditor([state.albums[0].id])');
   p.run('globalThis.headerDraft=editing; editing.trackPatches[String(editing.originals[0].tracks[0].id)]={title:"Unsaved title"}');
   const before = playbackState(p), form = p.nodes.get("#editor-content").innerHTML;
-  await p.nodes.get("#language-menu").emit("click", {stopPropagation() {}, target: {closest: () => ({dataset: {interfaceLanguage: "nl"}})}});
+  await p.change({id:"interface-language", value:"nl", matches:()=>false, closest:()=>null});
   await p.run("interfaceLanguage.saved"); await settle();
   assert.equal(p.run("TagcastI18n.choice"), "nl");
   assert.deepEqual(p.saved, [{language: "nl"}]);
-  assert.equal(p.nodes.get("#language-code").textContent, "NL");
-  assert.equal(p.nodes.get("#header-language-status").hidden, true, "successful saves leave a compact menu");
-  assert.match(p.nodes.get("#language-menu").innerHTML, /aria-checked="true"[^>]+data-interface-language="nl"/);
+  assert.equal(p.run("TagcastI18n.language.toUpperCase()"), "NL");
   assert.match(p.run("languageSettingsSection()"), /value="nl"[^>]+selected/);
   assert.deepEqual(playbackState(p), before);
   assert.equal(p.run("editing === headerDraft"), true);
   assert.equal(p.nodes.get("#editor-content").innerHTML, form);
   await p.change({id: "interface-language", value: "en", matches: () => false, closest: () => null}); await settle();
-  assert.equal(p.nodes.get("#language-code").textContent, "EN");
+  assert.equal(p.run("TagcastI18n.language.toUpperCase()"), "EN");
   await p.emitWindow("storage", {key: "tagcast-language", newValue: "fr"}); await settle();
-  assert.equal(p.nodes.get("#language-code").textContent, "FR");
+  assert.equal(p.run("TagcastI18n.language.toUpperCase()"), "FR");
 });
 
-test("header language: arrow keys move focus without changing the saved choice", async () => {
-  const p = languagePage(); await settle();
-  const menu = p.nodes.get("#language-menu");
-  const buttons = ["auto", "en", "nl"].map(value => {
-    p.run(`document.querySelector("#test-language-${value}")`);
-    return p.nodes.get(`#test-language-${value}`);
-  });
-  menu.querySelectorAll = () => buttons;
-  buttons[0].focus();
-  for (const [key, index] of [["ArrowDown",1],["End",2],["ArrowDown",0],["ArrowUp",2],["Home",0]]) {
-    let prevented=false;
-    await menu.emit("keydown", {key, preventDefault() { prevented=true; }});
-    assert.equal(prevented,true); assert.equal(p.run("document.activeElement") === buttons[index], true);
-    assert.equal(buttons[index].tabIndex,0);
-  }
-  assert.deepEqual(p.saved, []);
-});
-
-test("header language: saving, failure and catalog fallback are visible and retryable", async () => {
+test("interface language: saving, failure and catalog fallback are visible and retryable", async () => {
   const p = languagePage(); await settle(); let finish;
   p.setFetch(() => new Promise(resolve => { finish=resolve; }));
   const saving=p.run('chooseInterfaceLanguage("nl")'); await settle(); await settle();
-  assert.equal(p.nodes.get("#language-button").getAttribute("aria-busy"), "true");
-  assert.equal(p.nodes.get("#header-language-status").hidden, false);
+  assert.equal(p.run("languageSettingsSection()").includes('aria-busy="true"'), true);
   finish({ok:false,status:500,json:async()=>({error:"Test unavailable"})}); await saving;
-  assert.equal(p.nodes.get("#language-button").getAttribute("aria-busy"), "false");
-  assert.match(p.nodes.get("#header-language-status").textContent, /Test unavailable/);
+  assert.equal(p.run("languageSettingsSection()").includes('aria-busy="true"'), false);
+  assert.match(p.run("languageSettingsSection()"), /Test unavailable/);
   p.setFetch(() => ({ok:true,json:async()=>({interface_language:"de"})}));
   p.setCatalogFetch(() => ({ok:false,json:async()=>({})}));
   await p.run('chooseInterfaceLanguage("de")');
-  assert.equal(p.nodes.get("#language-code").textContent, "EN", "the shortcut describes the actual English fallback");
-  assert.match(p.nodes.get("#header-language-status").textContent, /translation could not be loaded/);
-  assert.match(p.nodes.get("#language-menu").innerHTML, /aria-checked="true"[^>]+data-interface-language="de"/);
+  assert.equal(p.run("TagcastI18n.language.toUpperCase()"), "EN", "English is used when the selected catalog cannot load");
+  assert.match(p.run("languageSettingsSection()"), /translation could not be loaded/);
   p.setCatalogFetch(() => ({ok:true,json:async()=>JSON.parse(readFileSync(path.join(staticDir,"i18n/de.json"),"utf8"))}));
   await p.run('chooseInterfaceLanguage("de")');
-  assert.equal(p.nodes.get("#language-code").textContent, "DE");
+  assert.equal(p.run("TagcastI18n.language.toUpperCase()"), "DE");
   await p.run('chooseInterfaceLanguage("auto")');
   assert.equal(p.run("TagcastI18n.choice"), "auto");
-  assert.match(p.nodes.get("#language-menu").innerHTML, /aria-checked="true"[^>]+data-interface-language="auto"/);
 });
 
 test("interface language: English playback text keeps its exact existing wording", async () => {
@@ -13013,8 +13064,8 @@ test("interface language: English playback text keeps its exact existing wording
   assert.equal(p.nodes.get("#audio-output-current").textContent, "Current output: System default");
   assert.equal(p.nodes.get("#audio-mute").textContent, "Mute");
   assert.equal(p.nodes.get("#audio-volume-value").textContent, "65%");
-  assert.equal(p.nodes.get("#player-output").title, "Volume: 65% · Output: System default");
-  assert.equal(p.nodes.get("#player-output").getAttribute("aria-label"), "Volume and audio output: 65%");
+  assert.equal(p.nodes.get("#player-output").title, "Current output: System default");
+  assert.equal(p.nodes.get("#player-volume").getAttribute("aria-valuetext"), "65%");
   await p.nodes.get("#audio-mute").emit("click");
   assert.equal(p.nodes.get("#audio-volume").getAttribute("aria-valuetext"), "65%, muted");
   assert.equal(p.nodes.get("#audio-mute").textContent, "Unmute");
@@ -13375,10 +13426,8 @@ test("Now playing preferences retain the audio element, queued occurrences and m
   p.run('playTracks(state.details.get("1"))'); await settle();
   p.run('audio.currentTime = 37; editing = {draft: "untouched"}');
   const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), requests = p.requests.length;
-  for (const [id, value] of [['player-transport-style','spacious'],['now-playing-meter','vu'],['now-playing-open','panel']]) {
-    await p.emitDocument('change', {target: {id, value, matches: () => false, closest: () => null}});
-  }
-  assert.equal(p.run('nowPlayingPreferences.transport'), 'spacious');
+  await p.emitDocument('change', {target: {id: 'now-playing-meter', value: 'vu', matches: () => false, closest: () => null}});
+  assert.equal(p.run('nowPlayingPreferences.meter'), 'vu');
   assert.equal(p.nodes.get('#audio').hidden, true);
   assert.equal(p.nodes.get('#audio').src, source);
   assert.equal(p.nodes.get('#audio').currentTime, 37);
@@ -13386,8 +13435,9 @@ test("Now playing preferences retain the audio element, queued occurrences and m
   assert.deepEqual(p.json('editing'), {draft: 'untouched'});
   assert.equal(p.requests.length, requests);
   await p.nodes.get('#player-cover-button').emit('click');
-  assert.equal(p.location.hash, '#/artists', 'side panel is still available without routing');
-  await p.nodes.get('#player-queue').emit('click');
+  assert.equal(p.location.hash, '#/now-playing');
+  p.history.back();
+  await p.nodes.get('#player-title').emit('click');
   assert.equal(p.location.hash, '#/now-playing');
   p.history.back();
   assert.equal(p.location.hash, '#/artists');
@@ -13448,12 +13498,11 @@ test("the empty listening state follows all six languages without changing playb
   }
 });
 
-test("stored presentation choices are restored and cannot hide the pinned navigation", async () => {
-  const p = page({storage: {'tagcast-player-transport':'spacious','tagcast-now-playing-meter':'spectrum',
+test("old compact and cover preferences yield to the responsive player while the saved meter is restored", async () => {
+  const p = page({storage: {'tagcast-player-transport':'compact','tagcast-now-playing-meter':'spectrum',
     'tagcast-now-playing-open':'panel','tagcast-sidebar':JSON.stringify({hidden:['player-queue']})}});
   await settle();
-  assert.equal(p.run('nowPlayingPreferences.transport'), 'spacious');
-  assert.equal(p.run('nowPlayingPreferences.open'), 'panel');
+  assert.doesNotMatch(p.run('nowPlayingSettings()'), /player-transport-style|now-playing-open/);
   assert.equal(p.run('nowPlayingPreferences.meter'), 'spectrum');
   assert.equal(p.run('sidebarLayout.hidden.includes("player-queue")'), false);
   assert.equal(p.run('SIDEBAR_ITEMS.find(([id]) => id === "player-queue")[2]'), true, "Now playing is a required Listen item");
@@ -13463,7 +13512,7 @@ test("stored presentation choices are restored and cannot hide the pinned naviga
 test("spacious ordinary playback seeks only the track where the drag started, including Repeat", async () => {
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1"))'); await settle();
-  p.run('nowPlayingPreferences.transport="spacious"; audio.duration=240; audio.currentTime=30; applyNowPlayingPreferences()');
+  p.run('audio.duration=240; audio.currentTime=30; applyNowPlayingPreferences()');
   assert.equal(p.nodes.get('#gapless-position').disabled, false);
   await p.nodes.get('#gapless-position').emit('pointerdown');
   assert.ok(p.run('gaplessControls.draft'));
@@ -13483,9 +13532,8 @@ test("spacious ordinary playback seeks only the track where the drag started, in
   assert.equal(p.nodes.get('#audio').paused, true);
   await p.nodes.get('#gapless-play').emit('click');
   assert.equal(p.nodes.get('#audio').paused, false);
-  p.run('nowPlayingPreferences.transport="compact"; applyNowPlayingPreferences()');
-  assert.equal(p.nodes.get('#audio').hidden, false);
-  assert.equal(p.nodes.get('#gapless-transport').hidden, true);
+  assert.equal(p.nodes.get('#audio').hidden, true);
+  assert.equal(p.nodes.get('#gapless-transport').hidden, false);
 });
 
 test("the listening page retains occurrence-bound queue removal and stops on an empty queue", async () => {
@@ -13507,7 +13555,7 @@ test("the listening page retains occurrence-bound queue removal and stops on an 
 
 test("spacious controls leave loading on a media error and recover on the next ready track", async () => {
   const p = livePage(); await settle();
-  p.run('playTracks(state.details.get("1")); nowPlayingPreferences.transport="spacious"; audio.duration=NaN; applyNowPlayingPreferences()');
+  p.run('playTracks(state.details.get("1")); audio.duration=NaN; applyNowPlayingPreferences()');
   assert.equal(p.nodes.get('#transport-current').textContent, 'Preparing…');
   assert.equal(p.nodes.get('#gapless-position').disabled, true);
   p.run('audio.error={code:2}; gaplessRenderTransport()');
@@ -14081,6 +14129,19 @@ test("continuous album/artist browsing is optional, independently persisted and 
   assert.equal(p.run("albumContinuous.enabled"),false);
   assert.equal(p.run("artistContinuous.enabled"),true);
   assert.match(p.nodes.get("#pagination").innerHTML,/Page 1 of 5/);
+});
+
+test("the artist discography footer only counts partial or filtered results", async () => {
+  const p = page(); await settle();
+  p.run(`state.albums = Array.from({length: 61}, (_, i) => ({...state.albums[0], id: String(1000+i), name: "Release " + i}));
+    albumContinuous.setEnabled(true); setArtist(state.albums[0].artist)`);
+  const footer = p.nodes.get("#pagination");
+  assert.match(footer.innerHTML, /Showing 60 of 61/);
+  assert.match(footer.innerHTML, /data-continuous-more/);
+  p.run("albumContinuous.more()");
+  assert.equal(footer.innerHTML, "");
+  p.nodes.get("#search").value = "Release 59"; p.run("render()");
+  assert.match(footer.innerHTML, /Showing 1 of 1/);
 });
 
 test("select loaded albums never implicitly selects later results or changes playback or requests", async () => {
@@ -14663,16 +14724,16 @@ test('local artist discovery starts only on a click and preserves playback, sele
     assert.equal(url,'/api/discover'); assert.deepEqual(JSON.parse(options.body),{...selection,source:'local'});
     return {ok:true,json:async()=>data};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
-  assert.equal(p.nodes.get('#artist-discover-toggle').getAttribute('aria-expanded'),'true');
+  p.run('selectArtistTab("similar")');await settle();
+  assert.equal(p.nodes.get('#artist-tab-similar').getAttribute('aria-selected'),'true');
   assert.equal(p.nodes.get('#artist-discover-results').hidden,false);
   const html=p.nodes.get('#artist-discover-cards').innerHTML;
   assert.ok(html.includes(album.name));assert.match(html,/Shared genres: Art Rock/);
   assert.ok(html.includes(`data-card-play="${album.id}"`));assert.ok(html.includes(`data-queue-album="${album.id}"`));
   assert.equal(p.run('JSON.stringify({src:audio.src,paused:audio.paused,queue:player.queue,selected:[...state.selected],history:state.history})'),before);
   assert.equal(p.history.length,history);
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("albums")');
+  p.run('selectArtistTab("similar")');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,1,'Reopening uses completed results');
   await p.nodes.get('#artist-discover-refresh').emit('click');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,2,'Refresh is explicit');
@@ -14739,9 +14800,9 @@ test('local artist discovery rejects late reads after navigation, closure, sessi
   }
   const {p,data}=await localDiscoverPage();let finish;
   p.setFetch(()=>new Promise(resolve=>{finish=resolve;}));
-  const task=p.run('loadArtistDiscover()');await settle();
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  finish({ok:true,json:async()=>data});await task;
+  p.run('selectArtistTab("similar")');await settle();
+  p.run('selectArtistTab("albums")');
+  finish({ok:true,json:async()=>data});await settle();
   assert.equal(p.nodes.get('#artist-discover-results').hidden,true);
   assert.equal(p.nodes.get('#artist-discover-cards').innerHTML,'');
 });
@@ -14808,7 +14869,7 @@ test('Last.fm remains available without a page selector and starts only on expli
   assert.match(p.run('settingsContentMarkup()'),/Your library and listening history stay local/);
   assert.equal(p.nodes.get('#artist-discover-setup').hidden,true);
   const before=p.run('JSON.stringify({queue:player.queue,selected:[...state.selected],history:state.history,src:audio.src})');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("similar")');await settle();
   const html=p.nodes.get('#artist-discover-cards').innerHTML;
   assert.match(html,/Related artist on Last.fm: Related Artist/);
   assert.match(html,/https:\/\/www.last.fm\/music\/Related%20Artist/);
@@ -14835,7 +14896,7 @@ test('Discover album breadcrumbs name the search context and restore its results
       const data={artist:selection.name,session:selection.session,status:'ready',albums:[{id:album.id,shared_genres:['Rock'],playable:true}]};
       p.setFetch(()=>({ok:true,json:async()=>data}));
     }
-    await p.run('loadArtistDiscover()');
+    p.run('selectArtistTab("similar")'); await settle();
     p.run('$("#search").value="kept search";$("#sort").value="title_za";render();window.scrollY=345;syncHistory()');
     const source=p.location.hash,requests=p.requests.filter(r=>r.url==='/api/discover').length;
     const playing=p.run('JSON.stringify({queue:player.queue,src:audio.src,selected:[...state.selected]})');
@@ -14850,6 +14911,7 @@ test('Discover album breadcrumbs name the search context and restore its results
     assert.ok(p.nodes.get('#breadcrumb').innerHTML.includes('Ontdek vanuit '+selection.name));
     await p.click({'[data-album-crumb]':{dataset:{albumCrumb:'1'}}});await settle();p.flushTimers(0);
     assert.equal(p.location.hash,source);
+    assert.equal(p.run('artistPage.tab'), 'similar');
     assert.equal(p.nodes.get('#search').value,'kept search');
     assert.equal(p.nodes.get('#sort').value,'title_za');
     assert.equal(p.run('window.scrollY'),345);
@@ -14906,7 +14968,7 @@ test('Discovery settings save local-only mode, retire cached results and never s
     assert.deepEqual(JSON.parse(options.body),{...selection,source:'local'});
     return {ok:true,json:async()=>data};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("similar")');await settle();
   assert.match(p.nodes.get('#artist-discover-cards').innerHTML,/Shared genres: Rock/);
   assert.equal(p.nodes.get('#artist-discover-attribution').hidden,true);
   assert.equal(p.nodes.get('#artist-discover-fallback').hidden,true);
@@ -14928,7 +14990,7 @@ test('ListenBrainz is the default and shows attributed library results only afte
     assert.deepEqual(JSON.parse(options.body), {...selection, source: 'listenbrainz'});
     return {ok: true, json: async () => response};
   });
-  await p.nodes.get('#artist-discover-toggle').emit('click');
+  p.run('selectArtistTab("similar")');
   await settle();
   assert.match(p.nodes.get('#artist-discover-cards').innerHTML, new RegExp('https://musicbrainz.org/artist/' + mbid));
   assert.equal(p.nodes.get('#artist-discover-listenbrainz-attribution').hidden, false);
@@ -14971,8 +15033,8 @@ test('Last.fm errors remain visible and do not masquerade as no matches',async()
 test('Last.fm results respect origin expiry when reopening and translation sends no request',async()=>{
   const {p,data}=await lastfmDiscoverPage();data.expires_in=0;
   await p.run('loadArtistDiscover()');assert.match(p.nodes.get('#artist-discover-cards').innerHTML,/Related Artist/);
-  await p.nodes.get('#artist-discover-toggle').emit('click');
-  await p.nodes.get('#artist-discover-toggle').emit('click');await settle();
+  p.run('selectArtistTab("albums")');
+  p.run('selectArtistTab("similar")');await settle();
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length,2);
   const count=p.requests.filter(r=>r.url==='/api/discover').length;
   await p.run('TagcastI18n.use("nl")');await settle();
@@ -15066,34 +15128,31 @@ test('numeric combined containers show per-disc positions while title reviews pr
   assert.deepEqual(changes[0].fields,{title:{before:'Synthetic 201',after:'Correct title'}});
 });
 
-test('similar music is a native disclosure with a separate refresh and source label', async () => {
+test('Similar opens from the artist tabs with a separate refresh and source label', async () => {
   const html = readFileSync(path.join(staticDir, 'index.html'), 'utf8');
-  const disclosure = html.match(/<details id="artist-discover"[\s\S]*?<\/details>/)[0];
-  const summary = disclosure.match(/<summary[\s\S]*?<\/summary>/)[0];
-  assert.match(summary, /id="artist-discover-toggle"/);
-  assert.doesNotMatch(summary, /<button|artist-discover-refresh/);
-  assert.doesNotMatch(disclosure, /artist-discover-heading|<h2/);
-  const {p, data, selection} = await localDiscoverPage({local:false});
-  p.run('applyDiscoverSettings({discover_source:"lastfm"}); renderArtistDiscover()');
-  assert.equal(p.nodes.get('#artist-discover').open, false);
+  assert.match(html, /id="artist-tab-similar"[^>]+aria-controls="artist-discover"/);
+  assert.match(html, /<section id="artist-discover"[^>]+role="tabpanel"/);
+  assert.doesNotMatch(html, /artist-discover-toggle|artist-side/);
+  const {p, data, selection} = await lastfmDiscoverPage();
+  assert.equal(p.run('artistPage.tab === "similar"'), false);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Last.fm');
-  await p.nodes.get('#artist-discover').emit('toggle');
+  p.run('renderArtistDiscover()');
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 0);
   Object.assign(data, {requested_source:'lastfm', source:'local', fallback:true, expires_in:60});
   p.setFetch(()=>({ok:true, json:async()=>data}));
-  await p.nodes.get('#artist-discover-toggle').emit('click'); await settle();
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  p.run('selectArtistTab("similar")'); await settle();
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Your library');
   const other = p.run('state.albums.find(a=>a.artist!==state.artist).artist');
   p.run(`setArtist(${JSON.stringify(other)});renderArtistDiscover()`);
-  assert.equal(p.nodes.get('#artist-discover').open, false);
-  p.run(`setArtist(${JSON.stringify(selection.name)});renderArtistDiscover()`);
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  assert.equal(p.run('artistPage.tab === "similar"'), false);
+  p.run(`setArtist(${JSON.stringify(selection.name)});selectArtistTab("similar")`);
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 1);
   Object.assign(data, {source:'lastfm', fallback:false});
   Object.assign(data.albums[0], {related_artist:'Related Artist', lastfm_url:'https://www.last.fm/music/Related%20Artist'});
   await p.nodes.get('#artist-discover-refresh').emit('click'); await settle();
-  assert.equal(p.nodes.get('#artist-discover').open, true);
+  assert.equal(p.run('artistPage.tab === "similar"'), true);
   assert.equal(p.nodes.get('#artist-discover-source').textContent, 'Last.fm');
   assert.equal(p.requests.filter(r=>r.url==='/api/discover').length, 2);
   assert.equal(p.nodes.get('#artist-discover-attribution').hidden, false);
@@ -15448,18 +15507,9 @@ test("shared formatting: sort keys, initials, durations, sizes, dates and chart 
   assert.deepEqual(JSON.parse(p.run('JSON.stringify(niceTicks(7))')), [0, 2, 4, 6, 8]);
 });
 
-test('album lists: filter chips, sections with a jump index, selection mode and one Long lists setting', async () => {
+test('album lists: sections with a jump index, selection mode and one Long lists setting', async () => {
   const p = livePage(); await settle();
   p.run('showScreen("albums"); render()');
-  const chips = p.nodes.get('#albums-chips').innerHTML;
-  assert.match(chips, /data-filter-chip="albums:all" aria-pressed="true"/);
-  assert.doesNotMatch(chips, /filter-chip-count">0</, 'Checks without matches have no chip');
-  const missing = p.run('Object.keys(FILTERS).find(key => key !== "all" && albumShelf().some(FILTERS[key][1]))');
-  await p.click({'[data-filter-chip]': {dataset: {filterChip: `albums:${missing}`}}});
-  assert.equal(p.nodes.get('#filter').value, missing);
-  assert.match(p.nodes.get('#albums-chips').innerHTML, new RegExp(`data-filter-chip="albums:${missing}" aria-pressed="true"`));
-  await p.click({'[data-filter-chip]': {dataset: {filterChip: 'albums:all'}}});
-
   // Name sorts get letter sections; a year sort gets decades; Random has none.
   assert.equal(p.run('albumSections.list.length > 0'), true);
   assert.match(p.nodes.get('#albums').innerHTML, /<h3 class="library-section" data-section="[A-Z#]">/);
@@ -15499,7 +15549,7 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   p.run('state.artist = "Kate Bush"; showScreen("albums"); render()');
   assert.match(p.nodes.get('#page-subtitle').textContent, /^\d+ albums? · \d+ tracks?$/);
   assert.match(p.nodes.get('#artist-actions').innerHTML, /data-artist-play/);
-  assert.match(p.nodes.get('#artist-tabs').innerHTML, /data-artist-tab="albums" aria-selected="true"/);
+  assert.equal(p.nodes.get('#artist-tab-albums').getAttribute('aria-selected'), 'true');
   const order = p.json('artistPageAlbums().map(a => a.id)');
   p.run('playCardAlbum = async id => { globalThis.__played = id; }; addToQueue = (id, track, next) => { (globalThis.__queued ||= []).push([id, Boolean(next)]); }');
   await p.click({'[data-artist-play]': {}}); await settle();
@@ -15512,7 +15562,7 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   await p.click({'[data-artist-edit]': {}});
   assert.deepEqual(p.json('globalThis.__edited'), p.json('artistPageAlbums().flatMap(itemIds)'));
   p.run('selectArtistTab("about")');
-  assert.equal(p.run('artistPage.tab'), 'about');
+  assert.equal(p.run('artistPage.tab'), 'albums', 'Unavailable About cannot replace the album list');
   p.run('state.artist = ""; render()');
   assert.equal(p.nodes.get('#artist-actions').hidden, true);
   assert.equal(p.run('artistPage.tab'), 'albums');
@@ -15525,7 +15575,7 @@ test('album page: side column with details and album checks next to the tracks',
   assert.match(html, /class="album-body"><aside class="album-side">/);
   assert.match(html, /<h2>Album checks <span class="muted album-checks-summary">/);
   assert.match(html, /class="album-detail-actions">[\s\S]*album-actions-divider[\s\S]*<\/div>/, 'Rating sits at the end of the action row');
-  assert.match(html, /album-tracks-footer/);
+  assert.doesNotMatch(html, /album-tracks-footer|track-list-summary/);
   const checks = p.json('albumChecks(joinDiscs(shelfIds("1").map(id => state.details.get(id)))).map(c => c.key)');
   assert.deepEqual(checks, ['genre', 'year', 'cover', 'artistImage', 'composer']);
 });
@@ -15540,21 +15590,55 @@ test("search everything: one page with tabs, a top result, songs from the server
       {id: "102", album_id: "1", title: "Have a Cigar", artist: "Roy Harper", composers: [], album: "Wish You Were Here", length: 308}]} : {state: "checking"}};
   });
   p.run('state.mode = "live"');
+  p.run('state.albums = state.albums.map(a => a.artist === "Pink Floyd" ? {...a, artist_image: "/artist-150"} : a)');
   p.run('showGlobalSearch("pink floyd")'); await settle();
   assert.equal(p.location.hash, "#/search/pink%20floyd");
-  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd"]);
+  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd&order=relevance"]);
   assert.equal(p.nodes.get("#search-page").hidden, false);
   const html = p.nodes.get("#search-page").innerHTML;
+  assert.match(html, /search-avatar large" aria-hidden="true"><img src="\/artist-150"[^>]+data-image-error="remove">PF</);
+  assert.doesNotMatch(html, /class="search-artists"/);
+  assert.match(html, /data-search-tab="artists"[^>]*>Artists <span class="filter-chip-count">1</);
+  assert.doesNotMatch(p.run('globalArtistChip({name: "Roy Harper", roles: new Set(["track"])})'), /<img/);
   assert.match(html, /Top result[\s\S]*data-browse-artist="Pink Floyd">Pink Floyd<\/button>/);
   assert.match(html, /data-search-tab="songs"[^>]*>Songs <span class="filter-chip-count">2<\/span>/);
   assert.match(html, /Have a Cigar[\s\S]*via album artist/, "A song found only through its album artist says so");
   assert.doesNotMatch(html.split("Have a Cigar")[0], /via album artist/);
+  await p.click({"[data-search-tab]": {dataset: {searchTab: "artists"}}});
+  assert.match(p.nodes.get("#search-page").innerHTML, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
   await p.click({"[data-search-tab]": {dataset: {searchTab: "songs"}}});
   assert.doesNotMatch(p.nodes.get("#search-page").innerHTML, /Top result/);
   assert.match(p.nodes.get("#search-page").innerHTML, /aria-current="page">Songs/);
 });
 
-test("up next: queued tracks move around the current track, which stays playing; Clear sits in the ••• menu", async () => {
+test("search overview shows the artist section for multiple matches and keeps album-only top results", () => {
+  const p = page();
+  p.run(`state.albums = ["Echo Group", "Echo Trio"].map((artist, index) => ({
+    ...state.albums[0], id: String(index + 1), artist, name: "Northern Skies " + index
+  })); showGlobalSearch("echo")`);
+  const overview = p.nodes.get("#search-page").innerHTML;
+  assert.match(overview, /class="search-artists"[^]*data-browse-artist="Echo Group"[^]*data-browse-artist="Echo Trio"/);
+  p.run('showGlobalSearch("Northern Skies")');
+  const albumOnly = p.nodes.get("#search-page").innerHTML;
+  assert.match(albumOnly, /class="search-top-album"/);
+  assert.doesNotMatch(albumOnly, /class="search-artists"/);
+});
+
+test("Undo clear restores the same queued occurrences and ignores a replaced playback session", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); player.index = 1; playCurrent()');
+  const before = p.json('player.queue.map(t => t.id)'), current = p.run('player.queue[1]');
+  p.run('clearQueueWithUndo()');
+  assert.equal(p.run('player.queue.length'), 0);
+  assert.match(p.nodes.get('#toast').innerHTML, /data-toast-action/);
+  p.run('toastAction()');
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), before);
+  assert.equal(p.run('player.queue[player.index]'), current);
+  p.run('clearQueueWithUndo(); state.connection.playback_session = "replacement"; toastAction()');
+  assert.equal(p.run('player.queue.length'), 0);
+});
+
+test("Queued tracks move around the playing track and Now playing keeps its queue actions", async () => {
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); player.index = 1; playCurrent(); setNowPlaying(true)');
   const ids = p.json('player.queue.map(t => t.id)'), current = p.run('player.queue[player.index]');
@@ -15565,6 +15649,11 @@ test("up next: queued tracks move around the current track, which stays playing;
   assert.equal(p.run('player.queue[player.index]'), current);
   assert.equal(p.run('player.index'), 0);
   assert.equal(p.run('moveQueueEntry(2, 1, -5)'), false, "A stale list cannot move entries");
+  p.run('showScreen("now-playing"); renderNowPlaying()');
+  assert.equal(p.nodes.get("#up-next-clear").hidden, true);
+  assert.equal(p.nodes.get("#queue-save").hidden, false);
+  assert.equal(p.nodes.get(".queue-more").hidden, false);
+  assert.match(p.nodes.get("#now-playing-current").innerHTML, /data-playlist-track/);
   const menu = p.run('$("#queue-more-menu")');
   menu.hidden = true;
   await p.nodes.get("#queue-more").emit("click");
@@ -15574,13 +15663,58 @@ test("up next: queued tracks move around the current track, which stays playing;
   assert.equal(menu.hidden, true);
 });
 
+test("Latest uploads groups complete albums under their newest upload day using loaded summaries", async () => {
+  const p = page(); await settle();
+  p.run(`useLocal([
+    ["One", 1, "2026-11-23"], ["One", 2, "2026-11-28"], ["Two", 0, "2026-11-23"],
+    ["Three", 0, ""], ["Four", 0, "2026-11-28"]
+  ].map(([name,disc,day], i) => ({id:String(i + 1), name, artist:"Artist", disc,
+    tracks:[{id:String(i + 100), title:"Song", artist:"Artist", uploaded_at:day}]})), "demo");
+    state.mode = "live"; albumGuide.enabled = true;`);
+  const calls = p.requests.length;
+  p.run('showBrowse("latest-uploads")');
+  assert.equal(p.location.hash, "#/latest-uploads");
+  assert.equal(p.run('browseView.total'), 4);
+  const list = p.nodes.get("#browse-list").innerHTML;
+  assert.match(list, /28 November 2026.*>Four<.*>One<.*23 November 2026.*>Two<.*Unknown date.*>Three</s);
+  assert.equal((list.match(/library-section-row/g) || []).length, 3);
+  assert.match(list, /data-album=/);
+  assert.doesNotMatch(list, /col-check/);
+  assert.match(p.nodes.get("#browse-tabs").innerHTML, /album-guide.*latest-uploads.*upload-folders.*uploaded/s);
+  p.nodes.get("#browse-search").value = "two";
+  await p.run('loadBrowse()');
+  assert.equal(p.run('browseView.total'), 1);
+  p.run('browseContinuous().setEnabled(true); renderBrowse()');
+  assert.equal(p.nodes.get("#browse-pagination").innerHTML, "");
+  assert.equal(p.requests.length, calls);
+});
+
+test("Latest uploads keeps day headings on paged lists and groups across continuous batches", async () => {
+  const p = page(); await settle();
+  p.run(`useLocal(Array.from({length:65}, (_, i) => ({id:String(i + 1), name:"Album " + i,
+    artist:"Artist", tracks:[{id:String(i + 100), title:"Song", uploaded_on:"2026-11-28"}]})), "demo");
+    state.mode = "live"; showBrowse("latest-uploads");`);
+  const calls = p.requests.length;
+  await p.click({"[data-browse-page]":{dataset:{browsePage:"1"}}});
+  assert.equal(p.run("browseView.page"), 1);
+  assert.equal((p.nodes.get("#browse-list").innerHTML.match(/row-title/g) || []).length, 24);
+  assert.match(p.nodes.get("#browse-list").innerHTML, /28 November 2026/);
+  p.run('browseContinuous().setEnabled(true); browseView.page = 0; renderBrowse()');
+  assert.match(p.nodes.get("#browse-pagination").innerHTML, /Showing 60 of 65/);
+  await p.run("browseContinuous().more()");
+  assert.equal(p.run("browseContinuous().count"), 65);
+  assert.equal(p.nodes.get("#browse-pagination").innerHTML, "");
+  assert.doesNotMatch(p.run("latestUploadList(browseView.rows.slice(60))"), /library-section-row/);
+  assert.equal(p.requests.length, calls);
+});
+
 test("browse: one card for every label group, Years with decade sections, and no separate Decades tab", async () => {
   const p = page(); await settle();
   p.run('showBrowse("years")'); await settle();
   const html = p.nodes.get("#browse-list").innerHTML;
   assert.match(html, /class="library-section browse-decade-section" data-section="2010s"><span>2010s<\/span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="2010" data-browse-label="2010s">Explore the 2010s →<\/button>/);
   assert.equal((html.match(/browse-decade-section/g) || []).length, p.json('new Set(browseView.rows.map(browseYearDecade)).size'), "One section per decade");
-  assert.match(html, /<strong>2011<\/strong><span class="browse-card-meta">1 album · 10 tracks<\/span>/);
+  assert.match(html, /<strong>2011<\/strong><span class="browse-card-meta">1 album<\/span>/);
   const tabs = p.nodes.get("#browse-tabs").innerHTML;
   assert.doesNotMatch(tabs, /data-section-tab="decades"/);
   assert.match(tabs, /data-section-tab="years" aria-current="page">Years</);
@@ -15605,7 +15739,9 @@ test("playlists: one New menu, a paused imports chip only when there are some, a
   assert.doesNotMatch(html, /data-csv-paused/, "No paused imports, no chip");
   paused = [{id: "a", state: "paused"}, {id: "b", state: "paused"}, {id: "c", state: "submitted"}];
   p.run("forgetPausedImportCount(); renderPlaylistPage(collectionsView.data)"); await settle();
-  assert.match(p.nodes.get("#collections-page").innerHTML, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button>/);
+  html = p.nodes.get("#collections-page").innerHTML;
+  assert.doesNotMatch(html, /<p>\d+ (?:playlist|folder)/);
+  assert.match(html, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button><\/div>\s*<div class="toolbar playlist-catalogue-toolbar">/);
   const posts = p.requests.filter(r => r.options?.method === "POST" && !r.url.includes("/api/playlist-import/paused")).length;
   assert.equal(posts, 0);
   p.run('showCollections("playlists", "81")'); await settle();
@@ -15630,4 +15766,44 @@ test("page menus open on their button, close again and return focus on Escape", 
   assert.equal(attributes["aria-expanded"], "false");
   assert.equal(toggle.focused, true, "Escape returns focus to the button");
   p.run("setPageMenu({nextElementSibling: {classList: {contains: () => false}}}, true)");
+});
+
+test('player shuffle preserves the current occurrence and explicit Play next, then restores upcoming order', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2"), null, true); Math.random = () => 0; audio.currentTime = 27');
+  const before = p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])');
+  const source = p.nodes.get('#audio').src;
+  const shuffle = p.nodes.get('#player-shuffle');
+  await shuffle.emit('click');
+  assert.equal(shuffle.getAttribute('aria-pressed'), 'true');
+  const mixed = p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])');
+  assert.notDeepEqual(mixed, before);
+  assert.deepEqual(mixed[0], before[0]);
+  before.forEach((entry, i) => { if (entry[1]) assert.deepEqual(mixed[i], entry); });
+  await shuffle.emit('click');
+  assert.equal(shuffle.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])'), before);
+  assert.equal(p.nodes.get('#audio').currentTime, 27);
+  assert.equal(p.nodes.get('#audio').src, source);
+});
+
+test('inline volume, repeat states and both sound entry points share current playback', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1"))');
+  const volume = p.nodes.get('#player-volume'), repeat = p.nodes.get('#player-repeat');
+  volume.value = '32';
+  await volume.emit('input', {target: volume});
+  assert.equal(p.nodes.get('#audio').volume, .32);
+  for (const mode of ['queue','track','none']) {
+    await repeat.emit('click');
+    assert.equal(repeat.dataset.mode, mode);
+    assert.equal(repeat.getAttribute('aria-pressed'), String(mode !== 'none'));
+  }
+  await p.nodes.get('#player-output').emit('click');
+  assert.equal(p.nodes.get('#audio-output-dialog').classList.contains('outputs-only'), true);
+  p.run('closePlaybackOutput()');
+  await p.nodes.get('#gapless-options').emit('click');
+  assert.equal(p.nodes.get('#audio-output-dialog').classList.contains('outputs-only'), false);
+  assert.equal(p.nodes.get('#audio-output-dialog').open, true);
+  assert.equal(p.nodes.get('#audio-volume').value, '32');
 });

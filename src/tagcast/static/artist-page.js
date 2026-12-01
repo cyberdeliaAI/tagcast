@@ -1,6 +1,6 @@
 "use strict";
 
-// The artist page: hero actions (Play all, Shuffle, Queue, Edit artist…) and the section tabs.
+// The artist page: hero actions (Play all, Shuffle, Queue, Edit albums…) and the section tabs.
 // It works on the album summaries and the existing queue functions; nothing here writes metadata.
 const artistPage = {tab: "albums", queueOpen: false};
 
@@ -23,12 +23,17 @@ function artistActionsHtml() {
     ${live() ? `<button type="button" class="button" data-artist-edit ${state.loading ? "disabled" : ""}>${TagcastI18n.html("artistPage.edit")}</button>` : ""}`;
 }
 
-function artistTabsHtml() {
-  const albums = artistPageAlbums(), tracks = albums.reduce((sum, album) => sum + (album.track_count || 0), 0);
-  const tab = (key, label, count) => `<button type="button" role="tab" class="artist-tab" data-artist-tab="${key}" aria-selected="${artistPage.tab === key}">${TagcastI18n.html(label)}${count === undefined || count === null ? "" : ` <span class="artist-tab-count">${TagcastI18n.number(count)}</span>`}</button>`;
-  const about = !$("#artist-biography").hidden, discover = !$("#artist-discover").hidden;
-  return tab("albums", "artistPage.tabs.albums", albums.length) + (live() ? tab("tracks", "artistPage.tabs.tracks", tracks) : "")
-    + (about ? tab("about", "artistPage.tabs.about") : "") + (discover ? tab("similar", "artistPage.tabs.similar") : "");
+function syncArtistTabs() {
+  const about = $("#artist-tab-about"), similar = $("#artist-tab-similar");
+  about.hidden = $("#artist-biography").hidden;
+  similar.hidden = $("#artist-discover").hidden;
+  if ((artistPage.tab === "about" && about.hidden) || (artistPage.tab === "similar" && similar.hidden)) {
+    artistPage.tab = "albums";
+  }
+  for (const key of ["albums", "about", "similar"]) {
+    $("#artist-tab-" + key).setAttribute("aria-selected", String(artistPage.tab === key));
+  }
+  document.body.dataset.artistTab = state.artist && state.screen === "albums" ? artistPage.tab : "";
 }
 
 function renderArtistPage() {
@@ -42,10 +47,11 @@ function renderArtistPage() {
     actions.innerHTML = html; actions.artistHtml = html;
     if (focused >= 0) actions.querySelectorAll("button")[focused]?.focus();
   }
-  if (!["albums", "about", "similar"].includes(artistPage.tab)) artistPage.tab = "albums";
-  const tabsHtml = artistTabsHtml();
-  if (tabs.innerHTML !== tabsHtml) tabs.innerHTML = tabsHtml;
-  document.body.dataset.artistTab = artistPage.tab;
+  const albums = artistPageAlbums();
+  $("#artist-tab-album-count").textContent = TagcastI18n.number(albums.length);
+  $("#artist-tab-track-count").textContent = TagcastI18n.number(albums.reduce((sum, album) => sum + (album.track_count || 0), 0));
+  $("#artist-tab-tracks").hidden = !live();
+  syncArtistTabs();
 }
 
 // Play all keeps release order; Shuffle plays the albums in a random order. The first album
@@ -79,9 +85,14 @@ function selectArtistTab(tab) {
     showTracks(0);
     return;
   }
+  if (artistPage.tab === "similar" && tab !== "similar") {
+    leaveArtistDiscover();
+    renderArtistDiscover();
+  }
   artistPage.tab = tab;
-  if (tab === "similar" && !$("#artist-discover").open) $("#artist-discover-toggle")?.click();
-  renderArtistPage();
+  syncArtistTabs();
+  if (artistPage.tab === "similar") openArtistDiscover();
+  syncHistory();
 }
 
 document.addEventListener("click", event => {
@@ -91,7 +102,7 @@ document.addEventListener("click", event => {
   else if (target.closest?.("[data-artist-queue]")) setArtistQueueMenu(!artistPage.queueOpen);
   else if (target.closest?.("[data-artist-enqueue]")) { queueArtistAlbums(target.closest("[data-artist-enqueue]").dataset.artistEnqueue === "next"); setArtistQueueMenu(false, true); }
   else if (target.closest?.("[data-artist-edit]")) openEditor(artistPageAlbums().flatMap(itemIds));
-  else if (target.closest?.("[data-artist-tab]")) selectArtistTab(target.closest("[data-artist-tab]").dataset.artistTab);
+  else if (target.closest?.("button[data-artist-tab]")) selectArtistTab(target.closest("[data-artist-tab]").dataset.artistTab);
   else if (target.closest?.("[data-biography-expand]")) {
     const button = target.closest("[data-biography-expand]"), box = button.closest(".artist-biography");
     const expanded = !box.classList.contains("expanded");
