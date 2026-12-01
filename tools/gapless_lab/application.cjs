@@ -145,11 +145,14 @@ async function run(id, sourceCase, mode) {
   return result;
  })()` .replace('result={id,','result={id:'+JSON.stringify(id)+',').replace('result={id,','result={id:'+JSON.stringify(id)+','));
  if(memoryTimer)clearInterval(memoryTimer);result.memory=memory;
- result.requests=active.requests;result.consoleErrors=errors;
- if(mode==='skip-next'){result.reusedPrepared=active.requests.filter(r=>r.id===2).length===1&&active.requests.filter(r=>r.id===3).length===1;result.pass &&= result.reusedPrepared;}
- fs.writeFileSync(path.join(output,id+'.json'),JSON.stringify(result,null,2));
+ result.requests=active.requests.slice();
+ if(mode==='skip-next'){result.reusedPrepared=result.requests.filter(r=>r.id===2).length===1&&result.requests.filter(r=>r.id===3).length===1;result.pass &&= result.reusedPrepared;}
  fs.writeFileSync(path.join(output,id+'.png'),(await win.webContents.capturePage()).toPNG());
- await win.webContents.executeJavaScript('stopPlayer()');win.destroy();win=null;console.log(JSON.stringify({id,pass:result.pass,error:result.error,observations:result.observations}));return result;
+ await win.webContents.executeJavaScript('stopPlayer()');win.destroy();win=null;
+ // Closing the window can still log messages. Both reports use the same final snapshot.
+ result.consoleErrors=errors.slice();
+ fs.writeFileSync(path.join(output,id+'.json'),JSON.stringify(result,null,2));
+ console.log(JSON.stringify({id,pass:result.pass,error:result.error,observations:result.observations}));return result;
 }
 app.whenReady().then(async()=>{
  let exitCode=1;const results=[],report={schema:2,complete:false,expected:[],versions:process.versions,results};
