@@ -81,11 +81,12 @@ function renderGlobalSearch() {
   if (tab === "all") {
     const top = artists.find(person => foldText(person.name) === foldText(query)) || artists[0];
     const topAlbum = !top && albums[0];
+    const showArtistSection = artists.some(person => person !== top);
     const topCard = top ? `<div class="search-top-card">${avatar(top.name, top.image, "search-avatar large")}<button type="button" class="search-top-name" ${globalArtistButton(top)}>${escapeHtml(top.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.artist")}</span> ${escapeHtml(artistRoleText(top))}</p></div>`
       : topAlbum ? `<div class="search-top-card"><button type="button" class="search-top-album" data-album="${escapeHtml(topAlbum.id)}">${cover(topAlbum, true)}</button><button type="button" class="search-top-name" data-album="${escapeHtml(topAlbum.id)}">${escapeHtml(topAlbum.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.album")}</span> ${escapeHtml(albumArtistsText(topAlbum))}</p></div>` : "";
     body = `<div class="search-top-row">${topCard ? `<section class="search-top"><h2>${TagcastI18n.html("search.topResult")}</h2>${topCard}</section>` : ""}
       <section class="search-songs-section"><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.songs")}</h2>${songs.length > 5 ? showAll("songs") : ""}</div>${songs.length ? songList(songs.slice(0, 5)) : globalSearch.loading ? "" : `<p class="muted">${TagcastI18n.html("search.noSongs")}</p>`}</section></div>
-      ${artists.length ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.artists")}</h2>${artists.length > 6 ? showAll("artists") : ""}</div><div class="search-artists">${artists.slice(0, 6).map(globalArtistChip).join("")}</div></section>` : ""}
+      ${showArtistSection ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.artists")}</h2>${artists.length > 6 ? showAll("artists") : ""}</div><div class="search-artists">${artists.slice(0, 6).map(globalArtistChip).join("")}</div></section>` : ""}
       ${albums.length ? `<section><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.albums")} <span class="muted">${TagcastI18n.number(albums.length)}</span></h2>${albums.length > 6 ? showAll("albums") : ""}</div>${albumGrid(albums.slice(0, 6))}</section>` : ""}
       ${!artists.length && !albums.length && !songs.length && !globalSearch.loading ? `<p class="empty">${TagcastI18n.html("search.noResults", {query})}</p>` : ""}`;
   } else if (tab === "artists") {

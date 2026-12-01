@@ -15538,15 +15538,31 @@ test("search everything: one page with tabs, a top result, songs from the server
   assert.equal(p.nodes.get("#search-page").hidden, false);
   const html = p.nodes.get("#search-page").innerHTML;
   assert.match(html, /search-avatar large" aria-hidden="true"><img src="\/artist-150"[^>]+data-image-error="remove">PF</);
-  assert.match(html, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
+  assert.doesNotMatch(html, /class="search-artists"/);
+  assert.match(html, /data-search-tab="artists"[^>]*>Artists <span class="filter-chip-count">1</);
   assert.doesNotMatch(p.run('globalArtistChip({name: "Roy Harper", roles: new Set(["track"])})'), /<img/);
   assert.match(html, /Top result[\s\S]*data-browse-artist="Pink Floyd">Pink Floyd<\/button>/);
   assert.match(html, /data-search-tab="songs"[^>]*>Songs <span class="filter-chip-count">2<\/span>/);
   assert.match(html, /Have a Cigar[\s\S]*via album artist/, "A song found only through its album artist says so");
   assert.doesNotMatch(html.split("Have a Cigar")[0], /via album artist/);
+  await p.click({"[data-search-tab]": {dataset: {searchTab: "artists"}}});
+  assert.match(p.nodes.get("#search-page").innerHTML, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
   await p.click({"[data-search-tab]": {dataset: {searchTab: "songs"}}});
   assert.doesNotMatch(p.nodes.get("#search-page").innerHTML, /Top result/);
   assert.match(p.nodes.get("#search-page").innerHTML, /aria-current="page">Songs/);
+});
+
+test("search overview shows the artist section for multiple matches and keeps album-only top results", () => {
+  const p = page();
+  p.run(`state.albums = ["Echo Group", "Echo Trio"].map((artist, index) => ({
+    ...state.albums[0], id: String(index + 1), artist, name: "Northern Skies " + index
+  })); showGlobalSearch("echo")`);
+  const overview = p.nodes.get("#search-page").innerHTML;
+  assert.match(overview, /class="search-artists"[^]*data-browse-artist="Echo Group"[^]*data-browse-artist="Echo Trio"/);
+  p.run('showGlobalSearch("Northern Skies")');
+  const albumOnly = p.nodes.get("#search-page").innerHTML;
+  assert.match(albumOnly, /class="search-top-album"/);
+  assert.doesNotMatch(albumOnly, /class="search-artists"/);
 });
 
 test("up next: queued tracks move around the current track, which stays playing; Clear sits in the ••• menu", async () => {
