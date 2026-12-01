@@ -16,13 +16,18 @@ function globalSearchMatches(words, ...values) {
 // from the songs found and the album details already in memory.
 function globalSearchArtists(words) {
   const people = new Map();
-  const add = (name, role) => {
+  const add = (name, role, group) => {
     if (!name || !globalSearchMatches(words, name)) return;
     const key = foldText(name);
     if (!people.has(key)) people.set(key, {name, roles: new Set(), albums: 0});
-    people.get(key).roles.add(role);
+    const person = people.get(key);
+    person.roles.add(role);
+    if (group) {
+      person.albums += group.count;
+      if (group.image && person.name === name) person.image = group.image;
+    }
   };
-  for (const [name, group] of artistGroups()) { add(name, "album"); const entry = people.get(foldText(name)); if (entry) entry.albums = group.count; }
+  for (const [name, group] of artistGroups()) add(name, "album", group);
   for (const track of globalSearch.tracks) {
     add(track.artist, "track");
     for (const performer of track.performers || []) add(performer.name, "track");
@@ -45,7 +50,7 @@ function globalArtistButton(person) {
   return person.roles.has("album") ? `data-browse-artist="${escapeHtml(person.name)}"` : `data-global-search-songs="${escapeHtml(person.name)}"`;
 }
 function globalArtistChip(person) {
-  return `<button type="button" class="search-artist" ${globalArtistButton(person)}><span class="search-avatar" aria-hidden="true">${escapeHtml(nameInitials(person.name))}</span><span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(artistRoleText(person))}</small></span></button>`;
+  return `<button type="button" class="search-artist" ${globalArtistButton(person)}>${avatar(person.name, person.image, "search-avatar")}<span><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(artistRoleText(person))}</small></span></button>`;
 }
 function globalSongRow(track, words) {
   const viaAlbumArtist = !globalSearchMatches(words, track.title, track.artist, ...(track.performers || []).map(p => p.name), ...(track.composers || []), track.album);
@@ -76,7 +81,7 @@ function renderGlobalSearch() {
   if (tab === "all") {
     const top = artists.find(person => foldText(person.name) === foldText(query)) || artists[0];
     const topAlbum = !top && albums[0];
-    const topCard = top ? `<div class="search-top-card"><span class="search-avatar large" aria-hidden="true">${escapeHtml(nameInitials(top.name))}</span><button type="button" class="search-top-name" ${globalArtistButton(top)}>${escapeHtml(top.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.artist")}</span> ${escapeHtml(artistRoleText(top))}</p></div>`
+    const topCard = top ? `<div class="search-top-card">${avatar(top.name, top.image, "search-avatar large")}<button type="button" class="search-top-name" ${globalArtistButton(top)}>${escapeHtml(top.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.artist")}</span> ${escapeHtml(artistRoleText(top))}</p></div>`
       : topAlbum ? `<div class="search-top-card"><button type="button" class="search-top-album" data-album="${escapeHtml(topAlbum.id)}">${cover(topAlbum, true)}</button><button type="button" class="search-top-name" data-album="${escapeHtml(topAlbum.id)}">${escapeHtml(topAlbum.name)}</button><p><span class="pill">${TagcastI18n.html("search.result.album")}</span> ${escapeHtml(albumArtistsText(topAlbum))}</p></div>` : "";
     body = `<div class="search-top-row">${topCard ? `<section class="search-top"><h2>${TagcastI18n.html("search.topResult")}</h2>${topCard}</section>` : ""}
       <section class="search-songs-section"><div class="search-section-head"><h2>${TagcastI18n.html("search.tab.songs")}</h2>${songs.length > 5 ? showAll("songs") : ""}</div>${songs.length ? songList(songs.slice(0, 5)) : globalSearch.loading ? "" : `<p class="muted">${TagcastI18n.html("search.noSongs")}</p>`}</section></div>

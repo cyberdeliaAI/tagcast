@@ -564,9 +564,9 @@ function thumb(album) {
   return `<span class="thumb" style="--cover-color:${album.color}">${art}<span>${escapeHtml(initials(album.artist))}</span></span>`;
 }
 
-function avatar(name, image) {
+function avatar(name, image, variant = "") {
   const img = image ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
-  return `<span class="artist-avatar">${img}${escapeHtml(initials(name))}</span>`;
+  return `<span class="artist-avatar${variant ? " " + variant : ""}" aria-hidden="true">${img}${escapeHtml(initials(name))}</span>`;
 }
 
 function artistGroups() {

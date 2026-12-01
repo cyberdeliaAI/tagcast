@@ -15531,11 +15531,15 @@ test("search everything: one page with tabs, a top result, songs from the server
       {id: "102", album_id: "1", title: "Have a Cigar", artist: "Roy Harper", composers: [], album: "Wish You Were Here", length: 308}]} : {state: "checking"}};
   });
   p.run('state.mode = "live"');
+  p.run('state.albums = state.albums.map(a => a.artist === "Pink Floyd" ? {...a, artist_image: "/artist-150"} : a)');
   p.run('showGlobalSearch("pink floyd")'); await settle();
   assert.equal(p.location.hash, "#/search/pink%20floyd");
   assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd"]);
   assert.equal(p.nodes.get("#search-page").hidden, false);
   const html = p.nodes.get("#search-page").innerHTML;
+  assert.match(html, /search-avatar large" aria-hidden="true"><img src="\/artist-150"[^>]+data-image-error="remove">PF</);
+  assert.match(html, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
+  assert.doesNotMatch(p.run('globalArtistChip({name: "Roy Harper", roles: new Set(["track"])})'), /<img/);
   assert.match(html, /Top result[\s\S]*data-browse-artist="Pink Floyd">Pink Floyd<\/button>/);
   assert.match(html, /data-search-tab="songs"[^>]*>Songs <span class="filter-chip-count">2<\/span>/);
   assert.match(html, /Have a Cigar[\s\S]*via album artist/, "A song found only through its album artist says so");
