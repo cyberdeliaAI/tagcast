@@ -313,6 +313,42 @@ function queueTracks(album, tracks = album.tracks) {
   });
 }
 
+// Keep occurrence order for the current queue. Added or removed tracks remain local to it.
+const unshuffledPositions = new WeakMap();
+function shuffleQueueEntries(entries) {
+  entries.forEach((entry, index) => unshuffledPositions.set(entry, index));
+  for (let i = entries.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [entries[i], entries[j]] = [entries[j], entries[i]];
+  }
+}
+
+function canShuffleUpcoming() {
+  let available = 0;
+  for (let i = player.index + 1; i < player.queue.length; i++) {
+    if (!player.queue[i].upNext && ++available === 2) return true;
+  }
+  return false;
+}
+
+function togglePlayerShuffle() {
+  if (!live() || !localPlaybackAllowed() || !player.queue[player.index]) return;
+  const start = player.index + 1;
+  const upcoming = player.queue.slice(start).filter(entry => !entry.upNext);
+  if (!player.shuffle && upcoming.length < 2) return;
+  if (player.shuffle) {
+    const rank = entry => unshuffledPositions.get(entry) ?? Infinity;
+    upcoming.sort((a, b) => rank(a) - rank(b));
+  } else shuffleQueueEntries(upcoming);
+  let next = 0;
+  for (let i = start; i < player.queue.length; i++) {
+    if (!player.queue[i].upNext) player.queue[i] = upcoming[next++];
+  }
+  player.shuffle = !player.shuffle;
+  markPlaying();
+}
+$("#player-shuffle").addEventListener("click", togglePlayerShuffle);
+
 function playTracks(album, startId, shuffle = false, options = {}) {
   if (!live() || !album.tracks.length) return;
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) { toast(TagcastI18n.text("player.queue.useDevices")); return; }
@@ -321,10 +357,7 @@ function playTracks(album, startId, shuffle = false, options = {}) {
   player.shuffle = shuffle;
   player.queue = queueTracks(album);
   if (typeof gaplessAlbumQueue === "function") gaplessAlbumQueue(player.queue, !shuffle && !options.random);
-  if (shuffle) for (let i = player.queue.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [player.queue[i], player.queue[j]] = [player.queue[j], player.queue[i]];
-  }
+  if (shuffle) shuffleQueueEntries(player.queue);
   player.index = shuffle ? 0 : Math.max(0, player.queue.findIndex(t => t.id === String(startId)));
   playCurrent();
 }
@@ -414,6 +447,8 @@ function renderCurrentPlayerTrack() {
   player.album = track.album; renderStreamQuality();
   $("#player").hidden = false; document.body.classList.add("has-player");
   $("#player-title").textContent = track.title;
+  $("#player-title").title = track.title;
+  $(".player-text").dataset.trackTitle = track.title;
   const artist = $("#player-artist"), album = $("#player-album");
   artist.textContent = player.album.artist; artist.title = player.album.artist;
   $("#player-additional-album-artists").innerHTML = albumArtistEntries(player.album).slice(1).map(a => ` · <button type="button" data-artist="${escapeHtml(a.name)}">${escapeHtml(a.name)}</button>`).join("");
@@ -424,8 +459,6 @@ function renderCurrentPlayerTrack() {
   renderPlayerTrackLabels();
   const art = $("#player-art");
   art.hidden = !player.album.artwork; if (player.album.artwork) art.src = player.album.artwork.replace(/-300$/, "-150");
-  $("#player-prev").disabled = player.index === 0;
-  $("#player-next").disabled = player.index >= player.queue.length - 1;
   markPlaying();
   if (typeof updateFavouriteControls === "function") updateFavouriteControls();
 }
@@ -453,6 +486,9 @@ function markPlaying() {
     row.classList.toggle("playing", playing);
     if (playing) row.setAttribute?.("aria-current", "true"); else row.removeAttribute?.("aria-current");
   }
+  const shuffle = $("#player-shuffle");
+  shuffle.disabled = !current || !live() || !localPlaybackAllowed() || (!player.shuffle && !canShuffleUpcoming());
+  shuffle.setAttribute("aria-pressed", String(player.shuffle));
   $("#player-prev").disabled = player.index <= 0;
   $("#player-next").disabled = player.index >= player.queue.length - 1;
   $("#player-queue-count").textContent = String(Math.max(0, player.queue.length - player.index - 1));
@@ -837,10 +873,9 @@ $("#player-close").addEventListener("click", stopPlayer);
 $("#queue-clear").addEventListener("click", stopPlayer);
 $("#up-next-clear").addEventListener("click", stopPlayer);
 $("#player-queue").addEventListener("click", () => showScreen("now-playing"));
-$("#player-cover-button").addEventListener("click", () => {
-  if (typeof nowPlayingPreferences !== "undefined" && nowPlayingPreferences.open === "page") showScreen("now-playing");
-  else setNowPlaying($("#now-playing-panel").hidden);
-});
+for (const id of ["#player-cover-button", "#player-title"]) {
+  $(id).addEventListener("click", () => showScreen("now-playing"));
+}
 $("#now-playing-close").addEventListener("click", () => { closeNowPlayingView(); });
 document.addEventListener("keydown", event => {
   if (!event.defaultPrevented && event.key === "Escape" && !$("#now-playing-panel").hidden && !document.querySelector("dialog[open]")) {
@@ -945,15 +980,13 @@ function streamQualityPill(track) {
 }
 
 // Repeat modes are fixed codes (also set by queue sync); only their labels are translated.
-const REPEAT_LABELS = {none: ["", "player.repeat.none"], queue: ["player.repeat.queueButton", "player.repeat.queue"],
-  track: ["player.repeat.trackButton", "player.repeat.track"]};
+const REPEAT_LABELS = {none: "player.repeat.none", queue: "player.repeat.queue", track: "player.repeat.track"};
 function renderRepeatButton() {
-  const button = $("#player-repeat"), labels = REPEAT_LABELS[player.repeat];
-  if (!labels) return;
-  button.textContent = labels[0] ? TagcastI18n.text(labels[0]) : "↻";
-  button.setAttribute("aria-label", TagcastI18n.text(labels[1]));
+  const button = $("#player-repeat"), label = TagcastI18n.text(REPEAT_LABELS[player.repeat]);
+  button.dataset.mode = player.repeat;
+  button.setAttribute("aria-label", label);
   button.setAttribute("aria-pressed", String(player.repeat !== "none"));
-  button.title = TagcastI18n.text("player.repeat.title");
+  button.title = label;
   renderVisualPlayerLabels();
 }
 renderRepeatButton();

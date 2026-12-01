@@ -270,7 +270,7 @@ test("English renders the existing wording, chooses plural forms and never reque
   assert.equal(i18n.text("player.queue.count", {count: 12}), "12 tracks");
   assert.equal(i18n.text("player.queue.added", {count: 1}), "Added 1 track to the queue.");
   assert.equal(i18n.text("player.queue.playingNext", {count: 3}), "Playing next: 3 tracks to the queue.");
-  assert.equal(i18n.text("playback.output.buttonTitleValue", {volume: "65%", output: "System default"}), "Volume: 65% · Output: System default");
+  assert.equal(i18n.text("playback.output.current", {output: "System default"}), "Current output: System default");
   assert.equal(i18n.text("player.queue.rowDetailsUpNext", {artist: "A", album: "B"}), "Up next · A · B");
   assert.equal(i18n.text("player.queue.heading", {count: 2}), "Play queue", "a count on an ordinary message is just a value");
   assert.equal(i18n.text("player.queue.count", {count: undefined}), "{{count}} tracks".replace("{{count}}", ""), "a missing count shows the general form, never the key");

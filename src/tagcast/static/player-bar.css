@@ -1,0 +1,77 @@
+/* The bar responds to its available width, including space taken by the sidebar. */
+#player {
+  container: playback-bar / inline-size;
+  display:block;
+  padding:10px 16px;
+  --bar-link:var(--palette-accent,var(--accent,#9edcef));
+  --bar-track:var(--palette-shell-line,#45545c);
+}
+body.has-player:not(.listening-page-open) main {padding-bottom:calc(var(--listening-player-height,100px) + 18px)}
+.player-bar-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(280px,38%) minmax(0,1fr);
+  gap:12px;
+  align-items:center;
+}
+#player .player-track {display:flex;grid-area:1/1;min-width:0;gap:12px}
+#player .player-cover-button {width:56px;height:56px;display:grid;place-items:center;overflow:hidden;border-radius:6px;background:var(--palette-shell-active,#344b3d);color:var(--palette-shell-muted,#b2c8bc)}
+#player #player-art {width:100%;height:100%;object-fit:cover}
+.player-art-placeholder {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#player-art:not([hidden])+.player-art-placeholder {display:none}
+.transport-icon {width:18px;height:18px;fill:currentColor}
+#player .player-track .player-text {flex:0 1 auto;min-width:0;width:auto;position:relative;font-size:14px}
+#player-title {font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;text-align:start;display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+.player-text:has(#player-title:focus-visible)::after {content:attr(data-track-title);position:absolute;bottom:100%;left:0;padding:4px 8px;background:var(--sidebar);color:inherit;border:1px solid var(--bar-track);border-radius:4px;width:max-content;max-width:min(400px,80vw);z-index:2}
+#player .player-meta {min-width:0;overflow:hidden;font-size:13px}
+#player-rating-slot .player-favourite:not([aria-pressed="true"]) {color:var(--palette-shell-muted,#b2c8bc)}
+#player-rating-slot {flex:none}
+#player #player-transport {grid-area:1/2;width:100%;max-width:none;min-width:0;display:grid;gap:2px;justify-items:center}
+#gapless-transport {display:contents}
+.player-buttons,.player-tools {display:flex;flex:none;align-items:center;gap:5px}
+#player .player-buttons>.player-button,#player .player-tools>.player-button {min-width:30px;width:30px;height:34px;padding:0;display:inline-grid;place-items:center}
+#player .player-buttons>#gapless-play {width:40px;height:40px;min-width:40px;border-radius:50%;font-size:18px;background:var(--palette-primary,#52745a);color:var(--palette-primary-ink,#fff)}
+#player-shuffle svg,#player-repeat svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#player :is(#player-repeat,#player-shuffle) {position:relative}
+#player :is(#player-repeat,#player-shuffle)[aria-pressed="true"] {color:var(--bar-link);background:transparent}
+#player :is(#player-repeat,#player-shuffle)[aria-pressed="true"]::after {content:"";position:absolute;bottom:1px;width:4px;height:4px;border-radius:50%;background:currentColor}
+#player-repeat span {display:none}
+#player-repeat[data-mode="track"] span {display:block;position:absolute;align-self:center;justify-self:center;font-size:8px;font-weight:bold}
+#player .transport-timeline {width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+#gapless-time {display:none}
+#transport-current,#transport-total {display:block}
+#player .player-actions {grid-area:1/3;justify-self:end;max-width:100%;display:flex;align-items:center;gap:7px}
+#player #gapless-options {min-width:0;max-width:165px;border:1px solid var(--bar-track);border-radius:14px;color:inherit;background:transparent;font:inherit;font-size:11px;line-height:18px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#gapless-options:hover,#player-title:hover {text-decoration:underline}
+#player-quality:not([hidden]):not(:empty)+.quality-fallback {display:none}
+#player .player-tools>#player-close {margin-inline-start:5px;padding-inline-start:8px;border-inline-start:1px solid var(--bar-track);border-radius:0}
+#player input:is(#gapless-position,#player-volume) {
+  appearance:none;margin:0;height:22px;border:0;padding:0;cursor:pointer;
+  background:linear-gradient(to right,var(--bar-link) var(--filled,0%),var(--bar-track) var(--filled,0%)) center / 100% 4px no-repeat;
+}
+#player-volume {width:clamp(48px,6cqi,88px)}
+#player input:is(#gapless-position,#player-volume)::-webkit-slider-thumb {appearance:none;width:9px;height:9px;background:currentColor;color:var(--palette-shell-ink,#e6efe4);border:0;border-radius:50%}
+#player input:is(#gapless-position,#player-volume)::-moz-range-thumb {width:9px;height:9px;background:var(--palette-shell-ink,#e6efe4);border:0;border-radius:50%}
+#player :is(button,input):focus-visible {outline:2px solid var(--bar-link);outline-offset:2px}
+body.visual-player-open #player .player-track>:not(#player-rating-slot),body.visual-player-open #player .player-tools>#player-close {display:none}
+#audio-output-dialog.outputs-only :is(.audio-volume-controls,#audio-volume-note,#gapless-speed-field,h3) {display:none}
+@container playback-bar (max-width:1080px) {
+  #player .player-bar-layout {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px 6px}
+  #player .player-track {grid-area:1/1/2/-1}
+  #player .player-cover-button {width:48px;height:48px}
+  #player-rating-slot {margin-inline-start:auto}
+  #player #player-transport,#player .player-actions {display:contents}
+  #player .player-buttons {grid-area:2/2;justify-self:center}
+  #player .transport-timeline {grid-area:3/1/4/-1}
+  #player #gapless-options {grid-area:2/1;justify-self:start;max-width:100%}
+  #player .player-tools {grid-area:2/3;justify-self:end}
+  #player #player-sound,#player-volume {display:none}
+}
+@container playback-bar (max-width:430px) {
+  #player .player-buttons,#player .player-tools {gap:0}
+  #player .player-buttons>.player-button,#player .player-tools>.player-button {min-width:24px;width:24px}
+  #player .player-tools>#player-close {margin-inline-start:2px;padding-inline-start:3px}
+}
+@media(forced-colors:active) {
+  #player input:is(#gapless-position,#player-volume) {appearance:auto;background:revert}
+  #player input:is(#gapless-position,#player-volume)::-webkit-slider-thumb {appearance:auto}
+}

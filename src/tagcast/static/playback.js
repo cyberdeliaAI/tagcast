@@ -26,8 +26,10 @@ function playbackOutputName() {
 function renderPlaybackVolume() {
   const percent = Math.round((Number.isFinite(audio.volume) ? audio.volume : 1) * 100);
   const value = TagcastI18n.text(audio.muted ? "playback.volume.valueMuted" : "playback.volume.value", {percent});
-  $("#player-output").title = TagcastI18n.text("playback.output.buttonTitleValue", {volume: value, output: playbackOutputName()});
-  $("#player-output").setAttribute("aria-label", TagcastI18n.text("playback.output.buttonValue", {volume: value}));
+  const slider = $("#player-volume");
+  slider.value = String(audio.muted ? 0 : percent);
+  slider.style.setProperty("--filled", slider.value + "%");
+  slider.setAttribute("aria-valuetext", value);
   $("#audio-volume").value = String(percent);
   $("#audio-volume").setAttribute("aria-valuetext", value);
   $("#audio-volume-value").textContent = TagcastI18n.text("playback.volume.value", {percent});
@@ -40,7 +42,7 @@ function renderPlaybackVolume() {
 TagcastI18n.subscribe(() => renderPlaybackOutput());
 
 function changePlaybackVolume(value) {
-  if (!$("#audio-output-dialog").open || !systemPlaybackTrack()) return;
+  if (!systemPlaybackTrack()) return;
   const percent = Number(value);
   if (!Number.isFinite(percent)) return;
   const volume = Math.max(0, Math.min(100, percent)) / 100;
@@ -54,8 +56,11 @@ function changePlaybackVolume(value) {
 
 function renderPlaybackOutput() {
   const name = playbackOutputName(), capabilities = playbackOutputCapabilities();
+  $("#player-output").title = TagcastI18n.text("playback.output.current", {output: name});
   renderPlaybackVolume();
-  if (!$("#audio-output-dialog").open) return;
+  const dialog = $("#audio-output-dialog");
+  if (!dialog.open) return;
+  $("#audio-output-title").textContent = TagcastI18n.text(dialog.classList.contains("outputs-only") ? "playback.output.heading" : "playback.dialog.heading");
   $("#audio-output-current").textContent = TagcastI18n.text("playback.output.current", {output: name});
   const choices = playbackOutput.devices.filter(device => device.deviceId !== "default");
   const selected = audio.sinkId || "";
@@ -92,16 +97,22 @@ async function refreshPlaybackOutputs() {
   renderPlaybackOutput();
 }
 
-function openPlaybackOutput() {
+function openPlaybackOutput(outputsOnly = false) {
   if (!systemPlaybackTrack() || document.querySelector("dialog[open]")) return;
   closeQueueActions();
   playbackOutput.focus = document.activeElement;
   playbackOutput.opened += 1;
   $("#audio-output-error").textContent = "";
+  const dialog = $("#audio-output-dialog");
+  dialog.classList.toggle("outputs-only", outputsOnly);
   $("#audio-output-dialog").showModal();
-  $("#player-output").setAttribute("aria-expanded", "true");
+  $("#gapless-options").setAttribute("aria-expanded", String(!outputsOnly));
+  $("#player-output").setAttribute("aria-expanded", String(outputsOnly));
   renderPlaybackOutput();
-  $("#audio-volume").focus();
+  if (outputsOnly) {
+    const target = ["#audio-output-choose", "#audio-output-airplay", "#audio-output-close"].find(id => !$(id).hidden);
+    $(target).focus();
+  } else $("#audio-volume").focus();
   refreshPlaybackOutputs(); // No microphone permission or automatic device selection.
 }
 
@@ -112,6 +123,7 @@ function closePlaybackOutput(restoreFocus = true) {
   if (typeof closeHelp === "function") closeHelp(false);
   $("#audio-output-dialog").close();
   $("#player-output").setAttribute("aria-expanded", "false");
+  $("#gapless-options").setAttribute("aria-expanded", "false");
   if (restoreFocus) ($("#player").hidden ? $("#home") : playbackOutput.focus || $("#player-output")).focus();
 }
 
@@ -148,7 +160,8 @@ async function changePlaybackOutput(choose, id = "") {
   }
 }
 
-$("#player-output").addEventListener("click", openPlaybackOutput);
+$("#player-output").addEventListener("click", () => openPlaybackOutput(true));
+$("#player-volume").addEventListener("input", event => changePlaybackVolume(event.target.value));
 $("#audio-volume").addEventListener("input", event => changePlaybackVolume(event.target.value));
 $("#audio-mute").addEventListener("click", () => {
   if (!$("#audio-output-dialog").open || !systemPlaybackTrack()) return;

@@ -7,8 +7,6 @@ function storedNowPlayingChoice(key, choices, fallback) {
   catch { return fallback; }
 }
 const nowPlayingPreferences = {
-  open: storedNowPlayingChoice("tagcast-now-playing-open", ["page", "panel"], "page"),
-  transport: storedNowPlayingChoice("tagcast-player-transport", ["compact", "spacious"], "spacious"),
   meter: storedNowPlayingChoice("tagcast-now-playing-meter", ["off", "spectrum", "vu"], "off"),
 };
 const nowPlayingPresentation = {page: false, ratings: $("#player-ratings"), sound: $("#player-output"),
@@ -16,10 +14,7 @@ const nowPlayingPresentation = {page: false, ratings: $("#player-ratings"), soun
 
 function nowPlayingSettings() {
   const select = (id, value, choices) => `<select id="${id}">${choices.map(([key, label]) => `<option value="${key}" ${value === key ? "selected" : ""}>${TagcastI18n.html(label)}</option>`).join("")}</select>`;
-  return `<div class="listening-settings"><label>${TagcastI18n.html("listening.settings.open")} ${select("now-playing-open", nowPlayingPreferences.open, [["page", "listening.settings.page"], ["panel", "listening.settings.panel"]])}</label>
-    <label>${TagcastI18n.html("listening.settings.transport")} ${select("player-transport-style", nowPlayingPreferences.transport, [["compact", "listening.settings.compact"], ["spacious", "listening.settings.spacious"]])}</label>
-    <label>${TagcastI18n.html("listening.settings.meter")} ${select("now-playing-meter", nowPlayingPreferences.meter, [["off", "visualizer.mode.off"], ["spectrum", "listening.settings.spectrum"], ["vu", "listening.settings.vu"]])}</label>
-    <p class="muted">${TagcastI18n.html("listening.settings.note")}</p></div>`;
+  return `<div class="listening-settings"><label>${TagcastI18n.html("listening.settings.meter")} ${select("now-playing-meter", nowPlayingPreferences.meter, [["off", "visualizer.mode.off"], ["spectrum", "listening.settings.spectrum"], ["vu", "listening.settings.vu"]])}</label></div>`;
 }
 
 function listeningEmptyState() {
@@ -189,9 +184,7 @@ function drawListeningMeter(dt, channels, levels) {
 }
 
 document.addEventListener("change", event => {
-  const choices = {"now-playing-open": ["open", ["page", "panel"], "tagcast-now-playing-open"],
-    "player-transport-style": ["transport", ["compact", "spacious"], "tagcast-player-transport"],
-    "now-playing-meter": ["meter", ["off", "spectrum", "vu"], "tagcast-now-playing-meter"]};
+  const choices = {"now-playing-meter": ["meter", ["off", "spectrum", "vu"], "tagcast-now-playing-meter"]};
   const choice = choices[event.target?.id];
   if (!choice || !choice[1].includes(event.target.value)) return;
   nowPlayingPreferences[choice[0]] = event.target.value;
@@ -199,15 +192,13 @@ document.addEventListener("change", event => {
   applyNowPlayingPreferences();
 });
 function applyNowPlayingPreferences() {
-  document.documentElement.dataset.playerTransport = nowPlayingPreferences.transport;
-  gaplessControls.spacious = nowPlayingPreferences.transport === "spacious";
   gaplessRenderTransport();
   renderNowPlaying();
   applyVisualizer();
 }
 applyNowPlayingPreferences();
 
-// Keep the fixed listening workspace above either transport, including wrapped metadata.
+// Keep the fixed listening workspace above the player bar, including wrapped metadata.
 function updateListeningPlayerSize() {
   const bar = $("#player");
   document.documentElement.style.setProperty("--listening-player-height",

@@ -459,6 +459,8 @@ function page({hash = "", storage = {}, server = true, browserNavigator = {}, me
       if (!nodes.has(selector)) nodes.set(selector, element());
       return nodes.get(selector);
     }, querySelectorAll() { return []; }};
+  document.querySelector("#audio").hidden = true;
+  document.querySelector("#gapless-transport").hidden = false;
   document.querySelector("#sort").value = "artist";
   document.querySelector("#now-playing-panel").hidden = true;
   const window = {scrollY: 0, scrollTo({top}) { this.scrollY = top; },
@@ -5205,7 +5207,7 @@ test("MP3 stays on its original URL until the user seeks into a completed RAM co
   p.flushTimers(1000); await settle();
   assert.equal(audio.src,source); assert.equal(loads(),0);
   assert.equal(p.run('mp3BufferDuration()'),undefined);
-  p.run('gaplessControls.spacious=true;gaplessRenderTransport()');
+  p.run('gaplessRenderTransport()');
   assert.equal(p.nodes.get('#gapless-play').disabled,false);
   assert.equal(p.nodes.get('#gapless-position').disabled,true);
   assert.equal(p.nodes.get('#gapless-time').textContent,"0:03 / 3:00");
@@ -6649,8 +6651,8 @@ test("cover clicks preserve title and keyboard navigation while a double-click o
 
 test("player covers keep immediate actions without enlargement; the album viewer preserves audio", async () => {
   const p = livePage(); await settle();
-  p.run('const coverAlbum = state.details.get("1"); coverAlbum.artwork = "https://art.example/artwork/9-300"; playTracks(coverAlbum, "100"); nowPlayingPreferences.open = "panel"; setNowPlaying(false)');
-  const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), route = p.location.hash;
+  p.run('const coverAlbum = state.details.get("1"); coverAlbum.artwork = "https://art.example/artwork/9-300"; playTracks(coverAlbum, "100"); setNowPlaying(false)');
+  const source = p.nodes.get('#audio').src, queue = p.json('player.queue');
   await p.nodes.get('#player-cover-button').emit('click', {detail: 1});
   assert.equal(p.nodes.get('#now-playing-panel').hidden, false, 'One click opens Now playing immediately');
   const origin = p.nodes.get('#player-cover-button');
@@ -6668,7 +6670,7 @@ test("player covers keep immediate actions without enlargement; the album viewer
   assert.equal(p.run('coverLightbox.open'), false);
   assert.equal(p.nodes.get('#audio').src, source);
   assert.deepEqual(p.json('player.queue'), queue);
-  assert.equal(p.location.hash, route);
+  assert.equal(p.location.hash, "#/now-playing");
   p.run('openCoverLightbox({album: player.queue[player.index].album}); closeVisualPlayer()');
   assert.equal(p.run('coverLightbox.open'), false);
 });
@@ -11593,10 +11595,10 @@ test('gapless fallback failures are scoped to both quality and account session',
 test('gapless clock handles minutes, hours and unavailable durations',()=>{
  const p=page();assert.equal(p.run('gaplessClock(336)'), '5:36');assert.equal(p.run('gaplessClock(3745)'), '1:02:25');assert.equal(p.run('gaplessClock(NaN)'), '0:00');
 });
-test('gapless transport displays only the current track and restores native controls on fallback',async()=>{
+test('gapless transport displays only the current track and keeps the same controls on fallback',async()=>{
  const p=livePage({storage:{'tagcast-player-transport':'compact'}});await settle();p.run(`playTracks(state.details.get('1'));player.index=1;gaplessTrial.active={started:true,current:{entry:player.queue[1],start:145,end:481}};audio.currentTime=151;audio.duration=700;gaplessRenderTransport();`);
  assert.equal(p.nodes.get('#gapless-time').textContent,'0:06 / 5:36');assert.equal(p.nodes.get('#gapless-position').max,'336');assert.equal(p.nodes.get('#gapless-position').value,'6');assert.equal(p.nodes.get('#audio').hidden,true);assert.equal(p.nodes.get('#gapless-transport').hidden,false);
- p.run('gaplessTrial.active=null;gaplessRenderTransport()');assert.equal(p.nodes.get('#audio').hidden,false);assert.equal(p.nodes.get('#gapless-transport').hidden,true);
+ p.run('gaplessTrial.active=null;gaplessRenderTransport()');assert.equal(p.nodes.get('#audio').hidden,true);assert.equal(p.nodes.get('#gapless-transport').hidden,false);
 });
 test('gapless timeline previews a seek without moving audio and commits a relative track position',async()=>{
  const p=livePage();await settle();p.run(`playTracks(state.details.get('1'));gaplessTrial.active={started:true,current:{entry:player.queue[0],start:145,end:481}};audio.currentTime=150;gaplessRenderTransport();`);
@@ -11862,7 +11864,7 @@ test('production gapless-off playback uses the ordinary audio and retains seekin
  p.run('seekSystemPlayback(25)');assert.equal(identity.currentTime,25);
  p.run('step(1)');assert.equal(p.run('player.index'),1);assert.equal(p.run('gaplessTrial.active'),null);
  p.run('step(-1)');assert.equal(p.run('player.index'),0);assert.equal(identity.src,'/api/stream/100?quality=128');
- assert.equal(p.nodes.get('#audio'),identity);assert.equal(identity.hidden,false);assert.equal(p.run('gaplessDiagnostics.enabled'),false);
+ assert.equal(p.nodes.get('#audio'),identity);assert.equal(identity.hidden,true);assert.equal(p.run('gaplessDiagnostics.enabled'),false);
 });
 
 test('a damaged Original FLAC tail falls back once at the paused position after early playback', async () => {
@@ -12991,8 +12993,8 @@ test("interface language: English playback text keeps its exact existing wording
   assert.equal(p.nodes.get("#audio-output-current").textContent, "Current output: System default");
   assert.equal(p.nodes.get("#audio-mute").textContent, "Mute");
   assert.equal(p.nodes.get("#audio-volume-value").textContent, "65%");
-  assert.equal(p.nodes.get("#player-output").title, "Volume: 65% · Output: System default");
-  assert.equal(p.nodes.get("#player-output").getAttribute("aria-label"), "Volume and audio output: 65%");
+  assert.equal(p.nodes.get("#player-output").title, "Current output: System default");
+  assert.equal(p.nodes.get("#player-volume").getAttribute("aria-valuetext"), "65%");
   await p.nodes.get("#audio-mute").emit("click");
   assert.equal(p.nodes.get("#audio-volume").getAttribute("aria-valuetext"), "65%, muted");
   assert.equal(p.nodes.get("#audio-mute").textContent, "Unmute");
@@ -13353,10 +13355,8 @@ test("Now playing preferences retain the audio element, queued occurrences and m
   p.run('playTracks(state.details.get("1"))'); await settle();
   p.run('audio.currentTime = 37; editing = {draft: "untouched"}');
   const source = p.nodes.get('#audio').src, queue = p.json('player.queue'), requests = p.requests.length;
-  for (const [id, value] of [['player-transport-style','spacious'],['now-playing-meter','vu'],['now-playing-open','panel']]) {
-    await p.emitDocument('change', {target: {id, value, matches: () => false, closest: () => null}});
-  }
-  assert.equal(p.run('nowPlayingPreferences.transport'), 'spacious');
+  await p.emitDocument('change', {target: {id: 'now-playing-meter', value: 'vu', matches: () => false, closest: () => null}});
+  assert.equal(p.run('nowPlayingPreferences.meter'), 'vu');
   assert.equal(p.nodes.get('#audio').hidden, true);
   assert.equal(p.nodes.get('#audio').src, source);
   assert.equal(p.nodes.get('#audio').currentTime, 37);
@@ -13364,8 +13364,9 @@ test("Now playing preferences retain the audio element, queued occurrences and m
   assert.deepEqual(p.json('editing'), {draft: 'untouched'});
   assert.equal(p.requests.length, requests);
   await p.nodes.get('#player-cover-button').emit('click');
-  assert.equal(p.location.hash, '#/artists', 'side panel is still available without routing');
-  await p.nodes.get('#player-queue').emit('click');
+  assert.equal(p.location.hash, '#/now-playing');
+  p.history.back();
+  await p.nodes.get('#player-title').emit('click');
   assert.equal(p.location.hash, '#/now-playing');
   p.history.back();
   assert.equal(p.location.hash, '#/artists');
@@ -13426,12 +13427,11 @@ test("the empty listening state follows all six languages without changing playb
   }
 });
 
-test("stored presentation choices are restored and cannot hide the pinned navigation", async () => {
-  const p = page({storage: {'tagcast-player-transport':'spacious','tagcast-now-playing-meter':'spectrum',
+test("old compact and cover preferences yield to the responsive player while the saved meter is restored", async () => {
+  const p = page({storage: {'tagcast-player-transport':'compact','tagcast-now-playing-meter':'spectrum',
     'tagcast-now-playing-open':'panel','tagcast-sidebar':JSON.stringify({hidden:['player-queue']})}});
   await settle();
-  assert.equal(p.run('nowPlayingPreferences.transport'), 'spacious');
-  assert.equal(p.run('nowPlayingPreferences.open'), 'panel');
+  assert.doesNotMatch(p.run('nowPlayingSettings()'), /player-transport-style|now-playing-open/);
   assert.equal(p.run('nowPlayingPreferences.meter'), 'spectrum');
   assert.equal(p.run('sidebarLayout.hidden.includes("player-queue")'), false);
   assert.equal(p.run('SIDEBAR_ITEMS.find(([id]) => id === "player-queue")[2]'), true, "Now playing is a required Listen item");
@@ -13441,7 +13441,7 @@ test("stored presentation choices are restored and cannot hide the pinned naviga
 test("spacious ordinary playback seeks only the track where the drag started, including Repeat", async () => {
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1"))'); await settle();
-  p.run('nowPlayingPreferences.transport="spacious"; audio.duration=240; audio.currentTime=30; applyNowPlayingPreferences()');
+  p.run('audio.duration=240; audio.currentTime=30; applyNowPlayingPreferences()');
   assert.equal(p.nodes.get('#gapless-position').disabled, false);
   await p.nodes.get('#gapless-position').emit('pointerdown');
   assert.ok(p.run('gaplessControls.draft'));
@@ -13461,9 +13461,8 @@ test("spacious ordinary playback seeks only the track where the drag started, in
   assert.equal(p.nodes.get('#audio').paused, true);
   await p.nodes.get('#gapless-play').emit('click');
   assert.equal(p.nodes.get('#audio').paused, false);
-  p.run('nowPlayingPreferences.transport="compact"; applyNowPlayingPreferences()');
-  assert.equal(p.nodes.get('#audio').hidden, false);
-  assert.equal(p.nodes.get('#gapless-transport').hidden, true);
+  assert.equal(p.nodes.get('#audio').hidden, true);
+  assert.equal(p.nodes.get('#gapless-transport').hidden, false);
 });
 
 test("the listening page retains occurrence-bound queue removal and stops on an empty queue", async () => {
@@ -13485,7 +13484,7 @@ test("the listening page retains occurrence-bound queue removal and stops on an 
 
 test("spacious controls leave loading on a media error and recover on the next ready track", async () => {
   const p = livePage(); await settle();
-  p.run('playTracks(state.details.get("1")); nowPlayingPreferences.transport="spacious"; audio.duration=NaN; applyNowPlayingPreferences()');
+  p.run('playTracks(state.details.get("1")); audio.duration=NaN; applyNowPlayingPreferences()');
   assert.equal(p.nodes.get('#transport-current').textContent, 'Preparing…');
   assert.equal(p.nodes.get('#gapless-position').disabled, true);
   p.run('audio.error={code:2}; gaplessRenderTransport()');
@@ -15683,4 +15682,44 @@ test("page menus open on their button, close again and return focus on Escape", 
   assert.equal(attributes["aria-expanded"], "false");
   assert.equal(toggle.focused, true, "Escape returns focus to the button");
   p.run("setPageMenu({nextElementSibling: {classList: {contains: () => false}}}, true)");
+});
+
+test('player shuffle preserves the current occurrence and explicit Play next, then restores upcoming order', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2"), null, true); Math.random = () => 0; audio.currentTime = 27');
+  const before = p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])');
+  const source = p.nodes.get('#audio').src;
+  const shuffle = p.nodes.get('#player-shuffle');
+  await shuffle.emit('click');
+  assert.equal(shuffle.getAttribute('aria-pressed'), 'true');
+  const mixed = p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])');
+  assert.notDeepEqual(mixed, before);
+  assert.deepEqual(mixed[0], before[0]);
+  before.forEach((entry, i) => { if (entry[1]) assert.deepEqual(mixed[i], entry); });
+  await shuffle.emit('click');
+  assert.equal(shuffle.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(p.json('player.queue.map(t => [t.id, Boolean(t.upNext)])'), before);
+  assert.equal(p.nodes.get('#audio').currentTime, 27);
+  assert.equal(p.nodes.get('#audio').src, source);
+});
+
+test('inline volume, repeat states and both sound entry points share current playback', async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1"))');
+  const volume = p.nodes.get('#player-volume'), repeat = p.nodes.get('#player-repeat');
+  volume.value = '32';
+  await volume.emit('input', {target: volume});
+  assert.equal(p.nodes.get('#audio').volume, .32);
+  for (const mode of ['queue','track','none']) {
+    await repeat.emit('click');
+    assert.equal(repeat.dataset.mode, mode);
+    assert.equal(repeat.getAttribute('aria-pressed'), String(mode !== 'none'));
+  }
+  await p.nodes.get('#player-output').emit('click');
+  assert.equal(p.nodes.get('#audio-output-dialog').classList.contains('outputs-only'), true);
+  p.run('closePlaybackOutput()');
+  await p.nodes.get('#gapless-options').emit('click');
+  assert.equal(p.nodes.get('#audio-output-dialog').classList.contains('outputs-only'), false);
+  assert.equal(p.nodes.get('#audio-output-dialog').open, true);
+  assert.equal(p.nodes.get('#audio-volume').value, '32');
 });

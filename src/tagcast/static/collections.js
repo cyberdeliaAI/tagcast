@@ -470,10 +470,7 @@ document.addEventListener("click", async event => {
       if (!current()) return;
       if (edit) return openPlaylistSave(rows, data);
       if (!rows.length || !localPlaybackAllowed()) return;
-      if (shuffle) for (let i = rows.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [rows[i], rows[j]] = [rows[j], rows[i]];
-      }
+      if (shuffle) shuffleQueueEntries(rows);
       player.shuffle = shuffle; player.queue = rows;
       player.index = play.hasAttribute("data-playlist-position") ? Math.max(0, (Number(play.dataset.playlistPosition) || 0) - (data.large ? data.offset : 0)) : 0;
       if (data.large && data.page_positions && play.hasAttribute("data-playlist-position")) player.index = Math.max(0, data.page_positions.indexOf(Number(play.dataset.playlistPosition)));
