@@ -410,6 +410,14 @@ body.has-trail .page-back{display:none}
 .page-menu .page-menu-danger{color:var(--danger,#c0392b)}
 #collections-page .toolbar{align-items:center;flex-wrap:wrap;gap:10px}
 #collections-page .toolbar .collection-search,#collections-page .toolbar .clearable-field{flex:1;min-width:220px}
+.playlist-catalogue-heading{flex-wrap:wrap}
+.playlist-catalogue-heading [data-csv-paused]{margin-inline-start:auto}
+#collections-page .playlist-catalogue-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-auto-rows:minmax(40px,auto);align-items:stretch}
+#collections-page .playlist-catalogue-toolbar .collection-search{min-width:0;height:100%}
+@media(max-width:540px){
+  .playlist-catalogue-toolbar>.clearable-search{grid-column:1/-1}
+  .playlist-catalogue-toolbar>.view-toggle{grid-column:2}
+}
 .collection-header{align-items:flex-end}
 .collection-header .collection-meta{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .collection-header .album-detail-actions{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}

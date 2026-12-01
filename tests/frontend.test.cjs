@@ -15616,7 +15616,8 @@ test("playlists: one New menu, a paused imports chip only when there are some, a
   assert.doesNotMatch(html, /data-csv-paused/, "No paused imports, no chip");
   paused = [{id: "a", state: "paused"}, {id: "b", state: "paused"}, {id: "c", state: "submitted"}];
   p.run("forgetPausedImportCount(); renderPlaylistPage(collectionsView.data)"); await settle();
-  assert.match(p.nodes.get("#collections-page").innerHTML, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button>/);
+  html = p.nodes.get("#collections-page").innerHTML;
+  assert.match(html, /class="filter-chip" data-csv-paused title="Paused imports…">2 paused imports<\/button><\/div>\s*<div class="toolbar playlist-catalogue-toolbar">/);
   const posts = p.requests.filter(r => r.options?.method === "POST" && !r.url.includes("/api/playlist-import/paused")).length;
   assert.equal(posts, 0);
   p.run('showCollections("playlists", "81")'); await settle();
