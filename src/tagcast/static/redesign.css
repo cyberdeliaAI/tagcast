@@ -272,7 +272,11 @@ body[data-artist-tab="similar"] #albums-page>:is(.toolbar,.results-line,#albums-
 /* The artist's albums need only Sort and Select: search, smart filters and cover size stay on Albums. */
 body.artist-view #albums-page>.toolbar>.search,body.artist-view #albums-browse-options,body.artist-view #albums-page .cover-size,body.artist-view #albums-page>.results-line #results-count{display:none}
 body.artist-view #pagination:empty{display:none}
-body.artist-view #albums-page>.toolbar{margin-top:0}
+body.artist-view #albums-page>.toolbar{--artist-control-height:40px;margin-block:0 6px;padding-block-end:10px}
+body.artist-view #albums-page>.toolbar :is(.browse-sort-button,#select-mode){min-height:var(--artist-control-height)}
+body.artist-view .album-view-controls .view-toggle button{min-height:calc(var(--artist-control-height) - 2px)}
+body.artist-view:not(.selecting) #albums-page>.album-actions:not(:has(>button:not([hidden]))){display:none}
+@media(max-width:760px){body.artist-view #albums-page>.toolbar{--artist-control-height:44px}}
 body.artist-view .album-toolbar-actions{margin-inline-start:0}
 body.artist-view #albums-sort-buttons{flex:1 1 auto}
 
