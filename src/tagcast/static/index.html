@@ -223,9 +223,12 @@
     </section>
     <section id="recently-played-page" hidden aria-label="Recently played" data-i18n-attr="aria-label=page.recentlyPlayed.region">
       <div class="page-intro"><div><div class="eyebrow" data-i18n="page.recentlyPlayed.eyebrow">YOUR IBROADCAST LISTENING</div><h1 data-i18n="page.recentlyPlayed.heading">Recently played<span>.</span></h1><p data-i18n="page.recentlyPlayed.intro">The recent tracks playlist from iBroadcast, including plays reported by your other devices. Most recent first; each track appears once.</p></div></div>
-      <p class="muted" data-i18n="page.recentlyPlayed.note">Checked when you open this page. Refresh to fetch the latest list. iBroadcast provides no play timestamps in this playlist.</p>
+      <div class="recently-played-note">
+        <p class="muted" data-i18n="page.recentlyPlayed.note">Checked when you open this page. Refresh to fetch the latest list. iBroadcast provides no play timestamps in this playlist.</p>
+        <button class="button small" id="recently-played-refresh" data-i18n="page.recentlyPlayed.refresh">Refresh from iBroadcast</button>
+      </div>
       <div class="toolbar"><div class="search search-with-clear"><span>⌕</span><input id="recently-played-search" maxlength="200" placeholder="Search recent tracks" aria-label="Search recently played" data-i18n-attr="placeholder=page.recentlyPlayed.searchPlaceholder;aria-label=page.recentlyPlayed.search"><button type="button" class="search-clear" data-search-clear="recently-played-search" aria-controls="recently-played-search" aria-label="Clear search" title="Clear search" data-i18n-attr="aria-label=common.clearSearch;title=common.clearSearch" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div><select id="recently-played-per-page" aria-label="Recent tracks per page" data-i18n-attr="aria-label=page.recentlyPlayed.perPage"><option value="50" data-i18n="page.perPage.size50">50 per page</option><option value="100" data-i18n="page.perPage.size100">100 per page</option><option value="200" data-i18n="page.perPage.size200">200 per page</option></select></div>
-      <div class="results-line"><span id="recently-played-results" role="status"></span><button class="button small" id="recently-played-refresh" data-i18n="page.recentlyPlayed.refresh">Refresh from iBroadcast</button></div>
+      <div class="results-line"><span id="recently-played-results" role="status"></span></div>
       <div id="recently-played-list"></div><div id="recently-played-pagination" class="pagination"></div>
     </section>
     <div id="albums-page" hidden>

@@ -157,6 +157,11 @@ body.list-page #albums-page .page-intro{justify-content:flex-start;align-items:b
 .album-view-controls{display:flex;align-items:stretch;gap:8px}
 .album-view-controls .view-toggle button{min-height:34px}
 .results-line{margin:14px 0 14px}
+.recently-played-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.recently-played-note p{flex:1 1 28rem;margin:0}
+#recently-played-refresh{margin-inline-start:auto}
+#recently-played-page>.toolbar{margin-block-end:0;padding-block-end:6px}
+#recently-played-page>.results-line{margin:4px 0 8px}
 
 /* Section headers and the jump index */
 .library-section{grid-column:1/-1;display:flex;align-items:center;gap:16px;margin:10px 0 -8px;font-size:22px;font-weight:700;line-height:1.2;color:var(--ink);scroll-margin-top:16px}
