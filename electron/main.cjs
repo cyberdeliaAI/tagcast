@@ -209,10 +209,25 @@ app.on("before-quit", event => {
   event.preventDefault();
   requestShutdown();
 });
-app.on("window-all-closed", () => app.quit());
+if (process.platform === "darwin") {
+  require("electron").autoUpdater.on("before-quit-for-update", () => {
+    if (!desktopUpdates?.finishing) return;
+    // Squirrel needs every window closed. The shutdown window normally vetoes close.
+    shutdownView.destroy();
+    window?.destroy();
+  });
+}
+app.on("window-all-closed", () => {
+  if (process.platform === "darwin" && desktopUpdates?.finishing) return;
+  app.quit();
+});
 if (!app.requestSingleInstanceLock()) { finished = true; app.quit(); }
 else {
-  app.on("second-instance", () => { if(stopping)shutdownView.show();else miniPlayer?.showMain(); });
+  app.on("second-instance", () => {
+    if (finished && !shutdownView.window) return;
+    if (stopping) shutdownView.show();
+    else miniPlayer?.showMain();
+  });
   app.whenReady().then(async () => {
     const sourceRoot = app.isPackaged ? null : path.resolve(__dirname, "..");
     backend = new Backend(backendCommand({packaged: app.isPackaged, resourcesPath: process.resourcesPath, sourceRoot, python: process.env.TAGCAST_PYTHON}),
