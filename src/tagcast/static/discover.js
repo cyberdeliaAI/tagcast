@@ -70,6 +70,8 @@ function renderArtistDiscover() {
   results.hidden = !opened || blocked;
   $("#artist-discover-refresh").textContent = TagcastI18n.text("discover.refresh");
   $("#artist-discover-refresh").disabled = blocked || Boolean(entry?.loading);
+  $("#artist-radio").hidden = !entry?.data?.albums.some(row => row.playable) || blocked;
+  $("#artist-radio").disabled = Boolean(entry?.preparingRadio);
   const intro = {lastfm: "discover.introLastfm", listenbrainz: "discover.introListenBrainz"};
   $("#artist-discover-intro").textContent = TagcastI18n.text(intro[entry?.data?.source] || "discover.intro", {artist: selection.name});
   const fallback = $("#artist-discover-fallback");
@@ -153,6 +155,76 @@ function openArtistDiscover() {
   else loadArtistDiscover();
 }
 $("#artist-discover-refresh").addEventListener("click", loadArtistDiscover);
+
+// Exhaust the selected albums before reshuffling. Yield small groups so long
+// listening sessions never need another discovery request or an ever-growing queue.
+function* artistRadioBatches(albums) {
+  let lastId = null;
+  while (true) {
+    const seen = new Set();
+    const pools = albums.map(album => {
+      const tracks = queueTracks(album).filter(track => {
+        if (seen.has(track.id)) return false;
+        seen.add(track.id);
+        return true;
+      });
+      shuffleQueueEntries(tracks);
+      return tracks;
+    }).filter(pool => pool.length);
+    if (!pools.length) return;
+    const first = pools[0];
+    if (first.at(-1).id === lastId && seen.size > 1) {
+      if (first.length === 1) pools.push(pools.shift());
+      else [first[0], first[first.length - 1]] = [first.at(-1), first[0]];
+    }
+    while (pools.some(pool => pool.length)) {
+      const batch = [];
+      for (let round = 0; round < 4; round++) {
+        for (const pool of pools) {
+          if (pool.length) batch.push(pool.pop());
+        }
+      }
+      lastId = batch.at(-1).id;
+      yield batch;
+    }
+  }
+}
+
+async function startArtistRadio() {
+  const selection = discoverSelection();
+  if (!selection || artistPage.tab !== "similar" || lastfmDiscoveryBlocked()) return;
+  if (!localPlaybackAllowed()) return toast(TagcastI18n.text("player.queue.useDevices"));
+  const key = discoverEntryKey(selection), entry = artistDiscover.entries.get(key);
+  const related = entry?.data?.albums.filter(row => row.playable);
+  const own = artistPageAlbums().filter(album => album.track_count > 0);
+  if (!own.length || !related?.length || entry.preparingRadio) return;
+  const seed = own[Math.floor(Math.random() * own.length)];
+  const groups = [...new Set([String(seed.id), ...related.map(row => row.id)])].map(shelfIds);
+  const details = state.details, request = artistDiscover.request;
+  cancelRandomPlay();
+  const epoch = ++player.epoch;
+  const current = () => live() && !state.loading && localPlaybackAllowed() && player.epoch === epoch
+    && request === artistDiscover.request && details === state.details && state.connection.playback_session === selection.session
+    && artistPage.tab === "similar" && state.screen === "albums" && state.artist === selection.name
+    && artistDiscover.entries.get(key) === entry;
+  entry.preparingRadio = true;
+  renderArtistDiscover();
+  try {
+    const ids = [...new Set(groups.flat())], discs = await albumDetails(ids);
+    if (!current()) return;
+    if (discs.length !== ids.length) throw playbackFailure("errors.player.album_unavailable");
+    const albums = groups.map(group => joinDiscs(group.map(id => details.get(id))));
+    const batches = artistRadioBatches(albums);
+    const first = batches.next();
+    if (first.done) throw playbackFailure("errors.player.album_empty");
+    startListeningQueue(first.value, false, batches);
+  } catch (error) { if (current()) toast(TagcastI18n.errorText(error)); }
+  finally {
+    entry.preparingRadio = false;
+    if (state.screen === "albums" && artistPage.tab === "similar") renderArtistDiscover();
+  }
+}
+$("#artist-radio").addEventListener("click", startArtistRadio);
 
 // Translation only repaints the visible, already-read results; no request or state change.
 TagcastI18n.subscribe(() => {

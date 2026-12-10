@@ -102,7 +102,10 @@ The application consists of a Python server and a plain JavaScript frontend.
   `empty-trash.js` owns the separate reviewed trash-emptying dialog; `trash.js` moves chosen tracks of the open album to iBroadcast's trash after a review;
   `artists.js` provides a searchable, paginated album artist grid using album
   summaries; `tracks.js` searches every track through `/api/tracks` (the demo
-  searches its own albums) and plays or opens a result. Editing remains in `app.js`, and `player.js` owns browser-local playback and the queue independently of the editor. `navigation.js` gives every page a hash address
+  searches its own albums) and plays or opens a result. Editing remains in `app.js`, and `player.js` owns browser-local playback and the queue independently of the editor.
+  `sound-processing.js` / `sound-processing.css` own the optional equalizer and ReplayGain levelling;
+  `worklets/sound-worklet.js` is their AudioWorklet module, loaded by the browser outside `index.html` (every
+  top-level `static/*.js` must be a page script). `navigation.js` gives every page a hash address
   (`#/track-artists`, `#/composers`, `#/genres`, `#/years`, `#/decades` and their group keys, `#/artists`, `#/artist/<name>`, `#/albums`, `#/album/<id>`, `#/tracks`, `#/favourites`, `#/overview`) and
   browser history; it loads last.
 - `static/i18n.js` (synchronous, right after `themes.js`; `themes.js` must not call it while loading) provides the `TagcastI18n` namespace;
@@ -919,6 +922,24 @@ their shared browsing/player state; a fast local response can otherwise race the
   observe independent channels through a splitter and never connect to the audio destination.
   VU uses RMS with a visual reference of -18 dBFS for 0 VU and 300 ms smoothing, not calibrated
   output loudness. Release the stereo tap when hidden/disabled and honour reduced motion.
+- Optional sound processing (`sound-processing.js`, `worklets/sound-worklet.js`) adds a 10-band equalizer,
+  imported AutoEQ / Equalizer APO parametric presets and ReplayGain levelling to the Sound dialog,
+  with matching Settings → Playback switches. Both are off by default and stored only in the
+  browser-local `tagcast-sound` (bands, extra gain, at most 12 presets of 20 PK/LSC/HSC filters);
+  validate it strictly and fall back to off. Only an explicit choice followed by playback routes the
+  same audio element through createMediaElementSource → AudioWorklet → destination, and only into a
+  running AudioContext; missing support, a held-back context or an output the graph cannot follow
+  keeps ordinary playback. Routing cannot be undone: turning both off leaves exact passthrough (gain 1,
+  no filters, limiter off) until reload. Volume, mute and speed stay on the element; captureStream
+  taps of the spectrum/meters stay independent. While routed, the chosen output also moves to
+  AudioContext.setSinkId (rolling the element back when that fails); without it, sink selection is
+  hidden, and AirPlay is unavailable. ReplayGain uses only the stored iBroadcast track `replay_gain`
+  (dB) carried in queue entries and `/api/queue-tracks` rows; missing values play at 0 dB, extra gain
+  is ±12 dB and the total is bounded. A linked lookahead limiter (−0.3 dBFS) runs whenever processing
+  is wanted. Custom bands get an automatic preamp from their highest boost; imported presets keep
+  their own. Chain changes crossfade or ramp over 512 samples; at gapless boundaries the next gain
+  follows shortly after the boundary. Preset text/files (64 KB) are parsed locally and never
+  fetched. No requests, audio downloads, metadata, queue or iBroadcast changes follow from this.
 - Playback goes through the local server, supports Range requests and does
   report no plays by default. Optional `record_plays` in Settings sends the documented
   `history` payload after more than ten seconds of actual listening, excluding pauses,

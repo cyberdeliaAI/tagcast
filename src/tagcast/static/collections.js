@@ -120,14 +120,19 @@ async function rateAlbum(ids, rating) {
   }
 }
 
-async function openAlbumPlaylist(id) {
+async function openAlbumPlaylist(id, cardTrigger = null) {
   if (!live() || state.loading || collectionsView.busy || document.querySelector("dialog[open]")) return;
-  const details = state.details, session = state.connection.playback_session;
-  const current = () => details === state.details && session === state.connection.playback_session
-    && live() && state.screen === "album" && albumView.id === id;
+  const details = state.details, session = state.connection.playback_session, screen = state.screen;
+  const request = ++playlistDraft.request;
+  const route = location.hash;
+  const current = () => request === playlistDraft.request && details === state.details
+    && session === state.connection.playback_session && live() && !state.loading && state.screen === screen
+    && (cardTrigger ? cardTrigger.isConnected && location.hash === route : screen === "album" && albumView.id === id);
   try {
-    await albumDetails(shelfIds(id));
-    if (current() && !document.querySelector("dialog[open]")) openPlaylistSave(queueTracks(playableAlbum(id)));
+    const ids = shelfIds(id), discs = await albumDetails(ids);
+    if (!current() || document.querySelector("dialog[open]")) return;
+    if (discs.length !== ids.length) throw playbackFailure("errors.player.album_unavailable");
+    openPlaylistSave(queueTracks(joinDiscs(discs)));
   } catch (error) { if (current()) toast(TagcastI18n.errorText(error)); }
 }
 

@@ -42,6 +42,9 @@ const HELP_TOPICS = {
   ]},
   "audio-output": {title: "help.audioOutput.title", scope: "#audio-output-dialog", steps: [
     ["help.audioOutput.volume.title", "help.audioOutput.volume.body", [".audio-volume-controls", "#audio-volume-note"]],
+    ["help.audioOutput.eq.title", "help.audioOutput.eq.body", ["#sound-eq-heading", "#sound-eq-enabled", "#sound-eq-preset", "#sound-eq-bands"]],
+    ["help.audioOutput.autoEq.title", "help.audioOutput.autoEq.body", ["#sound-eq-import"]],
+    ["help.audioOutput.gain.title", "help.audioOutput.gain.body", [".sound-gain-controls", "#sound-gain-track"]],
     ["help.audioOutput.destination.title", "help.audioOutput.destination.body", ["#audio-output-current"]],
     ["help.audioOutput.devices.title", "help.audioOutput.devices.body", [".audio-output-controls", "#audio-output-note"]],
     ["help.audioOutput.wireless.title", "help.audioOutput.wireless.body", ["#audio-output-airplay", "#audio-output-note"]],
@@ -110,6 +113,7 @@ const HELP_TOPICS = {
     ["help.settings.nowPlayingView.title", "help.settings.nowPlayingView.body", ["#player-view-mode"]],
     ["help.settings.nowPlayingLyrics.title", "help.settings.nowPlayingLyrics.body", ["#playback-lyrics-mode"]],
     ["help.settings.spectrum.title", "help.settings.spectrum.body", ["#player-visualizer-mode"]],
+    ["help.settings.sound.title", "help.settings.sound.body", ["#settings .sound-settings"]],
     ["help.settings.interface.title", "help.settings.interface.body", ["#settings [data-language-settings]"]],
     ["help.settings.sidebar.title", "help.settings.sidebar.body", ["#settings .sidebar-layout-settings"]],
     ["settings.category.library", "settings.category.libraryNote", ["#settings-multi-disc-info", "#apply-track-year-default"]],

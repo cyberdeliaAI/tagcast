@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="now-playing.css">
   <link rel="stylesheet" href="fullscreen-player.css">
   <link rel="stylesheet" href="music-visualizations.css">
+  <link rel="stylesheet" href="sound-processing.css">
   <link rel="stylesheet" href="browse-controls.css">
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="first-setup.css">
@@ -50,6 +51,7 @@
   <script src="playback-lyrics.js" defer></script>
   <script src="lyrics-import.js" defer></script>
   <script src="playback.js" defer></script>
+  <script src="sound-processing.js" defer></script>
   <script src="album.js" defer></script>
   <script src="album-info.js" defer></script>
   <script src="album-page.js" defer></script>
@@ -159,7 +161,7 @@
       <div class="sidebar-footer-actions">
         <div class="ibroadcast-branding"><a href="https://www.ibroadcast.com/" target="_blank" rel="noopener noreferrer" title="Independent app by Cyberdelia · Powered by iBroadcast" data-i18n-attr="title=page.sidebar.credit"><img class="ibroadcast-logo-dark" src="ibroadcast-dark-compact-powered.svg" alt="Powered by iBroadcast"><img class="ibroadcast-logo-light" src="ibroadcast-light-compact-powered.svg" alt="Powered by iBroadcast"></a></div>
         <button type="button" class="icon-button" id="settings-button" aria-label="Settings" title="Settings" data-i18n-attr="aria-label=page.sidebar.settings;title=page.sidebar.settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 3h4l.6 2.4 1.5.9 2.4-.7 2 3.4-1.8 1.7v2.6l1.8 1.7-2 3.4-2.4-.7-1.5.9L14 21h-4l-.6-2.4-1.5-.9-2.4.7-2-3.4 1.8-1.7v-2.6L3.5 9l2-3.4 2.4.7 1.5-.9z"/><circle cx="12" cy="12" r="3"/></svg></button>
-        <span class="brand-version" title="Tagcast version" data-i18n-attr="title=page.sidebar.version">v<span class="pill">2.0.0</span></span>
+        <span class="brand-version" title="Tagcast version" data-i18n-attr="title=page.sidebar.version">v<span class="pill">2.1.0</span></span>
       </div>
     </div>
     </div>
@@ -237,7 +239,10 @@
     <section id="tracks-page" hidden aria-label="Tracks" data-i18n-attr="aria-label=page.tracks.region">
       <div class="page-intro"><div><div class="eyebrow" data-i18n="page.tracks.eyebrow">EVERY SONG, ON EVERY ALBUM</div><h1 data-i18n="page.tracks.heading">Tracks<span>.</span></h1><p data-i18n="page.tracks.intro">Search all your tracks by title, artist, album or composer. Play one, or open its album.</p></div></div>
       <div class="toolbar"><div class="search search-with-clear"><span>⌕</span><input id="tracks-search" placeholder="Search titles, artists, albums or composers" aria-label="Search tracks" data-i18n-attr="placeholder=page.tracks.searchPlaceholder;aria-label=page.tracks.search"><button type="button" class="search-clear" data-search-clear="tracks-search" aria-controls="tracks-search" aria-label="Clear search" title="Clear search" data-i18n-attr="aria-label=common.clearSearch;title=common.clearSearch" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div><select id="tracks-per-page" aria-label="Tracks per page" data-i18n-attr="aria-label=page.tracks.perPage"><option value="50" data-i18n="page.perPage.size50">50 per page</option><option value="100" data-i18n="page.perPage.size100">100 per page</option><option value="200" data-i18n="page.perPage.size200">200 per page</option></select></div>
-      <div class="results-line"><span id="tracks-results" role="status"></span></div>
+      <div class="results-line album-actions"><span id="tracks-results" role="status"></span>
+        <button type="button" class="button small" id="tracks-play-results" hidden></button>
+        <button type="button" class="button small" id="tracks-shuffle-results" hidden></button>
+      </div>
       <div id="tracks-list" role="region" aria-label="Track search results" data-i18n-attr="aria-label=page.tracks.results"></div>
       <div id="tracks-pagination" class="pagination"></div>
     </section>
@@ -273,7 +278,7 @@
       <h2><span id="artist-discover-label" data-i18n="discover.action">Similar in your library</span> <small id="artist-discover-source" class="muted"></small></h2>
       <p id="artist-discover-setup" class="muted discover-note" hidden><span data-i18n="discover.lastfmSetup">Add an API key from a Last.fm Pro account and enable Last.fm in Settings → Sources &amp; keys.</span> <button type="button" class="text-action" data-open-settings data-i18n="page.sidebar.settings">Settings</button></p>
       <div id="artist-discover-results" hidden>
-        <div class="discover-heading"><button type="button" class="text-action" id="artist-discover-refresh">Refresh suggestions</button></div>
+        <div class="discover-heading"><button type="button" class="button small" id="artist-radio" data-i18n="discover.startRadio" hidden>Start artist radio</button><button type="button" class="text-action" id="artist-discover-refresh">Refresh suggestions</button></div>
         <p id="artist-discover-intro" class="muted"></p>
         <p id="artist-discover-fallback" class="muted discover-note" hidden></p>
         <p id="artist-discover-status" role="status"></p>
@@ -340,7 +345,7 @@
     </section>
   </dialog>
   <dialog id="updates" class="settings-dialog"><div class="dialog-heading"><div><div class="eyebrow" data-i18n="page.updates.eyebrow">TAGCAST UPDATES</div><h2 data-i18n="page.updates.heading">New release</h2></div><button class="close" data-close="updates" aria-label="Close update details" data-i18n-attr="aria-label=page.updates.close">×</button></div><div id="updates-content"></div></dialog>
-  <aside id="now-playing-panel" class="now-playing-panel" hidden aria-label="Now playing and play queue" data-i18n-attr="aria-label=player.nowPlaying.region"><div class="now-playing-header"><div id="workspace-panel-tabs" role="tablist" aria-label="Playlist and details" data-i18n-attr="aria-label=workspace.panel"><button type="button" id="workspace-tab-playlist" role="tab" data-workspace-tab="playlist" aria-controls="workspace-playlist" aria-selected="true" data-i18n="workspace.playlist">Up next</button><button type="button" id="workspace-tab-details" role="tab" data-workspace-tab="details" aria-controls="workspace-details" aria-selected="false" tabindex="-1" data-i18n="workspace.details">Details</button></div><div class="listening-heading"><span class="listening-kicker" data-i18n="player.nowPlaying.heading">Now playing</span><h2 id="now-playing-heading" tabindex="-1"><span class="now-playing-heading-label" data-i18n="player.nowPlaying.heading">Now playing</span><span id="now-playing-heading-title"></span></h2><p id="now-playing-edition" hidden></p></div><button class="player-button" id="now-playing-close" aria-label="Close Now playing" data-i18n-attr="aria-label=player.nowPlaying.close">×</button></div><section id="workspace-details" role="tabpanel" aria-labelledby="workspace-tab-details" tabindex="0" hidden></section><div class="now-playing-scroll" id="workspace-playlist"><div id="now-playing-current"></div><div id="listening-lyrics-slot"></div><div class="queue-heading"><div class="queue-heading-main"><h3 data-i18n="player.queue.heading">Play queue</h3><span class="muted" id="now-playing-count"></span><button type="button" class="button small" id="devices-button" hidden aria-haspopup="dialog" aria-controls="devices-dialog" data-i18n="page.topbar.devices">Devices</button></div><div id="queue-heading-actions"></div></div><ol id="now-playing-list" class="queue-list"></ol></div><div class="now-playing-footer"><button type="button" class="button small" id="up-next-clear" data-i18n="player.queue.clear" disabled>Clear queue &amp; stop</button><button class="button small" id="queue-save" data-i18n="player.queue.saveAsPlaylist">Save as playlist…</button><span class="queue-more"><button type="button" class="button small" id="queue-more" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-more-menu" aria-label="More queue actions" title="More queue actions" data-i18n-attr="aria-label=player.queue.more;title=player.queue.more">⋯</button><span class="queue-more-menu" id="queue-more-menu" role="menu" hidden><button type="button" role="menuitem" class="queue-menu-danger" id="queue-clear" data-i18n="player.queue.clear">Clear queue &amp; stop</button></span></span></div></aside>
+  <aside id="now-playing-panel" class="now-playing-panel" hidden aria-label="Now playing and play queue" data-i18n-attr="aria-label=player.nowPlaying.region"><div class="now-playing-header"><div id="workspace-panel-tabs" role="tablist" aria-label="Playlist and details" data-i18n-attr="aria-label=workspace.panel"><button type="button" id="workspace-tab-playlist" role="tab" data-workspace-tab="playlist" aria-controls="workspace-playlist" aria-selected="true" data-i18n="workspace.playlist">Up next</button><button type="button" id="workspace-tab-details" role="tab" data-workspace-tab="details" aria-controls="workspace-details" aria-selected="false" tabindex="-1" data-i18n="workspace.details">Details</button></div><div class="listening-heading"><span class="listening-kicker" data-i18n="player.nowPlaying.heading">Now playing</span><h2 id="now-playing-heading" tabindex="-1"><span class="now-playing-heading-label" data-i18n="player.nowPlaying.heading">Now playing</span><span id="now-playing-heading-title"></span></h2><p id="now-playing-edition" hidden></p></div><button class="player-button" id="now-playing-close" aria-label="Close Now playing" data-i18n-attr="aria-label=player.nowPlaying.close">×</button></div><section id="workspace-details" role="tabpanel" aria-labelledby="workspace-tab-details" tabindex="0" hidden></section><div class="now-playing-scroll" id="workspace-playlist"><div id="now-playing-current"></div><div id="listening-lyrics-slot"></div><div class="queue-heading"><div class="queue-heading-main"><h3 data-i18n="player.queue.heading">Play queue</h3><span class="muted" id="now-playing-count"></span><button type="button" class="button small" id="devices-button" hidden aria-haspopup="dialog" aria-controls="devices-dialog" data-i18n="page.topbar.devices">Devices</button></div><button type="button" class="button small" id="artist-radio-end" data-i18n="discover.endRadio" hidden>Turn off radio</button><label class="sleep-timer-control" id="sleep-timer-control" hidden><span data-i18n="player.sleep.label">Sleep timer</span><select id="sleep-timer"><option value="" data-i18n="setup.off">Off</option><option value="15" data-sleep-minutes>15 min</option><option value="30" data-sleep-minutes>30 min</option><option value="60" data-sleep-minutes>60 min</option><option value="album" data-i18n="player.sleep.album">After this album</option></select></label><div id="queue-heading-actions"></div></div><ol id="now-playing-list" class="queue-list"></ol></div><div class="now-playing-footer"><button type="button" class="button small" id="up-next-clear" data-i18n="player.queue.clear" disabled>Clear queue &amp; stop</button><button class="button small" id="queue-save" data-i18n="player.queue.saveAsPlaylist">Save as playlist…</button><span class="queue-more"><button type="button" class="button small" id="queue-more" aria-haspopup="menu" aria-expanded="false" aria-controls="queue-more-menu" aria-label="More queue actions" title="More queue actions" data-i18n-attr="aria-label=player.queue.more;title=player.queue.more">⋯</button><span class="queue-more-menu" id="queue-more-menu" role="menu" hidden><button type="button" role="menuitem" class="queue-menu-danger" id="queue-clear" data-i18n="player.queue.clear">Clear queue &amp; stop</button></span></span></div></aside>
   <div id="player-extras-home" hidden><div id="player-ratings" class="now-playing-ratings"><button class="favourite-button player-favourite" id="player-favourite" type="button" aria-label="Add current track to favourites (set track rating to 5)" aria-pressed="false" disabled></button><button class="favourite-button dislike-button player-favourite" id="player-dislike" type="button" aria-label="Rate 1 star on iBroadcast" aria-pressed="false" disabled></button></div></div>
   <div id="player-stage" class="player-stage">
     <section id="visual-player" class="visual-player" aria-label="Now playing" data-i18n-attr="aria-label=page.visualPlayer.region" hidden>
@@ -392,15 +397,47 @@
   </div>
     <dialog id="audio-output-dialog" class="audio-output-dialog" aria-labelledby="audio-output-title">
       <div class="dialog-heading"><h2 id="audio-output-title" data-i18n="playback.dialog.heading">Sound</h2><div class="dialog-heading-actions"><button type="button" class="button small help-trigger" data-help-context="audio-output" aria-label="Help with sound and output" data-i18n-attr="aria-label=playback.dialog.help">?</button><button type="button" class="close" id="audio-output-close" aria-label="Close sound settings" data-i18n-attr="aria-label=playback.dialog.close">×</button></div></div>
-      <div class="audio-volume-controls"><label for="audio-volume" data-i18n="playback.volume.label">Player volume</label><output id="audio-volume-value" for="audio-volume">100%</output><input id="audio-volume" type="range" min="0" max="100" step="1" value="100"><button type="button" class="button small" id="audio-mute" aria-pressed="false" data-i18n="playback.volume.mute">Mute</button></div>
-      <p id="audio-volume-note" class="muted"></p>
-      <label id="gapless-speed-field" class="gapless-speed-field" data-i18n="playback.speed.label">Playback speed<select id="gapless-speed"><option value="0.25" data-i18n="page.speed.quarter">0.25×</option><option value="0.5" data-i18n="page.speed.half">0.5×</option><option value="0.75" data-i18n="page.speed.threeQuarters">0.75×</option><option value="1" selected data-i18n="playback.speed.normal">Normal (1×)</option><option value="1.25" data-i18n="page.speed.oneAndQuarter">1.25×</option><option value="1.5" data-i18n="page.speed.oneAndHalf">1.5×</option><option value="1.75" data-i18n="page.speed.oneAndThreeQuarters">1.75×</option><option value="2" data-i18n="page.speed.double">2×</option></select></label>
-      <h3 data-i18n="playback.output.heading">Audio output</h3>
-      <p id="audio-output-current" role="status">Current output: System default</p>
-      <p id="audio-output-note" class="muted"></p>
-      <div class="audio-output-controls"><label id="audio-output-devices" class="audio-output-devices" hidden data-i18n="playback.output.available">Available outputs<select id="audio-output-select" aria-label="Audio output device" data-i18n-attr="aria-label=playback.output.select"><option value="">System default</option></select></label><button type="button" class="button" id="audio-output-choose" hidden data-i18n="playback.output.choose">Choose output…</button><button type="button" class="button" id="audio-output-airplay" hidden>AirPlay…</button></div>
-      <p id="audio-output-error" class="error-text" role="alert"></p>
-      <p class="muted" data-i18n="playback.output.footnote">Your selection applies to this player in this browser. Available outputs depend on your browser and operating system. Network speakers need a supported browser picker or your system's sound settings.</p>
+      <div class="sound-layout">
+        <section class="sound-equalizer" aria-labelledby="sound-eq-heading">
+          <h3 id="sound-eq-heading" data-i18n="sound.eq.heading">Equalizer</h3>
+          <label class="checkline"><input type="checkbox" id="sound-eq-enabled"><span data-i18n="sound.eq.enable">Use the equalizer</span></label>
+          <label class="sound-field"><span data-i18n="sound.eq.preset">Preset</span><select id="sound-eq-preset"><option value="custom">Custom (10 bands)</option></select></label>
+          <div id="sound-eq-bands" class="sound-eq-bands" role="group" aria-labelledby="sound-eq-heading"></div>
+          <div class="sound-eq-footer"><p id="sound-eq-summary" class="muted"></p><button type="button" class="button small" id="sound-eq-reset" data-i18n="sound.eq.reset">Reset to flat</button><button type="button" class="button small" id="sound-eq-remove" hidden data-i18n="sound.eq.remove">Remove preset…</button></div>
+          <details id="sound-eq-import" class="sound-eq-import"><summary data-i18n="sound.eq.import">Import an AutoEQ preset</summary>
+            <p class="muted" data-i18n="sound.eq.importNote">Paste a ParametricEQ.txt from AutoEQ, or another Equalizer APO preset with a preamp and PK, LSC or HSC filters. It is read in this browser only.</p>
+            <label class="sound-field"><span data-i18n="sound.eq.importName">Preset name</span><input id="sound-eq-import-name" maxlength="60" autocomplete="off"></label>
+            <label class="sound-field"><span data-i18n="sound.eq.importText">Preset text</span><textarea id="sound-eq-import-text" rows="5" spellcheck="false" autocomplete="off"></textarea></label>
+            <div class="sound-actions"><button type="button" class="button small" id="sound-eq-import-open" data-i18n="sound.eq.importFile">Open file…</button><input type="file" id="sound-eq-file" accept=".txt,text/plain" hidden><button type="button" class="button small primary" id="sound-eq-import-save" data-i18n="sound.eq.importSave">Add preset</button></div>
+            <p id="sound-eq-import-error" class="error-text" role="alert"></p>
+          </details>
+        </section>
+        <div class="sound-sidebar">
+          <div class="sound-playback">
+            <div class="audio-volume-controls"><label for="audio-volume" data-i18n="playback.volume.label">Player volume</label><output id="audio-volume-value" for="audio-volume">100%</output><input id="audio-volume" type="range" min="0" max="100" step="1" value="100"><button type="button" class="button small" id="audio-mute" aria-pressed="false" data-i18n="playback.volume.mute">Mute</button></div>
+            <p id="audio-volume-note" class="muted"></p>
+            <label id="gapless-speed-field" class="gapless-speed-field" data-i18n="playback.speed.label">Playback speed<select id="gapless-speed"><option value="0.25" data-i18n="page.speed.quarter">0.25×</option><option value="0.5" data-i18n="page.speed.half">0.5×</option><option value="0.75" data-i18n="page.speed.threeQuarters">0.75×</option><option value="1" selected data-i18n="playback.speed.normal">Normal (1×)</option><option value="1.25" data-i18n="page.speed.oneAndQuarter">1.25×</option><option value="1.5" data-i18n="page.speed.oneAndHalf">1.5×</option><option value="1.75" data-i18n="page.speed.oneAndThreeQuarters">1.75×</option><option value="2" data-i18n="page.speed.double">2×</option></select></label>
+          </div>
+          <section class="sound-levelling" aria-labelledby="sound-gain-heading">
+            <h3 id="sound-gain-heading" data-i18n="sound.gain.heading">Volume levelling</h3>
+            <label class="checkline"><input type="checkbox" id="sound-gain-enabled"><span data-i18n="sound.gain.enable">Use iBroadcast ReplayGain values</span></label>
+            <div class="sound-gain-controls"><label for="sound-gain-preamp" data-i18n="sound.gain.preamp">Extra gain</label><output id="sound-gain-preamp-value" for="sound-gain-preamp"></output><input type="range" id="sound-gain-preamp" min="-12" max="12" step="0.5" value="0"></div>
+            <p id="sound-gain-track" class="muted"></p>
+            <p class="muted" data-i18n="sound.gain.note">iBroadcast stores one ReplayGain value per track. Tracks without a value play at their own level. In gapless playback the level can change a fraction of a second after a track starts.</p>
+            <p id="sound-status" role="status"></p>
+            <p id="sound-limiter" class="muted" hidden></p>
+          </section>
+          <section class="sound-output" aria-labelledby="sound-output-heading">
+            <h3 id="sound-output-heading" data-i18n="playback.output.heading">Audio output</h3>
+            <p id="audio-output-current" role="status">Current output: System default</p>
+            <p id="audio-output-note" class="muted"></p>
+            <p id="sound-output-note" class="muted" hidden></p>
+            <div class="audio-output-controls"><label id="audio-output-devices" class="audio-output-devices" hidden data-i18n="playback.output.available">Available outputs<select id="audio-output-select" aria-label="Audio output device" data-i18n-attr="aria-label=playback.output.select"><option value="">System default</option></select></label><button type="button" class="button" id="audio-output-choose" hidden data-i18n="playback.output.choose">Choose output…</button><button type="button" class="button" id="audio-output-airplay" hidden>AirPlay…</button></div>
+            <p id="audio-output-error" class="error-text" role="alert"></p>
+            <p class="muted" data-i18n="playback.output.footnote">Your selection applies to this player in this browser. Available outputs depend on your browser and operating system. Network speakers need a supported browser picker or your system's sound settings.</p>
+          </section>
+        </div>
+      </div>
     </dialog>
     <dialog id="track-comparison" class="track-comparison-dialog" aria-labelledby="track-comparison-title" aria-describedby="track-comparison-hint">
       <div class="dialog-heading"><h2 id="track-comparison-title" data-i18n="trackComparison.heading">Compare track list</h2><div class="dialog-heading-actions"><button type="button" class="button small help-trigger" data-help-context="track-comparison" aria-label="Help with track list comparison" data-i18n-attr="aria-label=trackComparison.help">?</button><button type="button" class="close" data-close="track-comparison" aria-label="Close track list comparison" data-i18n-attr="aria-label=trackComparison.close">×</button></div></div>
