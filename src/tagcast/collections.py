@@ -702,6 +702,8 @@ class Collections:
                                    "artist": library.artist_name(a.get("artist_id")),
                                    "artist_id": number(a.get("artist_id")), "album_artists": library.album_artist_view(a),
                                    "artwork": library.art_url(t["artwork_id"])}})
+            if "replay_gain" in t:
+                rows[-1]["replayGain"] = t["replay_gain"]  # Stored iBroadcast value, in dB.
             if restore:
                 rows[-1].update(position=position, year=t["year"], composers=t["composers"])
                 rows[-1]["album"]["year"] = number(a.get("year"))

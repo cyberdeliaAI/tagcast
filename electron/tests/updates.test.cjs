@@ -141,3 +141,39 @@ test("actual shutdown waits for the owned backend before handing off installatio
   finished=true;drain({stopped:true,code:0});await context.stopping;
   assert.equal(installed,1);assert.equal(destroyed,0,"the finishing window stays visible until native installation quits the app");
 });
+
+test("the Mac installer can close all windows after safe shutdown and owns the restart", () => {
+  const source = readFileSync(require.resolve("../main.cjs"), "utf8");
+  const app = new EventEmitter(), autoUpdater = new EventEmitter();
+  const calls = [];
+  app.quit = () => calls.push("quit");
+  app.requestSingleInstanceLock = () => true;
+  app.whenReady = () => new Promise(() => {});
+  const context = {
+    app, require: () => ({autoUpdater}), process: {platform: "darwin"}, finished: false, stopping: true,
+    desktopUpdates: {installing: true, finishing: false},
+    shutdownView: {
+      window: {},
+      show: () => calls.push("show status"),
+      destroy() { this.window = null; calls.push("close status"); }
+    },
+    window: {destroy: () => { calls.push("close main"); app.emit("window-all-closed"); }}
+  };
+  vm.runInNewContext(source.slice(source.indexOf('app.on("before-quit"')), context);
+
+  autoUpdater.emit("before-quit-for-update");
+  app.emit("second-instance");
+  assert.deepEqual(calls, ["show status"], "the status window is available while saves drain");
+
+  context.finished = true;
+  context.desktopUpdates.finishing = true;
+  app.emit("second-instance");
+  assert.deepEqual(calls, ["show status", "show status"], "staging can still show the existing progress window");
+  calls.length = 0;
+  autoUpdater.emit("before-quit-for-update");
+  app.emit("second-instance");
+  assert.deepEqual(calls, ["close status", "close main"]);
+  context.desktopUpdates.finishing = false;
+  app.emit("window-all-closed");
+  assert.equal(calls.at(-1), "quit", "ordinary shutdown still quits the app");
+});

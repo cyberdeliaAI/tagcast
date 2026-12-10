@@ -239,3 +239,5 @@ body.listening-page-open #mode-badge.live:hover{background:#ffffff14}
   :root:not([data-theme="dark"]) body.listening-page-open :is(#mode-badge.live,.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
   :root:not([data-theme="dark"]) #listening-lyrics-slot #visual-lyrics-source a{color:var(--green)}
 }
+.sleep-timer-control{display:inline-flex;align-items:center;gap:.6rem;flex-wrap:wrap;font-size:.875rem}
+.sleep-timer-control[hidden]{display:none}

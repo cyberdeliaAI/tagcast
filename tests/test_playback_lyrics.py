@@ -13,6 +13,7 @@ import yaml
 
 from tagcast.library import ConflictError, LibraryError
 from tagcast.playback_lyrics import (
+    MAX_RESPONSE,
     _lrclib_lines,
     _lrclib_match,
     fetch_lrclib_display,
@@ -412,6 +413,19 @@ class LRCLIBDisplayTests(unittest.TestCase):
             'track_name': 'Test Song (Live)', 'artist_name': 'U2', 'album_name': 'Test album', 'duration': 200})
         self.assertAlmostEqual(self.clock, 100.25)
 
+    def test_oversized_search_uses_exact_record_and_does_not_cache_an_inconclusive_miss(self):
+        oversized = (200, None, {"Content-Type": "application/json"}, [b"x" * (MAX_RESPONSE + 1)])
+        self.assertEqual(self.fetch([oversized, (200, self.record)])["status"], "ready")
+        self.assertEqual([call.args[0].rsplit("/", 1)[1] for call in self.session.get.call_args_list],
+                         ["search", "get"])
+        for reply in ((404, None), (200, {**self.record, "duration": 245})):
+            with self.subTest(reply=reply), self.assertRaisesRegex(SourceError, "too much data"):
+                self.fetch([oversized, reply])
+        for album, length in (("", 200), ("Test album", 0)):
+            with self.subTest(album=album), self.assertRaisesRegex(SourceError, "too much data"):
+                self.fetch([oversized], album=album, track={**self.track, "length": length})
+            self.session.get.assert_called_once()
+
     def test_word_timing_without_legacy_text_or_extra_requests(self):
         document = {'version': '1.0', 'metadata': {'title': self.track['title'], 'artist': 'U2'},
                     'lines': [{'text': 'Synthetic timing', 'start_ms': 1000, 'end_ms': 4000,
@@ -505,7 +519,6 @@ class LRCLIBDisplayTests(unittest.TestCase):
             (200, {}, {'Content-Type': 'text/html'}, None),
             (200, None, {'Content-Type': 'application/json'}, [b'{broken']),
             (200, None, {'Content-Type': 'application/json'}, [b'null']),
-            (200, None, {'Content-Type': 'application/json'}, [b'x' * 512001]),
             (200, {}), (200, [self.record] * 101)]:
             with self.subTest(reply=str(reply)[:50]), self.assertRaises(SourceError):
                 self.fetch([reply])

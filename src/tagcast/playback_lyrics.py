@@ -288,6 +288,10 @@ def _retry_after(value):
     return int(value) if isinstance(value, str) and re.fullmatch(r"\d{1,10}", value) else 2
 
 
+class _ResponseTooLarge(SourceError):
+    """The provider's response exceeded the byte budget before it could be read."""
+
+
 class _ProviderReader:
     """Bounded anonymous JSON reads with one short, explicitly requested retry."""
 
@@ -338,8 +342,10 @@ class _ProviderReader:
                 for chunk in response.iter_content(16384):
                     self.check_current()
                     size += len(chunk)
-                    if size > MAX_RESPONSE or time.monotonic() > self.deadline:
-                        raise SourceError(f"{label} returned too much data or took too long.")
+                    if time.monotonic() > self.deadline:
+                        raise SourceError(f"{label} took too long. Try again later.")
+                    if size > MAX_RESPONSE:
+                        raise _ResponseTooLarge(f"{label} returned too much data.")
                     chunks.append(chunk)
                 self.check_current()
                 data = json.loads(b"".join(chunks))
@@ -645,6 +651,11 @@ def fetch_lrclib_display(track, album, check_current, policy=None, *, plain_text
                 seen.add(query)
                 try:
                     hits = reader.read(session, LRCLIB_URL + "search", {"track_name": title, "artist_name": artist})
+                except _ResponseTooLarge as error:
+                    if "duration" not in params or "album_name" not in params:
+                        raise
+                    errors.append(error)
+                    break  # Try the narrower exact request within the same provider budget.
                 except SourceError as error:
                     if not getattr(error, "temporary", False):
                         raise

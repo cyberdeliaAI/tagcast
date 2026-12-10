@@ -5851,6 +5851,18 @@ test("queue dropdown waits for a choice, appends or plays next, and keeps focus 
   assert.ok(p.requests.every(r => !r.options?.body), 'Queue choices never write library metadata');
 });
 
+test("the album card menu opens the whole set in the reviewed playlist chooser", async () => {
+  const p = setPage(); await settle();
+  p.run('state.mode="live"; showScreen("albums"); $("#test-card-menu").dataset = {queueAlbum:"1"}');
+  await p.click({"[data-queue-album]": p.nodes.get("#test-card-menu")});
+  assert.equal(p.nodes.get("#queue-action-playlist").hidden, false);
+  p.setFetch(url => { assert.equal(url, "/api/playlists"); return {ok:true,json:async()=>({playlists:[]})}; });
+  await p.nodes.get("#queue-action-playlist").emit("click");
+  await settle();
+  assert.equal(p.nodes.get("#playlist-dialog").open, true);
+  assert.deepEqual(p.json("playlistDraft.tracks.map(t=>t.id)"), p.json('queueTracks(playableAlbum("1")).map(t=>t.id)'));
+});
+
 test("album queue menus keep album order and ignore choices from detached controls or a replaced library", async () => {
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1"), "100"); $("#test-album-trigger").dataset = {queueAlbum: "2"}');
@@ -14713,6 +14725,125 @@ async function localDiscoverPage({local = true} = {}) {
   return {p,selection,album,data};
 }
 
+test("artist radio mixes the current artist with playable suggestions using the loaded library", async () => {
+  const {p, album, data} = await localDiscoverPage();
+  p.setFetch(url => { assert.equal(url, "/api/discover"); return {ok:true,json:async()=>data}; });
+  p.run('selectArtistTab("similar")'); await settle();
+  const before = p.requests.length;
+  await p.nodes.get("#artist-radio").emit("click");
+  const rows = p.json("player.queue.map(t => [t.id, String(t.album.id)])");
+  assert.ok(rows.length >= 2 && rows.length <= 8);
+  assert.ok(p.json("artistPageAlbums().map(album=>String(album.id))").includes(rows[0][1]));
+  assert.equal(rows[1][1], String(album.id));
+  assert.equal(new Set(rows.map(row => row[0])).size, rows.length);
+  assert.equal(p.requests.length, before);
+});
+
+test("artist radio plays through successive mixes while browsing and can finish the queued tracks", async () => {
+  const {p, data} = await localDiscoverPage();
+  p.setFetch(url => { assert.equal(url, "/api/discover"); return {ok:true,json:async()=>data}; });
+  p.run('selectArtistTab("similar")'); await settle();
+  await p.nodes.get("#artist-radio").emit("click");
+  const firstLength = p.run("player.queue.length");
+  const radioReads = () => p.requests.filter(r=>r.url==="/api/discover" || r.url.startsWith("/api/albums?")).length;
+  const initialReads = radioReads();
+  p.run('showScreen("artists"); player.repeat = "queue"');
+  const heard = [];
+  for (let i = 0; i < firstLength + 5; i++) {
+    heard.push(p.run("player.queue[player.index]"));
+    await p.nodes.get("#audio").emit("ended");
+  }
+  assert.ok(p.run("player.index") > firstLength);
+  assert.equal(new Set(heard).size, heard.length, "each occurrence is its own queue entry");
+  for (let i = 1; i < heard.length; i++) assert.notEqual(heard[i].id, heard[i-1].id);
+  assert.equal(radioReads(), initialReads);
+  p.run('showScreen("now-playing"); player.repeat = "none"');
+  assert.equal(p.nodes.get("#artist-radio-end").hidden, false);
+  const queued = p.json("player.queue.map(t=>t.id)");
+  await p.nodes.get("#artist-radio-end").emit("click");
+  assert.equal(p.nodes.get("#artist-radio-end").hidden, true);
+  for (let i = p.run("player.index"); i < queued.length; i++) await p.nodes.get("#audio").emit("ended");
+  assert.deepEqual(p.json("player.queue.map(t=>t.id)"), queued);
+  assert.equal(p.run("player.index"), queued.length - 1);
+});
+
+test("radio uses every track before repeating and bounds its history without dropping the current occurrence", async () => {
+  const p = livePage(); await settle();
+  p.run(`const album = [...state.details.values()][0];
+    const records = ["a","b"].map((id, i) => ({...album, id,
+      tracks:Array.from({length:i ? 5 : 8}, (_,j) => ({...album.tracks[0],id:id+j}))}));
+    const batches = artistRadioBatches(records);
+    startListeningQueue(batches.next().value, false, batches);`);
+  const heard = p.json(`Array.from({length:260}, () => { const id=player.queue[player.index].id; step(1); return id; })`);
+  for (let i=0; i<heard.length; i+=13) assert.equal(new Set(heard.slice(i,i+13)).size,13);
+  assert.ok(heard.every((id,i)=>i===0 || id!==heard[i-1]));
+  assert.ok(p.run("player.queue.length") <= 109);
+  assert.equal(p.run('player.queue[player.index-1].id'), heard.at(-1));
+  p.run('playTracks(album); player.index = player.queue.length-1');
+  const count = p.run("player.queue.length");
+  await p.nodes.get("#audio").emit("ended");
+  assert.equal(p.run("Boolean(currentArtistRadio())"), false);
+  assert.equal(p.run("player.queue.length"),count);
+});
+
+test("a radio sleep timer pauses at the album boundary and replacement sessions cannot refill", async () => {
+  const p = livePage(); await settle();
+  p.run(`const album = [...state.details.values()][0];
+    const batches = artistRadioBatches([{...album, tracks:album.tracks.slice(0,2)}]);
+    startListeningQueue(batches.next().value, false, batches);
+    setSleepTimer("album");`);
+  const count = p.run("player.queue.length"), audio = p.nodes.get("#audio");
+  for(let i=0;i<count;i++) await audio.emit("ended");
+  assert.equal(audio.paused,true);
+  assert.equal(p.run("player.queue.length"),count);
+  p.run('state.connection.playback_session="different"; extendArtistRadio()');
+  assert.equal(p.run("player.radio"),null);
+  assert.equal(p.run("player.queue.length"),count);
+});
+
+test("track result actions use every loaded result in order and reject a changed query", async () => {
+  const p = livePage(); await settle();
+  p.run(`showScreen("tracks"); $("#tracks-search").value = "demo";
+    const fixtures = [...state.details.values()].slice(0,2).flatMap(a => queueTracks(a)).slice(0,6);
+    Object.assign(trackSearch,{query:"demo",details:state.details,results:fixtures.map(t=>({...t,album_id:t.album.id})),pageSize:2});
+    renderTrackSearch();`);
+  const rows = p.json("fixtures");
+  p.setFetch((url, options) => {
+    assert.equal(url, "/api/queue-tracks");
+    assert.deepEqual(JSON.parse(options.body).tracks, rows.map(t=>t.id));
+    return {ok:true,json:async()=>({tracks:structuredClone(rows)})};
+  });
+  assert.match(p.nodes.get("#tracks-play-results").textContent, new RegExp(String(rows.length)));
+  await p.nodes.get("#tracks-play-results").emit("click");
+  assert.deepEqual(p.json("player.queue.map(t=>t.id)"), rows.map(t=>t.id));
+  await p.nodes.get("#tracks-shuffle-results").emit("click");
+  assert.equal(p.run("player.shuffle"), true);
+  assert.deepEqual(p.json("player.queue.map(t=>t.id).sort()"), rows.map(t=>t.id).sort());
+  const before = p.requests.length;
+  p.run('$("#tracks-search").value="other"');
+  await p.nodes.get("#tracks-play-results").emit("click");
+  assert.equal(p.requests.length, before);
+});
+
+test("sleep timer cancellation, timed pause and album boundary preserve the queue", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); setSleepTimer("15"); setSleepTimer("30")');
+  const audio = p.nodes.get("#audio");
+  p.flushTimers(15 * 60000); assert.equal(audio.paused, false);
+  p.flushTimers(30 * 60000); assert.equal(audio.paused, true);
+  assert.equal(p.run("sleepTimer.mode"), "");
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2")); player.repeat="track"; setSleepTimer("album");');
+  const firstLength = p.run('state.details.get("1").tracks.length'), count = p.run("player.queue.length");
+  assert.equal(p.run('gaplessCandidate({current:{entry:player.queue[0]}})?.entry === player.queue[1]'), true);
+  for (let i=1; i<firstLength; i++) await audio.emit("ended");
+  assert.equal(p.run('gaplessCandidate({current:{entry:player.queue[player.index]}})'), null);
+  await audio.emit("ended");
+  assert.equal(audio.paused, true);
+  assert.equal(p.run("player.index"), firstLength-1);
+  assert.equal(p.run("player.queue.length"), count);
+  assert.equal(p.run("sleepTimer.mode"), "");
+});
+
 test('local artist discovery starts only on a click and preserves playback, selection and history', async()=>{
   const {p,selection,album,data}=await localDiscoverPage();
   assert.equal(p.nodes.get('#artist-discover').hidden,false);
@@ -15806,4 +15937,15 @@ test('inline volume, repeat states and both sound entry points share current pla
   assert.equal(p.nodes.get('#audio-output-dialog').classList.contains('outputs-only'), false);
   assert.equal(p.nodes.get('#audio-output-dialog').open, true);
   assert.equal(p.nodes.get('#audio-volume').value, '32');
+});
+
+test("queue entries carry only a stored finite ReplayGain value, and sound processing starts off", async () => {
+  const p = livePage(); await settle();
+  const gains = p.json(`queueTracks({...state.details.get("1"), tracks: state.details.get("1").tracks.map((t, i) => ({...t, replay_gain: i === 0 ? -7.9 : i === 1 ? "3" : undefined}))}).map(t => Object.hasOwn(t, "replayGain") ? t.replayGain : "none")`);
+  assert.equal(gains[0], -7.9);
+  assert.ok(gains.slice(1).every(gain => gain === "none"), "a missing or non-numeric value never becomes a gain");
+  p.run('playTracks(state.details.get("1"), state.details.get("1").tracks[0].id)');
+  assert.deepEqual(p.json('[soundProcessing.prefs.eq, soundProcessing.prefs.gain, soundRouted()]'), [false, false, false]);
+  assert.equal(p.json('Object.keys(encodedLocalQueue()).includes("replayGain")'), false);
+  assert.match(p.run('settingsContentMarkup()'), /id="sound-settings-eq"/);
 });

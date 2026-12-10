@@ -3,7 +3,7 @@
 // Album playback for browsing and editing. Audio comes through the local server
 // (/api/stream/<track>), so the iBroadcast token never reaches this page.
 
-const player = {queue: [], index: -1, album: null, epoch: 0, pending: Promise.resolve(), randomRequest: 0, randomLoading: false, repeat: "none", shuffle: false, quality: "128", fallback: false};
+const player = {queue: [], index: -1, album: null, radio: null, epoch: 0, pending: Promise.resolve(), randomRequest: 0, randomLoading: false, repeat: "none", shuffle: false, quality: "128", fallback: false};
 const audio = $("#audio");
 const playerTrackPosition = () => (typeof audioRecoveryPosition === "function" ? audioRecoveryPosition() : undefined)
   ?? (typeof gaplessPosition === "function" ? gaplessPosition() : Number(audio.currentTime) || 0);
@@ -303,7 +303,8 @@ function performerLinks(track, additionalOnly = false) {
 function queueTracks(album, tracks = album.tracks) {
   const source = {id: album.id, name: album.name, artist: album.artist, artist_id: album.artist_id || 0, year: album.year || 0, album_artists: albumArtistEntries(album), artwork: album.artwork, color: album.color || "#839e8d"};
   return tracks.map(t => ({id: String(t.id), title: t.title, artist: t.artist, artistId: t.artist_id, performers: t.performers || [],
-    composers: [...(t.composers || [])], year: t.year || 0, format: t.format || "", rating: t.rating || 0, length: t.length || 0, album: source})).map((entry, index) => {
+    composers: [...(t.composers || [])], year: t.year || 0, format: t.format || "", rating: t.rating || 0, length: t.length || 0, album: source,
+    ...(Number.isFinite(t.replay_gain) ? {replayGain: t.replay_gain} : {})})).map((entry, index) => {
     if (typeof rememberWorkspaceQueueDetails === "function") {
       const track = tracks[index], native = state.details.get(String(track.album_id || album.id));
       const original = native || (!track.album_id || String(track.album_id) === String(album.id) ? album : {});
@@ -322,6 +323,44 @@ function shuffleQueueEntries(entries) {
     [entries[i], entries[j]] = [entries[j], entries[i]];
   }
 }
+
+function startListeningQueue(entries, shuffle = false, radioBatches = null) {
+  if (!entries.length || !localPlaybackAllowed()) return;
+  if (shuffle) shuffleQueueEntries(entries);
+  player.shuffle = shuffle;
+  player.queue = entries;
+  player.radio = radioBatches && {queue: entries, details: state.details, session: state.connection.playback_session, batches: radioBatches};
+  player.index = 0;
+  playCurrent();
+}
+
+function currentArtistRadio() {
+  const radio = player.radio;
+  if (radio && (player.queue !== radio.queue || state.details !== radio.details
+    || state.connection.playback_session !== radio.session || !live() || !localPlaybackAllowed())) player.radio = null;
+  return player.radio;
+}
+
+function extendArtistRadio() {
+  const radio = currentArtistRadio();
+  if (!radio || sleepTimer.mode === "album" || !player.queue[player.index] || player.index < player.queue.length - 1) return;
+  const next = radio.batches.next();
+  if (next.done) { player.radio = null; return; }
+  // Keep the current occurrence, upcoming manual choices and the last 100 played rows.
+  const past = Math.max(0, player.index - 100);
+  if (past) { player.queue.splice(0, past); player.index -= past; }
+  player.queue.push(...next.value);
+}
+
+function canPlayNext() {
+  return player.index < player.queue.length - 1 || Boolean(currentArtistRadio() && sleepTimer.mode !== "album" && player.queue[player.index]);
+}
+
+$("#artist-radio-end").addEventListener("click", () => {
+  player.radio = null;
+  markPlaying();
+  $("#now-playing-heading").focus();
+});
 
 function canShuffleUpcoming() {
   let available = 0;
@@ -416,10 +455,47 @@ function playableAlbum(id) {
   return discs.every(Boolean) ? joinDiscs(discs) : state.details.get(String(id));
 }
 
+// A sleep timer belongs to local playback. The album choice covers every disc of the current set.
+const sleepTimer = {mode: "", timeout: null, albums: new Set(), session: null};
+
+function clearSleepTimer() {
+  clearTimeout(sleepTimer.timeout);
+  sleepTimer.mode = ""; sleepTimer.timeout = null; sleepTimer.albums.clear(); sleepTimer.session = null;
+  $("#sleep-timer").value = "";
+}
+
+function setSleepTimer(mode) {
+  clearSleepTimer();
+  const track = player.queue[player.index];
+  if (!track || !localPlaybackAllowed() || !["15", "30", "60", "album"].includes(mode)) return;
+  sleepTimer.mode = mode;
+  sleepTimer.session = state.connection.playback_session;
+  if (mode === "album") sleepTimer.albums = new Set(shelfIds(track.album.id));
+  else sleepTimer.timeout = setTimeout(() => {
+    const active = sleepTimer.session === state.connection.playback_session && localPlaybackAllowed();
+    clearSleepTimer();
+    if (active) pauseSystemPlayback();
+  }, Number(mode) * 60000);
+  $("#sleep-timer").value = mode;
+}
+
+$("#sleep-timer").addEventListener("change", event => {
+  setSleepTimer(event.target.value);
+  if (typeof gaplessQueueChanged === "function") gaplessQueueChanged();
+});
+TagcastI18n.subscribe(() => {
+  for (const option of document.querySelectorAll("[data-sleep-minutes]")) {
+    option.textContent = TagcastI18n.text("format.duration.minutes", {count: Number(option.value)});
+  }
+});
+
 function playCurrent(autoPlay = true, continuation = false) {
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) { toast(TagcastI18n.text("player.devices.playback")); return; }
   const track = player.queue[player.index];
   if (!track) return;
+  if (sleepTimer.mode && (sleepTimer.session !== state.connection.playback_session
+    || sleepTimer.mode === "album" && !sleepTimer.albums.has(String(track.album.id)))) clearSleepTimer();
+  if (autoPlay) extendArtistRadio();
   if (typeof selectAudioRecovery === "function") selectAudioRecovery(autoPlay);
   player.continuing = continuation;
   if (continuation && playReporting.watch) { samplePlayback(); playReporting.watch.active = false; }
@@ -461,6 +537,7 @@ function renderCurrentPlayerTrack() {
   art.hidden = !player.album.artwork; if (player.album.artwork) art.src = player.album.artwork.replace(/-300$/, "-150");
   markPlaying();
   if (typeof updateFavouriteControls === "function") updateFavouriteControls();
+  if (typeof soundTrackChanged === "function") soundTrackChanged();
 }
 
 // Interface text around the current track's metadata. Names stay exactly as stored.
@@ -490,7 +567,7 @@ function markPlaying() {
   shuffle.disabled = !current || !live() || !localPlaybackAllowed() || (!player.shuffle && !canShuffleUpcoming());
   shuffle.setAttribute("aria-pressed", String(player.shuffle));
   $("#player-prev").disabled = player.index <= 0;
-  $("#player-next").disabled = player.index >= player.queue.length - 1;
+  $("#player-next").disabled = !canPlayNext();
   $("#player-queue-count").textContent = String(Math.max(0, player.queue.length - player.index - 1));
   renderNowPlaying();
   renderVisualPlayer();
@@ -585,6 +662,8 @@ function renderNowPlaying() {
   const track = player.queue[player.index], album = track?.album;
   $("#now-playing-close").hidden = state.screen === "now-playing";
   const page = state.screen === "now-playing", title = listeningTitleParts(track?.title || "");
+  $("#sleep-timer-control").hidden = !page || !track || !localPlaybackAllowed();
+  $("#artist-radio-end").hidden = !currentArtistRadio();
   const emptyPage = page && !player.queue.length;
   $("#now-playing-panel").classList.toggle("listening-empty", emptyPage);
   $("#listening-lyrics-slot").hidden = page && !track;
@@ -719,7 +798,10 @@ function openQueueActions(trigger, last = false) {
   queueActions.trigger = trigger; queueActions.details = state.details;
   queueActions.row = row;
   trigger.setAttribute("aria-expanded", "true");
-  $("#queue-action-playlist").hidden = trigger.dataset.queueTrack === undefined;
+  $("#queue-action-playlist").hidden = false;
+  const playlistHint = $("#queue-action-playlist small");
+  playlistHint.dataset.i18n = trigger.dataset.queueTrack === undefined ? "player.queueMenu.albumPlaylistHint" : "player.queueMenu.playlistHint";
+  playlistHint.textContent = TagcastI18n.text(playlistHint.dataset.i18n);
   for (const id of ["tags", "like", "dislike", "remove"]) $("#queue-action-" + id).hidden = !row;
   const trackRating = row ? row.entry.rating : trigger.dataset.trackRating;
   if (trackRating !== undefined) {
@@ -771,6 +853,7 @@ $("#queue-action-playlist").addEventListener("click", () => {
   const {trigger, details, row} = queueActions;
   closeQueueActions(true);
   if (!queueActionCurrent(trigger, details, row)) return;
+  if (trigger.dataset.queueTrack === undefined) return openAlbumPlaylist(trigger.dataset.queueAlbum, trigger);
   return openTrackPlaylist(trigger.dataset.queueAlbum, trigger.dataset.queueTrack);
 });
 function chooseQueuedTrackAction(action) {
@@ -821,6 +904,7 @@ document.addEventListener("scroll", event => {
 
 function step(delta) {
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) return;
+  if (delta > 0) extendArtistRadio();
   if (player.queue[player.index]?.upNext) {
     player.queue.splice(player.index, 1);
     if (delta > 0) player.index -= 1;
@@ -868,6 +952,8 @@ function clearQueueWithUndo() {
 }
 
 function stopPlayer() {
+  player.radio = null;
+  clearSleepTimer();
   if (typeof clearAudioRecovery === "function") { clearAudioRecovery(); clearMp3PlaybackBuffer(); audioRecovery.generation++; }
   if (typeof gaplessCancel === "function") gaplessCancel();
   if (typeof closePlaybackOutput === "function") closePlaybackOutput(false);
@@ -890,7 +976,15 @@ audio.addEventListener("ended", () => {
   if (playReporting.watch) { playReporting.watch.active = false; playReporting.watch.completed = true; }
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) return;
   if (!player.queue[player.index] || audio.paused && !audio.ended) return;
+  if (sleepTimer.mode === "album") {
+    const next = player.queue[player.index + 1];
+    if (!next || !sleepTimer.albums.has(String(next.album.id))) {
+      clearSleepTimer(); pauseSystemPlayback(); markPlaying(); return;
+    }
+    step(1); return;
+  }
   if (player.repeat === "track") { playCurrent(); return; }
+  extendArtistRadio();
   if (player.repeat === "queue" && player.index >= player.queue.length - 1 && player.queue.length) {
     player.queue = player.queue.filter(t => !t.upNext); player.index = 0; playCurrent();
   } else if (player.index < player.queue.length - 1 || player.queue[player.index]?.upNext) step(1);
@@ -963,7 +1057,9 @@ document.addEventListener("click", async event => {
     const index = Number(jump.dataset.queueIndex);
     if (Number.isInteger(index) && index >= 0 && index < player.queue.length && live()) {
       const removed = player.queue.slice(0, index).filter(t => t.upNext).length;
+      const radio = currentArtistRadio();
       player.queue = player.queue.filter((t, i) => !t.upNext || i >= index);
+      if (radio) radio.queue = player.queue;
       player.index = index - removed; playCurrent();
     }
     return;

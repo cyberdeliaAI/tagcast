@@ -295,7 +295,7 @@ body.has-player main{padding-bottom:80px}
 .artist-discover{margin:0 0 24px}
 .discover-note{font-size:12px;line-height:1.6;margin:8px 0}
 #artist-discover-results{padding-top:12px}
-.discover-heading{display:flex;justify-content:flex-end}
+.discover-heading{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
 #artist-discover-intro,#artist-discover-status{font-size:12px;line-height:1.6;margin:8px 0}
 .discover-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .discover-card{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}

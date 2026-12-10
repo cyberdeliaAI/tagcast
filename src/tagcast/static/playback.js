@@ -10,10 +10,13 @@ function systemPlaybackTrack() {
 }
 
 function playbackOutputCapabilities() {
-  const sink = typeof audio.setSinkId === "function";
+  // Once sound processing routes the element through Web Audio, the graph's context plays the
+  // audio: outputs then need AudioContext.setSinkId, and AirPlay (which routes only the element) stops.
+  const routed = typeof soundRouted === "function" && soundRouted();
+  const sink = typeof audio.setSinkId === "function" && (!routed || typeof AudioContext.prototype.setSinkId === "function");
   return {sink, choose: sink && typeof navigator.mediaDevices?.selectAudioOutput === "function",
     list: sink && typeof navigator.mediaDevices?.enumerateDevices === "function",
-    airplay: typeof audio.webkitShowPlaybackTargetPicker === "function"};
+    airplay: !routed && typeof audio.webkitShowPlaybackTargetPicker === "function"};
 }
 
 function playbackOutputName() {
@@ -78,6 +81,7 @@ function renderPlaybackOutput() {
   $("#audio-output-airplay").disabled = playbackOutput.busy;
   $("#audio-output-note").textContent = TagcastI18n.text(playbackOutput.busy ? "playback.output.waiting"
     : capabilities.choose ? "playback.output.notePicker" : choices.length ? "playback.output.noteList" : "playback.output.noteSystem");
+  if (typeof renderSoundProcessing === "function") renderSoundProcessing();
 }
 
 async function refreshPlaybackOutputs() {
@@ -112,7 +116,7 @@ function openPlaybackOutput(outputsOnly = false) {
   if (outputsOnly) {
     const target = ["#audio-output-choose", "#audio-output-airplay", "#audio-output-close"].find(id => !$(id).hidden);
     $(target).focus();
-  } else $("#audio-volume").focus();
+  } else $("#sound-eq-preset").focus();
   refreshPlaybackOutputs(); // No microphone permission or automatic device selection.
 }
 
@@ -148,7 +152,13 @@ async function changePlaybackOutput(choose, id = "") {
     // Invoke the native picker directly in this click's user activation.
     const device = choose ? await navigator.mediaDevices.selectAudioOutput() : {deviceId: id};
     if (!current() || !device || typeof device.deviceId !== "string") return;
+    const previous = audio.sinkId || "";
     await audio.setSinkId(device.deviceId);
+    if (typeof syncSoundOutput === "function") {
+      // Processed audio plays from the sound graph: it follows the element, or both stay put.
+      try { await syncSoundOutput(); }
+      catch (error) { await audio.setSinkId(previous).catch(() => {}); throw error; }
+    }
     if (!current()) return;
     if (device.label) playbackOutput.names.set(device.deviceId, device.label);
     refreshPlaybackOutputs();

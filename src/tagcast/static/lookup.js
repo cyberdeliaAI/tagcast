@@ -181,6 +181,7 @@ function settingsContentMarkup() {
     ${typeof visualDiscSettings === "function" ? visualDiscSettings() : ""}</section>`
     + (typeof playbackLyricsSettings === "function" ? playbackLyricsSettings() : "")
     + (typeof visualizerSettings === "function" ? visualizerSettings() : "")
+    + (typeof soundSettings === "function" ? soundSettings() : "")
     + (typeof gaplessSettings === "function" ? gaplessSettings() : "")
     + (typeof themeTilesPanel === "function" ? themeTilesPanel() : "")
     + themeEditorPanel()

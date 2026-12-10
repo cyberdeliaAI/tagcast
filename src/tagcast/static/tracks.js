@@ -97,6 +97,7 @@ function renderTrackSearch() {
   if ($("#tracks-search").value.trim().length !== 1 && !state.loading && !trackSearch.loading
       && (trackSearch.waiting || trackSearch.details !== state.details)) { runTrackSearch(); return; }
   const query = trackSearch.query, rows = trackSearch.results, size = trackSearch.pageSize, maxPage = Math.max(0, Math.ceil(rows.length / size) - 1);
+  renderTrackResultActions();
   trackSearch.page = Math.max(0, Math.min(trackSearch.page, maxPage));
   $("#tracks-per-page").value = String(size);
   $("#tracks-results").textContent = query.length === 1 || trackSearch.error ? "" : trackSearch.loading ? TagcastI18n.text("tracks.search.searching")
@@ -115,6 +116,42 @@ function renderTrackSearch() {
   markPlaying();
   if (typeof syncHistory === "function") syncHistory();
 }
+
+function trackResultsReady() {
+  return live() && !state.loading && !trackSearch.loading && !trackSearch.error && state.screen === "tracks"
+    && trackSearch.details === state.details && trackSearch.query.length >= 2
+    && trackSearch.query === $("#tracks-search").value.trim() && trackSearch.results.length > 0;
+}
+
+function renderTrackResultActions() {
+  const ready = trackResultsReady(), count = trackSearch.results.length;
+  for (const [id, key] of [["#tracks-play-results", "tracks.results.play"], ["#tracks-shuffle-results", "tracks.results.shuffle"]]) {
+    const button = $(id);
+    button.hidden = !ready;
+    if (ready) button.textContent = TagcastI18n.text(key, {count});
+  }
+}
+
+async function playTrackResults(shuffle) {
+  if (!trackResultsReady()) return;
+  if (!localPlaybackAllowed()) return toast(TagcastI18n.text("player.queue.useDevices"));
+  const results = trackSearch.results, session = state.connection.playback_session;
+  cancelRandomPlay();
+  const epoch = ++player.epoch;
+  const current = () => epoch === player.epoch && session === state.connection.playback_session
+    && results === trackSearch.results && trackResultsReady() && localPlaybackAllowed();
+  try {
+    const entries = await selectedQueueTracks(results.map(t => t.id), current);
+    if (!current()) return;
+    if (entries.length !== results.length || entries.some((entry, i) => entry.id !== results[i].id
+      || String(entry.album.id) !== String(results[i].album_id))) throw viewFailure("errors.album.track_moved");
+    entries.forEach((entry, i) => { entry.year = results[i].year; entry.composers = results[i].composers; });
+    startListeningQueue(entries, shuffle);
+  } catch (error) { if (current()) toast(TagcastI18n.errorText(error)); }
+}
+
+$("#tracks-play-results").addEventListener("click", () => playTrackResults(false));
+$("#tracks-shuffle-results").addEventListener("click", () => playTrackResults(true));
 
 // Opening the page searches again: the library may have changed since the last visit.
 function showTracks(page = trackSearch.page) {
@@ -148,6 +185,7 @@ async function openFoundTrack(trackId, albumId) {
 
 $("#show-tracks").addEventListener("click", () => { showTracks(); $("#tracks-search").focus(); });
 $("#tracks-search").addEventListener("input", () => {
+  renderTrackResultActions();
   clearTimeout(trackSearchTimer);
   trackSearchTimer = setTimeout(runTrackSearch, 250);
 });
