@@ -15194,6 +15194,9 @@ test('combined album advice is independent, dismissible per account and restored
   assert.equal(p.nodes.get('#combined-albums-notice').hidden, true);
   p.run('combinedNoticeProfile="account-b"; updateChrome()');
   assert.equal(p.nodes.get('#combined-albums-notice').hidden, false);
+  p.run('state.connection.combine_sets=false; state.connection.combined_view=true; updateChrome()');
+  assert.match(p.nodes.get('#combined-albums-message').textContent, /already off/);
+  assert.match(p.nodes.get('#settings-multi-disc-limits').textContent, /already off/);
   p.run('combinedNoticeProfile="account-a"; state.connection.combine_sets=false; state.connection.combined_view=false; updateChrome()');
   assert.equal(p.nodes.get('#combined-albums-notice').hidden, true);
   p.run('state.connection.combine_sets=true; updateChrome()');
@@ -15230,8 +15233,37 @@ test('combined album editing keeps source discs separate and locks album fields 
   const reviewed = p.json('pending.changes');
   assert.equal(reviewed.length, 1);
   assert.equal(reviewed[0].sourceAlbumId, '991');
-  assert.deepEqual(reviewed[0].libraryView,{combine_sets:true,combined_view:true});
+  assert.deepEqual(reviewed[0].libraryView,{combine_sets:true,album_combined_view:true});
   assert.equal(String(reviewed[0].albumId), '1');
+});
+
+test('with combining off, normal albums and their track numbers stay editable alongside a combined album', async () => {
+  const p = livePage(); await settle();
+  p.run(`globalThis.CSS={escape:String}; state.connection.combine_sets=false; state.connection.combined_view=true;
+    state.details.get("1").combined_view=true;
+    state.albums.find(a=>a.id==="1").combined_view=true;
+    $("#track-inline").scrollIntoView=()=>{};`);
+  await p.run('openEditor(["1"],{onlineSuggestions:false})');
+  assert.match(p.nodes.get('#editor-content').innerHTML, /already off/);
+  p.run('editTrack(String(editing.originals[0].tracks[0].id),{loadLyrics:false})');
+  assert.match(p.nodes.get('#track-inline').innerHTML, /data-key="track" disabled/);
+
+  await p.run('$("#editor").close(); $("#track-inline").dataset.track=""; openEditor(["2"],{onlineSuggestions:false})');
+  assert.doesNotMatch(p.nodes.get('#editor-content').innerHTML, /already off/);
+  p.run('editTrack(String(editing.originals[0].tracks[0].id),{loadLyrics:false})');
+  assert.doesNotMatch(p.nodes.get('#track-inline').innerHTML, /data-key="track" disabled/);
+  const yearInput = {disabled:false,type:'number',value:'2020'};
+  p.nodes.get('#metadata-form').elements = {namedItem: key => key === 'year' ? yearInput : null};
+  p.run(`$("#editor").close(); $("#track-inline").dataset.track="";
+    const sharedArtist = state.albums.find(a=>a.id==="1").artist;
+    state.albums.find(a=>a.id==="2").artist=sharedArtist; setArtist(sharedArtist);`);
+  await p.run('openEditor(["1","2"],{onlineSuggestions:false})');
+  assert.match(p.nodes.get('#editor-content').innerHTML, /edits apply to the other selected albums/);
+  p.run('$("#track-years").checked=false; buildReview()');
+  const reviewed = p.json('pending.changes');
+  assert.deepEqual(reviewed.map(c=>[c.kind,String(c.id)]), [['album','2']]);
+  assert.deepEqual(reviewed[0].libraryView, {combine_sets:false,album_combined_view:false});
+  assert.doesNotMatch(p.nodes.get('#review-warnings').innerHTML, /Combine Multi-Disc Album Sets/);
 });
 
 test('numeric combined containers show per-disc positions while title reviews preserve native numbers', async () => {
