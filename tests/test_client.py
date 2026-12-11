@@ -1404,7 +1404,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(mock_ibroadcast.STATE["writes"]), 0)
         self.assertEqual(job["results"][0]["status"], "unverified")
 
-    def test_combined_shape_saves_second_disc_tracks_and_blocks_album_writes_during_lag(self):
+    def test_combined_shape_blocks_affected_album_writes_during_lag(self):
         original = copy.deepcopy(mock_ibroadcast.STATE)
         try:
             mock_ibroadcast.STATE["albums"][75] = {
@@ -1425,6 +1425,18 @@ class ClientTests(unittest.TestCase):
             result = studio.save([edit("album", 72, 72, artist=("Kate Bush", "Must not create"))])
             self.assertEqual(self.wait_job(studio, result["job"])["results"][0]["status"], "blocked")
             self.assertEqual(len(mock_ibroadcast.STATE["writes"]), writes)
+            self.assertIn("already off", result["error"])
+            result = studio.save([
+                edit("album", 72, 72, artist=("Kate Bush", "Must not create")),
+                edit("album", 73, 73, year=(1982, 1983)),
+                edit("track", 903, 73, track=(1, 2)),
+            ])
+            results = self.wait_job(studio, result["job"])["results"]
+            self.assertEqual([r["status"] for r in results], ["blocked", "saved", "saved"])
+            self.assertEqual(result["created_artists"], [])
+            album_write, track_write = mock_ibroadcast.STATE["writes"][writes:]
+            self.assertEqual(album_write["albums"], [{"album_id": 73, "year": "1983"}])
+            self.assertEqual(track_write["tracks"], [{"file_id": 903, "track_no": 2}])
             before = mock_ibroadcast.STATE["downloads"]
             studio.load_library()
             studio.load_library()

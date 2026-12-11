@@ -1221,16 +1221,15 @@ class Studio:
             return {"results": [], "albums": fresh.album_index(), "editor_names": fresh.editor_names(), "created_artists": [],
                     "error": "", "message": "iBroadcast already has these values."}
 
-        failed, error = {}, ""
-        if fresh.album_writes_blocked and any(i["kind"] == "album" for i in plan["items"]):
-            blocked = [i for i in plan["items"] if i["kind"] == "album"]
-            failed.update({("album", i["id"]): "blocked" for i in blocked})
-            advice = COMBINE_SETS_MESSAGE if self.combine_sets else (
-                "The library still contains combined multi-disc albums. Reload after iBroadcast "
-                "has applied the setting change before editing album fields.")
-            error = (f"{advice} {len(blocked)} album "
-                     f"{'change was' if len(blocked) == 1 else 'changes were'} not sent; "
-                     "track changes were saved as usual.")
+        failed = {("album", i["id"]): "blocked" for i in plan["items"]
+                  if i["kind"] == "album" and fresh.album_metadata_blocked(i["album_id"])}
+        error = ""
+        if failed:
+            advice = COMBINE_SETS_MESSAGE if fresh.combine_sets else (
+                "Combine Multi-Disc Album Sets is already off. iBroadcast still reports combined disc data "
+                "for the affected albums. Reload the library before editing their album fields.")
+            count = len(failed)
+            error = f"{advice} {count} album {'change was' if count == 1 else 'changes were'} not sent."
         sendable = {**plan, "items": [i for i in plan["items"] if (i["kind"], i["id"]) not in failed]}
         needed = {name for i in sendable["items"] for name in patch_artist_names(i["patch"])}
 
