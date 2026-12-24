@@ -168,7 +168,7 @@ document.addEventListener("click", event => {
   if (target.closest("[data-setup-back]")) { captureFirstSetup(); firstSetupAdvance(Math.max(0, firstSetup.step - 1)); }
   if (target.closest("[data-setup-skip]")) { firstSetup.drafts.delete(firstSetup.step); firstSetup.baselines.delete(firstSetup.step); firstSetupAdvance(firstSetup.step + 1); }
   if (target.closest("[data-setup-next]")) saveFirstSetup();
-  if (target.closest("[data-setup-settings]")) { pauseFirstSetup(true); openSettings("interface"); }
+  if (target.closest("[data-setup-settings]")) { pauseFirstSetup(true); openSettings("optional"); }
 });
 document.addEventListener("change", event => {
   if (event.target.id === "setup-quality") {

@@ -1010,6 +1010,12 @@ body.help-open{overflow:hidden}
 .settings-page #settings-feedback{padding:10px 12px;border:1px solid var(--line);border-radius:6px;margin:0 0 16px}
 #settings-content section{margin:0 0 22px;padding:20px 22px;border:1px solid var(--line);border-radius:8px;background:var(--palette-surface,#fff);min-width:0}
 #settings-content h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px 14px;margin:0 0 14px;font-size:16px}
+.optional-features{list-style:none;margin:0;padding:0}
+.optional-features li{padding:14px 0;border-top:1px solid var(--line)}
+.optional-features li:first-child{border-top:0}
+.optional-features .checkline{margin:0;font-size:13px}
+.optional-features p{margin:4px 0 6px 26px}
+.optional-features a{margin-left:26px;font-size:12px}
 .settings-mode{font-size:11px;font-weight:400;color:var(--muted)}
 #settings-content p{font-size:12px;line-height:1.65;max-width:82ch}
 #settings-content p:last-child{margin-bottom:0}

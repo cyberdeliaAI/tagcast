@@ -111,6 +111,7 @@ const HELP_TOPICS = {
   ]},
   settings: {title: "help.settings.title", scope: "#settings", steps: [
     ["help.settings.find.title", "help.settings.find.body", ["#settings-nav", "#settings-category-description"]],
+    ["optionalFeatures.heading", "optionalFeatures.intro", ["#optional-features"]],
     ["help.settings.nowPlayingView.title", "help.settings.nowPlayingView.body", ["#player-view-mode"]],
     ["help.settings.nowPlayingLyrics.title", "help.settings.nowPlayingLyrics.body", ["#playback-lyrics-mode"]],
     ["help.settings.spectrum.title", "help.settings.spectrum.body", ["#player-visualizer-mode"]],

@@ -61,5 +61,10 @@ in [AGENTS.md](../../AGENTS.md).
   and the repository home through the existing HTTPS external-link handler. The
   library information banner is dismissible with a browser-local remembered preference
   and can be restored in Settings. Never hide other warnings or errors with it.
+- Settings → Optional features (`optional-features.js`) lists every opt-in feature with one short
+  description, what it sends and one switch. It stores nothing itself: a switch changes the existing
+  control in its own category, so the draft, the save bar, the defaults and the refusal rules stay
+  those of that control. A feature that is unavailable stays disabled there too. Add a new opt-in
+  feature to this list as well.
 - `src/tagcast/sources.py`: external source adapters, matching, request pacing
   and a shared response cache.

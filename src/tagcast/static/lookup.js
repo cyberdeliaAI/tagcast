@@ -164,7 +164,7 @@ function settingsContentMarkup() {
   const freeAccount = live() && state.connection.premium === false;
   const immediate = `<span class="settings-mode">${TagcastI18n.html("settings.mode.immediate")}</span>`;
   const saveRequired = `<span class="settings-mode">${TagcastI18n.html("settings.mode.saveRequired")}</span>`;
-  return `${typeof firstSetupSettings === "function" ? firstSetupSettings() : ""}${typeof languageSettingsSection === "function" ? languageSettingsSection() : ""}<section class="metadata-editing-settings" data-settings-category="library"><h3>${TagcastI18n.html("settings.editing.heading")} ${immediate}</h3>
+  return `${typeof firstSetupSettings === "function" ? firstSetupSettings() : ""}${typeof languageSettingsSection === "function" ? languageSettingsSection() : ""}${optionalFeaturesPanel()}<section class="metadata-editing-settings" data-settings-category="library"><h3>${TagcastI18n.html("settings.editing.heading")} ${immediate}</h3>
     <label class="checkline"><input type="checkbox" id="apply-track-year-default" ${metadataEditingDefaults.applyYearToTracks ? "checked" : ""}> ${TagcastI18n.html("settings.editing.trackYear")}</label>
     <p class="muted">${TagcastI18n.html("settings.editing.trackYearNote")}</p>
     <p class="muted">${TagcastI18n.html("settings.editing.trackYearScope")}</p>

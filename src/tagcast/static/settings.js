@@ -4,6 +4,7 @@
 // Each category lists the keys of its title and description.
 const SETTINGS_CATEGORIES = {
   account: ["overview.account.heading", "settings.account.note"],
+  optional: ["optionalFeatures.heading", "optionalFeatures.intro"],
   interface: ["settings.category.interface", "settings.category.interfaceNote"],
   appearance: ["settings.category.appearance", "settings.category.appearanceNote"],
   playback: ["settings.category.playback", "settings.category.playbackNote"],
@@ -56,6 +57,7 @@ function updateSettingsPage(mountEditor = true) {
   const back = document.querySelector("[data-settings-return]");
   if (back) back.hidden = !settingsView.editor;
   if (settingsView.category === "appearance" && mountEditor) mountThemeEditor();
+  renderOptionalFeatures();
   updateSettingsSaveState();
 }
 
