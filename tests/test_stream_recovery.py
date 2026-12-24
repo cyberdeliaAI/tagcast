@@ -3,6 +3,7 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 from functools import partial
 from http.client import HTTPConnection
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import requests
+from ibroadcast import oauth
 
 from tagcast import app, client
 
@@ -80,14 +82,14 @@ class StreamRecoveryTests(unittest.TestCase):
 
     def test_connect_and_disconnect_release_all_previous_stream_observations(self):
         self.studio.record_stream_result(self.request, self.session, "network")
-        self.studio._connect(client.oauth.TokenSet("synthetic-access", "synthetic-refresh", 1999999999), save=False)
+        self.studio._connect(oauth.TokenSet("synthetic-access", "synthetic-refresh", 1999999999), save=False)
         self.assertFalse(self.studio.stream_results)
         self.studio.record_stream_result(self.request, self.studio.playback_session, "available")
         self.studio._disconnect()
         self.assertFalse(self.studio.stream_results)
 
     def test_cache_is_bounded_expires_and_does_not_hide_a_terminal_range_rejection(self):
-        with patch.object(client.time, "monotonic", return_value=0):
+        with patch.object(time, "monotonic", return_value=0):
             self.studio.record_stream_result(self.request, self.session, "auth")
             for result in ("network", "available"):
                 self.studio.record_stream_result(self.request, self.session, result)
@@ -96,7 +98,7 @@ class StreamRecoveryTests(unittest.TestCase):
                 self.studio.record_stream_result(f"request-{i:016d}", self.session, "available")
             self.assertEqual(len(self.studio.stream_results), 64)
             self.assertEqual(self.state(), "unknown")
-        with patch.object(client.time, "monotonic", return_value=121):
+        with patch.object(time, "monotonic", return_value=121):
             self.assertEqual(self.studio.stream_status("request-0000000000000099", self.session), {"state": "unknown"})
         for invalid in (None, "", "../private", "x" * 101):
             with self.assertRaises(client.ApiError):
@@ -233,9 +235,7 @@ class StreamRecoveryTests(unittest.TestCase):
             self.assertEqual(response.status, 416)
             self.assertEqual(response.getheader("Content-Range"), "bytes */11")
             self.assertEqual(request(stream.replace("/stream/1", "/stream/2") + "&buffer=ready").status, 404)
-            # test_client may reload the client module after Handler imported this class.
-            with patch.object(app, "NotConnected", client.NotConnected):
-                self.assertEqual(request(stream.replace(self.session, "old-session") + "&buffer=ready").status, 401)
+            self.assertEqual(request(stream.replace(self.session, "old-session") + "&buffer=ready").status, 401)
             self.assertEqual(request(status, headers={"Sec-Fetch-Site": "cross-site"}).status, 403)
             release = "/api/playback/release-buffer"
             body = json.dumps({"request": self.request, "session": self.session})

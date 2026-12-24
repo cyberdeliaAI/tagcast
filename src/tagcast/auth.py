@@ -36,13 +36,19 @@ def _tokens(response, action):
     return oauth.TokenSet.from_response(response.json())
 
 
+def wait(stop, seconds):
+    """Wait between polls; True when ``stop`` was set. Tests replace this instead of waiting."""
+    if stop is None:
+        time.sleep(seconds)
+        return False
+    return stop.wait(seconds)
+
+
 def poll_for_token(client_id, device_code, interval=5, stop=None, expires_in=None):
     """Wait for approval. While the code is valid, a brief network failure is not final."""
     deadline = None if expires_in is None else time.monotonic() + expires_in
     while True:
-        if stop is None:
-            time.sleep(interval)
-        elif stop.wait(interval):
+        if wait(stop, interval):
             return None
         try:
             response = _token_request({"grant_type": "device_code", "client_id": client_id,

@@ -284,8 +284,8 @@ class DuplicateCleanupTests(unittest.TestCase):
 
     def test_trash_transport_does_not_retry_a_lost_reply(self):
         client = StudioClient()
-        with patch("tagcast.client.time.sleep"), \
-                patch("tagcast.client.requests.post", side_effect=requests.ConnectionError) as post:
+        with patch("time.sleep"), \
+                patch("requests.post", side_effect=requests.ConnectionError) as post:
             with self.assertRaises(Exception):
                 client._post("https://api.ibroadcast.com/trash", {"mode": "trash", "tracks": [1]})
             self.assertEqual(post.call_count, 1)

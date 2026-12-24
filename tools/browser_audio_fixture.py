@@ -21,6 +21,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from ibroadcast import oauth
+
 
 def main():
     root = Path(__file__).resolve().parent.parent
@@ -91,7 +93,7 @@ def main():
         studio = client.Studio(home)
         studio.config.update(client_id="test", auto_updates=False, auto_lookup=False, record_plays=True)
         studio._write("config.json", studio.config)
-        studio._connect(client.oauth.TokenSet(mock.TOKEN, "refresh-1", time.time() + 3600))
+        studio._connect(oauth.TokenSet(mock.TOKEN, "refresh-1", time.time() + 3600))
 
         class Frontend(app.Handler):
             def log_message(self, *_args):

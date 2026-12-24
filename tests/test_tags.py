@@ -242,9 +242,9 @@ class TagTests(unittest.TestCase):
 
     def test_tag_transport_never_retries_ambiguous_writes(self):
         transport = StudioClient()
-        with patch.object(transport, "_auth_headers", return_value={}), patch("tagcast.client.time.sleep"):
+        with patch.object(transport, "_auth_headers", return_value={}), patch("time.sleep"):
             for mode in ("createtag", "updatetag", "deletetags", "tagtracks"):
-                with self.subTest(mode=mode), patch("tagcast.client.requests.post", side_effect=requests.Timeout) as post:
+                with self.subTest(mode=mode), patch("requests.post", side_effect=requests.Timeout) as post:
                     with self.assertRaises(ApiError):
                         transport._post("https://api.ibroadcast.com", {"mode": mode})
                     self.assertEqual(post.call_count, 1)

@@ -10,7 +10,11 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+from ibroadcast import oauth
+from ibroadcast_server import ServerTests, mock_ibroadcast
+
 from tagcast.client import Studio
+from tagcast.connection import SCOPES
 from tagcast.library import ConflictError, Library, LibraryError
 from tagcast.playlist_import import (
     CSV_EXPORT_MARKER,
@@ -838,7 +842,7 @@ class PausedImportTests(unittest.TestCase):
             self.importer.resume(self.saved_body(saved))
 
 
-class PlaylistImportProtocolTests(unittest.TestCase):
+class PlaylistImportProtocolTests(ServerTests):
     def test_csv_creation_uses_oauth_and_fresh_native_readback_without_changing_music(self):
         self.check_csv_creation(paused=False)
 
@@ -849,14 +853,13 @@ class PlaylistImportProtocolTests(unittest.TestCase):
         self.check_csv_creation(paused=True, url=True)
 
     def check_csv_creation(self, paused, url=False):
-        from test_client import client, mock_ibroadcast
         original = copy.deepcopy(mock_ibroadcast.STATE)
         home = tempfile.TemporaryDirectory()
-        studio = client.Studio(home.name)
+        studio = Studio(home.name)
         try:
             mock_ibroadcast.STATE.update(playlists={}, writes=[], reject=set(), busy=0, frozen=False)
             studio.set_client_id('test')
-            studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, 'refresh-1', time.time() + 3600, client.SCOPES))
+            studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, 'refresh-1', time.time() + 3600, SCOPES))
             studio.load_library()
             before = copy.deepcopy(mock_ibroadcast.STATE['tracks'])
             track = studio.library.track_view(900)

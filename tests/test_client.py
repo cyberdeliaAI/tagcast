@@ -2,7 +2,6 @@
 
 import copy
 import gzip
-import importlib
 import json
 import os
 import sys
@@ -12,23 +11,19 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
-sys.path.insert(0, str(Path(__file__).parent))
-import mock_ibroadcast  # noqa: E402
+import requests
+from ibroadcast import oauth
+from ibroadcast_server import ServerTests, mock_ibroadcast
 
-SERVER = ThreadingHTTPServer(("127.0.0.1", 0), mock_ibroadcast.H)
-threading.Thread(target=SERVER.serve_forever, daemon=True).start()
-os.environ["TAGCAST_IBROADCAST_BASE"] = f"http://127.0.0.1:{SERVER.server_port}"
-os.environ.pop("IBROADCAST_CLIENT_ID", None)
-
-from tagcast import client  # noqa: E402
-from tagcast.library import ConflictError  # noqa: E402
-
-client = importlib.reload(client)  # pick up the test base URL even if imported earlier
+from tagcast import auth, client, transport
+from tagcast.connection import DEFAULT_CLIENT_ID, SCOPES
+from tagcast.library import ConflictError, Library, LibraryError
+from tagcast.library_cache import CACHE_FILE
+from tagcast.queue_sync import QUEUE_SCOPES
 
 
 def edit(kind, item_id, album_id, **fields):
@@ -36,7 +31,7 @@ def edit(kind, item_id, album_id, **fields):
             "fields": {k: {"before": b, "after": a} for k, (b, a) in fields.items()}}
 
 
-class ClientTests(unittest.TestCase):
+class ClientTests(ServerTests):
     def setUp(self):
         self.home = tempfile.mkdtemp()
         mock_ibroadcast.STATE["polls"] = 0
@@ -61,14 +56,14 @@ class ClientTests(unittest.TestCase):
         studio = client.Studio(self.home)
         studio.set_client_id("test")
         studio.start_device()
-        for _ in range(100):
+        for _ in range(1000):
             if studio.status()["connected"]:
                 return studio
-            time.sleep(0.1)
+            time.sleep(0.01)
         self.fail(f"device login did not finish: {studio.device}")
 
     def test_setup_eligibility_is_read_only_and_excludes_existing_profiles(self):
-        for filename in (None, "config.json", "tokens.json", client.CACHE_FILE, "updates.json"):
+        for filename in (None, "config.json", "tokens.json", CACHE_FILE, "updates.json"):
             with self.subTest(filename=filename), tempfile.TemporaryDirectory() as home:
                 if filename:
                     Path(home, filename).write_text("{}", encoding="utf-8")
@@ -286,8 +281,8 @@ class ClientTests(unittest.TestCase):
     def test_sign_in_window_cancel_is_bound_to_one_attempt(self):
         studio = client.Studio(self.home)
         code = {"device_code": "private-device-code", "user_code": "PUBLIC-CODE"}
-        with patch.object(client.auth, "device_code_request", return_value=code), \
-                patch.object(client.threading.Thread, "start"):
+        with patch.object(auth, "device_code_request", return_value=code), \
+                patch.object(threading.Thread, "start"):
             first = studio.start_device()
             first_stop = studio._device_stop
             second = studio.start_device()
@@ -317,7 +312,7 @@ class ClientTests(unittest.TestCase):
 
     def test_fresh_settings_use_public_client_without_configuration(self):
         studio = client.Studio(self.home)
-        self.assertEqual(studio.client_id, client.DEFAULT_CLIENT_ID)
+        self.assertEqual(studio.client_id, DEFAULT_CLIENT_ID)
         self.assertTrue(studio.status()["configured"])
         self.assertTrue(studio.status()["using_default_client"])
         self.assertFalse(studio.status()["connected"])
@@ -326,11 +321,11 @@ class ClientTests(unittest.TestCase):
         for queue in (False, True):
             with self.subTest(queue=queue):
                 studio.config["queue_sync"] = queue
-                with patch.object(client.auth, "device_code_request", return_value=code) as request, \
-                        patch.object(client.threading.Thread, "start"):
+                with patch.object(auth, "device_code_request", return_value=code) as request, \
+                        patch.object(threading.Thread, "start"):
                     studio.start_device()
-                request.assert_called_once_with(client.DEFAULT_CLIENT_ID,
-                                                 client.SCOPES + (client.QUEUE_SCOPES if queue else []))
+                request.assert_called_once_with(DEFAULT_CLIENT_ID,
+                                                 SCOPES + (QUEUE_SCOPES if queue else []))
         self.assertFalse(Path(self.home, "tokens.json").exists())
 
     def test_existing_client_and_session_are_not_migrated(self):
@@ -357,12 +352,12 @@ class ClientTests(unittest.TestCase):
 
     def test_public_client_tokens_resume_without_a_saved_client_override(self):
         studio = client.Studio(self.home)
-        studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", time.time() + 3600))
+        studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", time.time() + 3600))
         tokens = Path(self.home, "tokens.json").read_bytes()
         restored = client.Studio(self.home)
         self.assertTrue(restored.status()["connected"])
         self.assertTrue(restored.status()["using_default_client"])
-        self.assertEqual(restored.client._client_id, client.DEFAULT_CLIENT_ID)
+        self.assertEqual(restored.client._client_id, DEFAULT_CLIENT_ID)
         self.assertEqual(Path(self.home, "tokens.json").read_bytes(), tokens)
         self.assertFalse(Path(self.home, "config.json").exists())
 
@@ -378,7 +373,7 @@ class ClientTests(unittest.TestCase):
         studio.device = {"state": "pending"}
         studio.use_default_client()
         self.assertIsNone(studio.device)
-        self.assertEqual(studio.client_id, client.DEFAULT_CLIENT_ID)
+        self.assertEqual(studio.client_id, DEFAULT_CLIENT_ID)
         self.assertNotIn("client_id", studio._read("config.json"))
         self.assertTrue(studio._read("config.json")["record_plays"])
         self.assertFalse(Path(self.home, "tokens.json").exists())
@@ -396,7 +391,7 @@ class ClientTests(unittest.TestCase):
     def local_connection(self):
         studio = client.Studio(self.home)
         studio.set_client_id("test")
-        studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", 0))
+        studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", 0))
         return studio
 
     def test_album_artist_cleanup_round_trips_native_album_credits_over_http(self):
@@ -535,7 +530,7 @@ class ClientTests(unittest.TestCase):
         for body in [{"track_id": "902", "before": 0, "rating": 5},
                      {"track_id": "900", "before": 2, "rating": 4},
                      {"track_id": "900", "before": True, "rating": 5}]:
-            with self.subTest(body=body), self.assertRaises((client.ApiError, client.LibraryError)):
+            with self.subTest(body=body), self.assertRaises((client.ApiError, LibraryError)):
                 studio.favourite(body)
         self.assertEqual(mock_ibroadcast.STATE["writes"], [])
 
@@ -581,7 +576,7 @@ class ClientTests(unittest.TestCase):
             except Exception as error:
                 errors.append(error)
 
-        with patch.object(client.auth, helper, side_effect=paused):
+        with patch.object(auth, helper, side_effect=paused):
             worker = threading.Thread(target=run, daemon=True)
             worker.start()
             try:
@@ -595,7 +590,7 @@ class ClientTests(unittest.TestCase):
 
     def test_late_refresh_after_logout_cannot_restore_tokens(self):
         studio = self.local_connection()
-        tokens = client.oauth.TokenSet(mock_ibroadcast.TOKEN, "late-refresh", time.time() + 3600)
+        tokens = oauth.TokenSet(mock_ibroadcast.TOKEN, "late-refresh", time.time() + 3600)
         errors = self.run_paused(studio.load_library, "refresh_access_token", tokens, studio.logout)
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], client.NotConnected)
@@ -606,8 +601,8 @@ class ClientTests(unittest.TestCase):
     def test_old_connection_refresh_cannot_overwrite_new_connection_tokens(self):
         studio = self.local_connection()
         old = studio.client
-        tokens = client.oauth.TokenSet("late-access", "late-refresh", time.time() + 3600)
-        replacement = client.oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
+        tokens = oauth.TokenSet("late-access", "late-refresh", time.time() + 3600)
+        replacement = oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
         self.assertEqual(self.run_paused(old._refresh, "refresh_access_token", tokens,
                                         lambda: studio._connect(replacement)), [])
         self.assertEqual(studio._read("tokens.json")["token_set"], replacement.to_dict())
@@ -654,7 +649,7 @@ class ClientTests(unittest.TestCase):
                     worker.start()
                 try:
                     entered.wait(timeout=5)
-                    tokens = client.oauth.TokenSet("replacement", "new-refresh", time.time() + 3600)
+                    tokens = oauth.TokenSet("replacement", "new-refresh", time.time() + 3600)
                     studio._connect(tokens)
                     new_client, session = studio.client, studio.playback_session
                 finally:
@@ -672,7 +667,7 @@ class ClientTests(unittest.TestCase):
     def test_late_success_cannot_publish_old_account_flags(self):
         studio = self.local_connection()
         old = studio.client
-        tokens = client.oauth.TokenSet("replacement", "new-refresh", time.time() + 3600)
+        tokens = oauth.TokenSet("replacement", "new-refresh", time.time() + 3600)
         entered = threading.Event()
         release = threading.Event()
         errors = []
@@ -723,7 +718,7 @@ class ClientTests(unittest.TestCase):
         url = studio.browser_url("http://127.0.0.1/callback")
         state = parse_qs(urlparse(url).query)["state"][0]
         studio.logout()
-        with patch.object(client.auth, "exchange_auth_code") as exchange:
+        with patch.object(auth, "exchange_auth_code") as exchange:
             with self.assertRaises(client.ApiError):
                 studio.finish_browser("code", state)
             exchange.assert_not_called()
@@ -732,7 +727,7 @@ class ClientTests(unittest.TestCase):
         studio = self.local_connection()
         url = studio.browser_url("http://127.0.0.1/callback")
         state = parse_qs(urlparse(url).query)["state"][0]
-        tokens = client.oauth.TokenSet("late-access", "late-refresh", time.time() + 3600)
+        tokens = oauth.TokenSet("late-access", "late-refresh", time.time() + 3600)
         errors = self.run_paused(lambda: studio.finish_browser("code", state),
                                  "exchange_auth_code", tokens, studio.logout)
         self.assertEqual(len(errors), 1)
@@ -744,8 +739,8 @@ class ClientTests(unittest.TestCase):
         studio = self.local_connection()
         url = studio.browser_url("http://127.0.0.1/callback")
         state = parse_qs(urlparse(url).query)["state"][0]
-        tokens = client.oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
-        with patch.object(client.auth, "exchange_auth_code", return_value=tokens):
+        tokens = oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
+        with patch.object(auth, "exchange_auth_code", return_value=tokens):
             studio.finish_browser("code", state)
             self.assertEqual(studio._read("tokens.json")["token_set"], tokens.to_dict())
             with self.assertRaises(client.ApiError):
@@ -762,18 +757,18 @@ class ClientTests(unittest.TestCase):
     def wait_for_cache(self, studio):
         with studio.cache_lock:  # the cache is written in the background
             pass
-        for _ in range(50):
-            if Path(self.home, client.CACHE_FILE).exists():
+        for _ in range(500):
+            if Path(self.home, CACHE_FILE).exists():
                 return
-            time.sleep(0.05)
+            time.sleep(0.005)
         self.fail("cache was not written")
 
     def wait_job(self, studio, job_id):
-        for _ in range(100):
+        for _ in range(1000):
             job = studio.job(job_id)
             if job["state"] != "checking":
                 return job
-            time.sleep(0.05)
+            time.sleep(0.005)
         self.fail("read-back did not finish")
 
     def test_save_writes_and_reads_back(self):
@@ -818,7 +813,7 @@ class ClientTests(unittest.TestCase):
 
         import urllib.request
         urllib.request.urlopen(urllib.request.Request(
-            f"http://127.0.0.1:{SERVER.server_port}/_edit_elsewhere", data=b"", method="POST"))
+            f"{transport.TEST_SERVER}/_edit_elsewhere", data=b"", method="POST"))
         self.assertEqual(restarted.load_library()["source"], "download")
         self.assertEqual(restarted.load_library(refresh=True)["source"], "download")
         self.assertEqual(mock_ibroadcast.STATE["downloads"], 3)
@@ -832,7 +827,7 @@ class ClientTests(unittest.TestCase):
         with self.assertRaises(client.NotConnected):
             studio.load_library(startup=True, playback_first=True, session="previous-session")
         self.assertIsNone(studio.library)
-        with patch.object(client.Library, "album_index", side_effect=AssertionError("built albums early")), \
+        with patch.object(Library, "album_index", side_effect=AssertionError("built albums early")), \
                 patch.object(studio.client, "_jsonrequest", side_effect=AssertionError("unexpected remote read")):
             ready = studio.load_library(startup=True, playback_first=True, session=session)
         self.assertEqual(ready, {"source": "playback", "playback_profile": original["playback_profile"],
@@ -912,7 +907,7 @@ class ClientTests(unittest.TestCase):
         studio = self.local_connection()
         studio.load_library()
         self.wait_for_cache(studio)
-        path = Path(self.home, client.CACHE_FILE)
+        path = Path(self.home, CACHE_FILE)
         saved = json.loads(gzip.decompress(path.read_bytes()))
         for field in ("user_id", "combine_sets", "expires", "corrupt"):
             with self.subTest(field=field):
@@ -976,7 +971,7 @@ class ClientTests(unittest.TestCase):
         studio = self.connect()
         studio.load_library()
         self.wait_for_cache(studio)
-        path = Path(self.home, client.CACHE_FILE)
+        path = Path(self.home, CACHE_FILE)
         self.assertPrivate(path)
         import gzip
         data = gzip.decompress(path.read_bytes()).decode()
@@ -990,7 +985,7 @@ class ClientTests(unittest.TestCase):
         year = studio.album_details(["73"])[0]["year"]
         import urllib.request
         urllib.request.urlopen(urllib.request.Request(
-            f"http://127.0.0.1:{SERVER.server_port}/_edit_elsewhere", data=b"", method="POST"))
+            f"{transport.TEST_SERVER}/_edit_elsewhere", data=b"", method="POST"))
         with self.assertRaises(ConflictError):
             studio.save([edit("album", 73, 73, year=(year, 1990))])
         self.assertEqual(mock_ibroadcast.STATE["writes"], [])
@@ -1030,7 +1025,7 @@ class ClientTests(unittest.TestCase):
             except Exception as error:
                 errors.append(error)
 
-        with patch.object(client.auth, "refresh_access_token", wraps=client.auth.refresh_access_token) as refresh:
+        with patch.object(auth, "refresh_access_token", wraps=auth.refresh_access_token) as refresh:
             workers = [threading.Thread(target=run, args=(kind,), daemon=True)
                        for kind in ("library", "status", "stream")]
             for worker in workers:
@@ -1053,7 +1048,7 @@ class ClientTests(unittest.TestCase):
         before = {"tracks": {t["id"]: t["artwork_id"] for t in album["tracks"]}}
         result = studio.change_artwork({
             "target": "album", "id": "72", "label": "Hounds of Love", "before": before,
-            "source": {"url": f"http://127.0.0.1:{SERVER.server_port}/image.png"}})
+            "source": {"url": f"{transport.TEST_SERVER}/image.png"}})
         new_id = result["artwork_id"]
         self.assertIn(b'filename="image.png"', mock_ibroadcast.STATE["uploads"][-1])
         self.assertEqual(mock_ibroadcast.STATE["writes"][-1],
@@ -1255,7 +1250,7 @@ class ClientTests(unittest.TestCase):
         old = studio.library.to_cache()
         old.pop("recently_played")
         old["library"].pop("playlists", None)
-        studio.library = client.Library(old)
+        studio.library = Library(old)
         mock_ibroadcast.STATE["recent_tracks"] = [904]
         downloads = mock_ibroadcast.STATE["downloads"]
         self.assertEqual(studio.recently_played()["tracks"][0]["id"], "904")
@@ -1270,7 +1265,7 @@ class ClientTests(unittest.TestCase):
     def test_recently_played_discards_a_result_after_disconnect_or_preference_change(self):
         studio = self.connect()
         studio.save_settings({"record_plays": True})
-        library = client.Library(mock_ibroadcast.library())
+        library = Library(mock_ibroadcast.library())
         def disconnect(*args, **kwargs):
             studio._disconnect()
             return library, "download"
@@ -1288,7 +1283,7 @@ class ClientTests(unittest.TestCase):
     def test_play_recording_is_off_by_default_and_preference_persists(self):
         studio = client.Studio(self.home)
         self.assertFalse(studio.settings()["record_plays"])
-        with patch.object(client.requests, "post") as post:
+        with patch.object(requests, "post") as post:
             self.assertEqual(studio.record_play(self.play_event(studio)), {"status": "disabled"})
             post.assert_not_called()
         studio.save_settings({"discogs_token": "keep-key", "record_plays": True})
@@ -1345,13 +1340,13 @@ class ClientTests(unittest.TestCase):
         studio.save_settings({"record_plays": True})
         body = self.play_event(studio)
         mock_ibroadcast.STATE["busy"] = 1
-        with patch.object(client.time, "sleep") as sleep, self.assertRaises(client.ApiError):
+        with patch.object(time, "sleep") as sleep, self.assertRaises(client.ApiError):
             studio.record_play(body)
         self.assertEqual(len(mock_ibroadcast.STATE["play_requests"]), 1)
         self.assertEqual(sleep.call_args_list, [unittest.mock.call(0)])
         self.assertEqual(studio.record_play(body), {"status": "unconfirmed"})
         another = self.play_event(studio, event_id="timeout-play-12345678")
-        with patch.object(client.requests, "post", side_effect=client.requests.Timeout) as post:
+        with patch.object(requests, "post", side_effect=requests.Timeout) as post:
             with self.assertRaises(client.ApiError):
                 studio.record_play(another)
             self.assertEqual(studio.record_play(another), {"status": "unconfirmed"})
@@ -1391,14 +1386,14 @@ class ClientTests(unittest.TestCase):
         studio = self.connect()
         track = studio.album_details(["74"])[0]["tracks"][0]
         mock_ibroadcast.STATE["busy"] = 2
-        original = client.RETRY_DELAYS
-        client.RETRY_DELAYS = (0, 0)
+        original = transport.RETRY_DELAYS
+        transport.RETRY_DELAYS = (0, 0)
         try:
             result = studio.save([edit("track", track["id"], 74, genre=(track["genre"], "Retried"))])
             self.assertEqual(mock_ibroadcast.STATE["busy"], 1)
             job = self.wait_job(studio, result["job"])
         finally:
-            client.RETRY_DELAYS = original
+            transport.RETRY_DELAYS = original
             mock_ibroadcast.STATE["busy"] = 0
         self.assertEqual([r["status"] for r in result["results"]], ["sent"])
         self.assertEqual(len(mock_ibroadcast.STATE["writes"]), 0)
@@ -1480,7 +1475,7 @@ class ClientTests(unittest.TestCase):
         for _ in range(100):  # the cache is rewritten in the background
             # Windows cannot replace an open file; do not race the background writer.
             with studio.cache_lock:
-                cached = json.loads(gzip.decompress(Path(self.home, client.CACHE_FILE).read_bytes()))
+                cached = json.loads(gzip.decompress(Path(self.home, CACHE_FILE).read_bytes()))
             if cached.get("combine_sets") is True:
                 break
             time.sleep(0.05)
@@ -1595,7 +1590,7 @@ class ClientTests(unittest.TestCase):
             studio._current(old_client, refresh=True)  # the download that was still running
         time.sleep(0.3)
         self.assertIsNone(studio.library)
-        self.assertFalse(Path(self.home, client.CACHE_FILE).exists())
+        self.assertFalse(Path(self.home, CACHE_FILE).exists())
 
     def test_tracks_go_to_the_trash_after_a_check_and_are_read_back(self):
         studio = self.connect()

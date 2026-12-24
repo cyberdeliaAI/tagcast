@@ -107,14 +107,14 @@ class WriteEffectsTests(unittest.TestCase):
 
     def test_upload_ambiguity_is_reported_without_inventing_an_id_or_retrying(self):
         for fault in (requests.ReadTimeout(), response(503), response(data={"result": True}), response(data=[])):
-            with self.subTest(fault=repr(fault)), patch.object(client.requests, "post", side_effect=[fault]) as send:
+            with self.subTest(fault=repr(fault)), patch.object(requests, "post", side_effect=[fault]) as send:
                 with self.assertRaises(client.ApiError) as caught:
                     self.transport.upload_artwork(b"synthetic", "cover.png", "image/png", 1)
                 self.assertEqual(error_payload(caught.exception)["write_effects"], {"artwork_uncertain": True})
                 self.assertEqual(send.call_count, 1)
 
     def test_rejected_upload_does_not_claim_an_artwork_may_exist(self):
-        with patch.object(client.requests, "post", return_value=response(400, {"result": False})) as send:
+        with patch.object(requests, "post", return_value=response(400, {"result": False})) as send:
             with self.assertRaises(client.ApiError) as caught:
                 self.transport.upload_artwork(b"synthetic", "cover.png", "image/png", 1)
         self.assertNotIn("write_effects", error_payload(caught.exception))

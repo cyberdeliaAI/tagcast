@@ -507,7 +507,7 @@ class Collections:
     @staticmethod
     def _playlist_write(client, mode, **fields):
         """Send once; a lost receipt must still reach the caller's read-back."""
-        from .client import UncertainWrite
+        from .transport import UncertainWrite
 
         try:
             return client._jsonrequest(mode, **fields)

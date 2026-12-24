@@ -23,7 +23,7 @@ from . import __version__
 from .album_info import AlbumInformationRetryError
 from .artist_bios import BiographyRetryError
 from .artwork import ArtworkError
-from .client import ApiError, NotConnected, Studio, UncertainWrite
+from .client import Studio
 from .content_security import BASE_POLICY, content_policy
 from .errors import error_payload
 from .library import ConflictError, LibraryError
@@ -31,6 +31,7 @@ from .mp3_playback import buffer_key, buffered_range, needs_buffer
 from .server_lifecycle import RequestDrain, ServerClosing, drain_browser_server, drain_server
 from .sources import SourceError
 from .track_comparison import view as track_comparison
+from .transport import ApiError, NotConnected, UncertainWrite
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 24 * 1024 * 1024  # an uploaded image arrives base64-encoded

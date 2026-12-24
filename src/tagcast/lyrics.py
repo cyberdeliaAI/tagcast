@@ -444,7 +444,7 @@ class Lyrics:
                 # Intent is consumed above. A failed/uncertain request is never replayed.
                 self.native.pop(before_body["track_id"], None)
                 self._native_forget(current)
-                from .client import UncertainWrite
+                from .transport import UncertainWrite
 
                 try:
                     client._jsonrequest("update_track", _retry=False,

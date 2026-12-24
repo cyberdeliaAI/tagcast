@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from tagcast import app, client
+from tagcast import app, client, transport
 from tagcast.library import Library
 
 
@@ -110,8 +110,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tagcast-browse-probe-") as home, ExitStack() as stack:
         stack.callback(upstream.server_close)
         stack.callback(upstream.shutdown)
-        stack.enter_context(patch.object(client, "API_URL", origin))
-        stack.enter_context(patch.object(client, "LIBRARY_URL", origin + "/library"))
+        stack.enter_context(patch.object(transport, "API_URL", origin))
+        stack.enter_context(patch.object(transport, "LIBRARY_URL", origin + "/library"))
         # Only the experiment's outage backoff is shortened. Production defaults stay 2s/6s.
         stack.enter_context(patch.object(client, "RETRY_DELAYS", (.01, .02)))
         studio = client.Studio(home)
@@ -146,7 +146,7 @@ def main():
             "fixture": {"albums": args.albums, "tracks": args.tracks, "artists": args.artists, "tags": 240},
             "status_delay_ms": args.status_delay_ms, "repeats": args.repeats, "operations": {}}
         result["source_sha256"] = {name: hashlib.sha256((Path(client.__file__).parent / name).read_bytes()).hexdigest()
-                                   for name in ("client.py", "tags.py")}
+                                   for name in ("client.py", "library_cache.py", "library_reads.py", "tags.py")}
         def measure(name, operation, count=None):
             samples, statuses, downloads, successes, digests = [], [], [], [], []
             for _ in range(count or args.repeats):

@@ -136,7 +136,7 @@ class DownloadSession:
     def _open(self, send):
         if not self.valid():
             raise engine.TransferStopped("Download stopped: the connection changed.")
-        from .client import ConnectionSecurityError, DownloadBandwidthLimit, NotConnected
+        from .transport import ConnectionSecurityError, DownloadBandwidthLimit, NotConnected
         try:
             response = send()
         except DownloadBandwidthLimit as error:

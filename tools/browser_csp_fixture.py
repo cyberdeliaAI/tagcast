@@ -21,6 +21,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+from ibroadcast import oauth
+
 
 def seed_search_library(state):
     state["albums"], state["tracks"] = {}, {}
@@ -110,7 +112,7 @@ def main():
             if mode == "live" or not library_views:
                 studio.config.update(auto_updates=False, auto_lookup=False, record_plays=False)
             if mode == "live":
-                studio._connect(client.oauth.TokenSet(mock.TOKEN, "refresh-1", time.time() + 3600), save=False)
+                studio._connect(oauth.TokenSet(mock.TOKEN, "refresh-1", time.time() + 3600), save=False)
 
             class Frontend(app.Handler):
                 def log_message(self, *_args):

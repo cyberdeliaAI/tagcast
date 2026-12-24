@@ -289,7 +289,7 @@ class QueueSync:
                         sock.ping()
                         ping_at = time.monotonic()
             except Exception as failure:
-                from .client import NotConnected
+                from .transport import NotConnected
                 if isinstance(failure, NotConnected) and stop is self.stop_event and not stop.is_set():
                     self.studio._disconnect(expected_client=client)
                 # Exceptions from WebSocket libraries can include the URL/token.

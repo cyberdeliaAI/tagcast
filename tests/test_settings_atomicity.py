@@ -55,7 +55,7 @@ class AtomicSettingsTests(unittest.TestCase):
         self.assertEqual(self.studio.scopes, scopes)
 
     def test_persistence_failure_preserves_disk_memory_revisions_and_running_services(self):
-        with patch("tagcast.client.os.replace", side_effect=OSError("disk unavailable")), \
+        with patch("os.replace", side_effect=OSError("disk unavailable")), \
                 patch.object(self.studio.queue_sync, "disconnect") as disconnect, \
                 patch.object(self.studio.music_uploads, "close") as close:
             with self.assertRaises(OSError):

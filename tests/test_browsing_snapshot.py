@@ -4,15 +4,16 @@ import copy
 import tempfile
 import threading
 import time
-import unittest
 from unittest.mock import patch
 
-from test_client import client, mock_ibroadcast
+from ibroadcast import oauth
+from ibroadcast_server import ServerTests, mock_ibroadcast
 
+from tagcast import client
 from tagcast.library import ConflictError, Library
 
 
-class BrowsingSnapshotTests(unittest.TestCase):
+class BrowsingSnapshotTests(ServerTests):
     def setUp(self):
         self.original = copy.deepcopy(mock_ibroadcast.STATE)
         mock_ibroadcast.STATE.update(busy=0, frozen=False, reject=set(), tags={
@@ -21,7 +22,7 @@ class BrowsingSnapshotTests(unittest.TestCase):
             track["rating"] = 0
         self.home = tempfile.TemporaryDirectory()
         self.studio = client.Studio(self.home.name)
-        self.studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", time.time() + 3600), save=False)
+        self.studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, "refresh-1", time.time() + 3600), save=False)
         self.studio.load_library(refresh=True)
 
     def tearDown(self):
@@ -112,7 +113,7 @@ class BrowsingSnapshotTests(unittest.TestCase):
     def test_account_replacement_discards_old_snapshot_and_disconnection_cannot_expose_it(self):
         studio = self.studio
         old = studio.library
-        studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, "new-refresh", time.time() + 3600), save=False)
+        studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, "new-refresh", time.time() + 3600), save=False)
         self.assertIsNone(studio.library)
         original = studio.client._jsonrequest
         def other_account(mode, **fields):

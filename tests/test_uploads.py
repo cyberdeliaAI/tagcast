@@ -15,7 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from tagcast import __version__, client, uploads
+from ibroadcast import oauth
+
+from tagcast import __version__, auth, client, uploads
 from tagcast.uploads import (
     CONFIRMED,
     DUPLICATE,
@@ -871,15 +873,15 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((job.state, self.statuses(items)), ("done", [SENT, SENT]))
 
     def test_studio_client_refreshes_an_expired_token_once(self):
-        old = client.oauth.TokenSet("old-access", "old-refresh", time.time() + 3600)
-        new = client.oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
+        old = oauth.TokenSet("old-access", "old-refresh", time.time() + 3600)
+        new = oauth.TokenSet("new-access", "new-refresh", time.time() + 3600)
         transport = client.StudioClient(access_token=old.access_token,
                                         refresh_token=old.refresh_token, client_id="test-client")
         transport.token_set = old
         self.fake.tokens = {"new-access"}
         self.fake.md5s = {"abc"}
         service = UploadService(transport, url=self.fake.url)
-        with patch.object(client.auth, "refresh_access_token", return_value=new) as refresh:
+        with patch.object(auth, "refresh_access_token", return_value=new) as refresh:
             self.assertEqual(service.remote_md5s(), {"abc"})
         refresh.assert_called_once_with("test-client", "old-refresh")
         self.assertEqual(self.fake.requests[-1]["User-Agent"], f"tagcast/{__version__}")

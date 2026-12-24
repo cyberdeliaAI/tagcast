@@ -14,8 +14,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import requests
+from ibroadcast import oauth
 
-from tagcast import app, client, electron_host
+from tagcast import app, auth, client, electron_host
 from tagcast.server_lifecycle import interruptible_response
 
 
@@ -240,8 +241,8 @@ class DrainTests(unittest.TestCase):
         active = client.StudioClient(access_token="synthetic", refresh_token="old", client_id="test",
                                      token_refreshed_callback=store)
         self.studio.client = active
-        tokens = client.oauth.TokenSet("new", "rotated", time.time() + 3600)
-        with patch.object(client.auth, "refresh_access_token", return_value=tokens) as refresh:
+        tokens = oauth.TokenSet("new", "rotated", time.time() + 3600)
+        with patch.object(auth, "refresh_access_token", return_value=tokens) as refresh:
             self.launch(active._refresh)
             self.assertTrue(entered.wait(3))
             self.assertIsNone(active._refreshing, "Waiters must wake before persistence")
