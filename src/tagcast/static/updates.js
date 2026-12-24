@@ -70,7 +70,7 @@ function updateStatusText() {
   if (updateNotice.busy) return TagcastI18n.text("updates.status.checking");
   if (updateNotice.error) return updateErrorText();
   const data = updateNotice.data;
-  if (data?.error) return data.error;
+  if (data?.error) return TagcastI18n.errorText({message: data.error, code: data.error_code});
   if (updateReleaseURL()) return TagcastI18n.text("updates.status.available", {latest: data.latest, current: data.current});
   if (data?.state === "current") return TagcastI18n.text("updates.status.current", {current: data.current});
   return TagcastI18n.text(updateNotice.automatic ? "updates.status.automatic" : "updates.status.manual");
@@ -263,7 +263,8 @@ function renderReleaseNotes(markdown) {
 }
 
 function renderUpdateDetails(url) {
-  const data = updateNotice.data, error = data.error || updateErrorText();
+  const data = updateNotice.data;
+  const error = data.error ? TagcastI18n.errorText({message: data.error, code: data.error_code}) : updateErrorText();
   $("#updates-content").innerHTML = `<p><strong>${TagcastI18n.html("updates.dialog.available", {version: data.latest})}</strong> ${TagcastI18n.html("updates.dialog.running", {version: data.current})}</p>
     ${data.name ? `<p class="muted">${escapeHtml(data.name)}</p>` : ""}
     ${typeof data.notes === "string" && data.notes ? `<div class="update-notes" tabindex="0">${renderReleaseNotes(data.notes)}</div>` : ""}

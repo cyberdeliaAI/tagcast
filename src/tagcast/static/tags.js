@@ -29,7 +29,7 @@ function albumTagChips(album) {
     const row = tags.get(tag.id) || {...tag, count: 0}; row.count += 1; tags.set(tag.id, row);
   }
   return [...tags.values()].map(tag => `<span class="album-tag-chip">${tagLinks([tag])}${tag.count < album.tracks.length ? `<small class="muted" title="${TagcastI18n.html("tags.album.assignedTitle", {assigned: tag.count, count: album.tracks.length})}">${TagcastI18n.html("tags.album.assigned", {assigned: tag.count, count: album.tracks.length})}</small>` : ""}</span>`).join("")
-    + `<button type="button" class="album-tag-add" data-album-tags="${escapeHtml(album.id)}" aria-label="${TagcastI18n.html("tags.album.manage")}" ${album.tags_loaded === false ? `title="${TagcastI18n.html("tags.album.load")}"` : ""}>${TagcastI18n.html("tags.album.add")}</button>`;
+    + `<button type="button" class="album-tag-add" data-album-tags="${escapeHtml(album.id)}" title="${TagcastI18n.html(album.tags_loaded === false ? "tags.album.load" : "tags.album.manage")}">${TagcastI18n.html("tags.album.add")}</button>`;
 }
 
 function trackTagControls(album, track) {

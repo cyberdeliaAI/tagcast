@@ -206,12 +206,12 @@ class AudioDownloads:
                     "work": "", "verify": False}
         try:
             saved = json.loads((self.studio.home / "download-options.json").read_text("utf-8"))
-            return self._options({**defaults, **saved})
+            return self._options({**defaults, **saved}, resolve=False)  # resolved when they were saved
         except (OSError, ValueError, TypeError, engine.Fail, LibraryError):
             return defaults
 
     @staticmethod
-    def _options(body):
+    def _options(body, resolve=True):
         out, work = body.get("out"), body.get("work", "")
         if not isinstance(out, str) or not out.strip() or len(out) > 4096 or "\0" in out:
             raise LibraryError("Choose a download folder on this computer.")
@@ -232,8 +232,10 @@ class AudioDownloads:
         engine.Layout(layout)
         if not Path(out.strip()).expanduser().is_absolute() or work.strip() and not Path(work.strip()).expanduser().is_absolute():
             raise LibraryError("Use a full folder path (or a path beginning with ~).")
-        out = Path(out.strip()).expanduser().resolve()
-        work = Path(work.strip()).expanduser().resolve() if work.strip() else None
+        out = Path(out.strip()).expanduser()
+        work = Path(work.strip()).expanduser() if work.strip() else None
+        if resolve:  # may wait for a sleeping network share; never call this under a lock
+            out, work = out.resolve(), work.resolve() if work else None
         if work and (work == out or work in out.parents or out in work.parents):
             raise LibraryError("Use a work folder outside the download folder.")
         return {"out": str(out), "work": str(work) if work else "", "quality": quality,
@@ -404,23 +406,33 @@ class AudioDownloads:
                     or time.monotonic() - review["created"] > REVIEW_LIFETIME:
                 raise ConflictError("This review expired or the library changed. Prepare the download again.")
             self.review = None  # one explicit start per review, even when setup fails
-            options = review["view"]["options"]
-            out = Path(options["out"])
-            try:
-                out.mkdir(parents=True, exist_ok=True)
-                if options["work"]:
-                    engine.check_work_folder(options["work"], out)
-                engine.write_private(self.studio.home / "download-options.json", json.dumps(options).encode())
-            except (OSError, engine.Fail) as error:
-                raise LibraryError(f"Could not use the download folders ({type(error).__name__}).") from None
-            self.options = options
-            transport = DownloadSession(self.studio, context)
-            self.transport = transport
+            self.preparing = True  # the selection stays closed while the folders are opened
+            self.stop = stop = threading.Event()
+            generation = self.generation
+        # A network share can take seconds to answer. Do not hold the lock meanwhile.
+        options = review["view"]["options"]
+        out, failure, transfer = Path(options["out"]), None, None
+        transport = DownloadSession(self.studio, context)
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+            if options["work"]:
+                engine.check_work_folder(options["work"], out)
+            engine.write_private(self.studio.home / "download-options.json", json.dumps(options).encode())
             transfer = engine.Transfer(transport, review["library"], review["jobs"], out,
                 options["workers"], quality=options["quality"], source=options["source"],
                 verify=options["verify"], locks=engine.lock_folder(self.studio.home),
                 work=Path(options["work"]) if options["work"] else None, valid=transport.valid)
-            self.transfer = transfer
+        except (OSError, engine.Fail) as error:
+            failure = LibraryError(f"Could not use the download folders ({type(error).__name__}).")
+        with self.lock:
+            if generation == self.generation:
+                self.preparing = False
+            if failure:
+                raise failure
+            if generation != self.generation or stop.is_set():
+                raise ConflictError("The download was stopped before it started.")
+            self.options = options
+            self.transport, self.transfer = transport, transfer
             def run():
                 try:
                     transfer.run()
@@ -457,6 +469,13 @@ class AudioDownloads:
             # the HTTP request, session lock or UI while the bounded read unwinds.
             threading.Thread(target=self.transport.close, daemon=True,
                              name="tagcast-download-close").start()
+
+    def release_replaced(self):
+        """A review of a replaced library copy can't start any more; free that copy."""
+        with self.lock:
+            if self.review and self.review["context"][1] is not self.studio.library:
+                self.review = None
+                self.error = "The library or review changed. Prepare the download again."
 
     def shutdown(self):
         """Release readers and filesystem locks before the backend exits."""

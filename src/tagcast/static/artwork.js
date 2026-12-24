@@ -174,7 +174,7 @@ async function saveArtwork() {
     save.disabled = false; save.textContent = TagcastI18n.text(saved ? "artwork.saveOtherDiscs" : "common.tryAgain");
     $("#art-status").innerHTML = `<span class="error-text">${escapeHtml([part, TagcastI18n.errorText(error)].filter(Boolean).join(" "))}</span>`;
     if (attempt) $("#art-status").innerHTML += writeEffectsMarkup(attempt.write_effects);
-    if (error.status === 409) { save.textContent = TagcastI18n.text("common.reloadLibrary"); save.onclick = () => { $("#artwork").close(); $("#editor").close(); loadLive(); }; }
+    if (error.status === 409) { save.textContent = TagcastI18n.text("common.reloadLibrary"); save.onclick = () => { if ($("#editor").open && !confirmEditorLeave()) return; $("#artwork").close(); $("#editor").close(); loadLive(); }; }
   } finally { if ($("#art-status") === status) setActionStatus("#art-status", undefined); }
 }
 

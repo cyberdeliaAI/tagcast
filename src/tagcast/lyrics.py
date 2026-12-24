@@ -60,6 +60,18 @@ class Lyrics:
         self.reviews = OrderedDict()
         self.display = PlaybackLyrics(self)
 
+    def release_replaced(self):
+        """Free a replaced library copy without dropping the userdata an album import still reuses."""
+        with self.lock:
+            library = self.studio.library
+            if self.context and self.context[1] is not library:
+                client, _, *owner = self.context
+                self.context = (client, None, *owner)
+            for key, (created, selection, *review) in self.reviews.items():
+                if selection[1] is not library:  # save() already refuses this review
+                    client, _, *track = selection
+                    self.reviews[key] = (created, (client, None, *track), *review)
+
     def _import_scope(self, body, library):
         """Bind each individually reviewed import write to one complete displayed album."""
         if "album_scope" not in body:

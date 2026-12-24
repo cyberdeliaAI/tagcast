@@ -56,7 +56,7 @@ function albumSplitRows(tracks, selectable) {
 }
 
 function albumSplitTable(tracks, selectable) {
-  return `<div class="album-split-tracks"><table><thead><tr><th></th><th>#</th><th>${TagcastI18n.html("album.table.title")}</th><th>${TagcastI18n.html("albumSplit.year")}</th><th>${TagcastI18n.html("albumSplit.uploaded")}</th><th>${TagcastI18n.html("tracks.table.time")}</th></tr></thead><tbody>${albumSplitRows(tracks, selectable)}</tbody></table></div>`;
+  return `<div class="album-split-tracks"><table><thead><tr><td></td><th>#</th><th>${TagcastI18n.html("album.table.title")}</th><th>${TagcastI18n.html("albumSplit.year")}</th><th>${TagcastI18n.html("albumSplit.uploaded")}</th><th>${TagcastI18n.html("tracks.table.time")}</th></tr></thead><tbody>${albumSplitRows(tracks, selectable)}</tbody></table></div>`;
 }
 
 function renderAlbumSplitSelection() {

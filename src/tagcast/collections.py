@@ -22,6 +22,15 @@ def track_ids(values, maximum=10000):
     return [int(i) for i in values]
 
 
+def stored_ids(values):
+    """The readable references of a stored playlist. One damaged entry must not hide the page.
+
+    For display only: reviews and writes use track_ids(), which refuses such a playlist.
+    """
+    return [int(i) for i in values if type(i) in (int, str) and str(i).isascii()
+            and str(i).isdigit() and int(i) > 0] if isinstance(values, list) else []
+
+
 def playlist_track_search_text(library, track_id):
     """Search loaded metadata only; unavailable saved positions remain distinguishable."""
     track = library.tracks.get(track_id)
@@ -51,7 +60,8 @@ class PlaylistBrowseRows:
     @classmethod
     def build(cls, library, stored):
         active, duration, missing = [], 0, 0
-        for position, track_id in enumerate(track_ids(stored, maximum=None)):
+        for position, value in enumerate(stored):
+            track_id = next(iter(stored_ids([value])), 0)  # an unreadable position stays unavailable
             track = library.tracks.get(track_id)
             if track is not None and not track.get("trashed"):
                 active.append((position, track_id))
@@ -424,10 +434,10 @@ class Collections:
 
     @staticmethod
     def playlist_track_summary(library, row):
-        ids = track_ids(row.get("tracks") or [], maximum=None)
-        active = [i for i in ids if i in library.tracks and not library.tracks[i].get("trashed")]
+        active = [i for i in stored_ids(row.get("tracks"))
+                  if i in library.tracks and not library.tracks[i].get("trashed")]
         lengths = [max(0, number(library.tracks[i].get("length"))) for i in active]
-        return {"active_count": len(active), "unavailable_count": len(ids) - len(active),
+        return {"active_count": len(active), "unavailable_count": len(row.get("tracks") or []) - len(active),
                 "duration": sum(lengths), "duration_missing": lengths.count(0)}
 
     def playlist_summary(self, library, playlist_id):
@@ -448,7 +458,7 @@ class Collections:
         eligible = {i for i, row in library.playlists.items() if self.editable(row) or self.folder(row)}
         if not query:
             contained = {i for row in library.playlists.values() if self.folder(row)
-                         for i in track_ids(row.get("tracks") or [], maximum=None)}
+                         for i in stored_ids(row.get("tracks"))}
             roots = eligible - contained
             # Malformed legacy cycles must not make an entire group unreachable.
             reached, pending = set(), list(roots)
@@ -459,7 +469,7 @@ class Collections:
                 reached.add(i)
                 row = library.playlists[i]
                 if self.folder(row):
-                    pending.extend(track_ids(row.get("tracks") or [], maximum=None))
+                    pending.extend(stored_ids(row.get("tracks")))
             eligible = roots | (eligible - reached)
         words = fold(query).split()
         ids = [i for i in eligible if all(w in fold(library.playlists[i].get("name")) for w in words)]
@@ -469,9 +479,9 @@ class Collections:
 
     def folder_view(self, library, playlist_id, offset):
         row = library.playlists[playlist_id]
-        ids = track_ids(row.get("tracks") or [], maximum=None)
+        ids = stored_ids(row.get("tracks"))
         parents = [{"id": str(i), "name": text(p.get("name"))} for i, p in library.playlists.items()
-                   if self.folder(p) and playlist_id in track_ids(p.get("tracks") or [], maximum=None)]
+                   if self.folder(p) and playlist_id in stored_ids(p.get("tracks"))]
         return {"id": str(playlist_id), "name": text(row.get("name")),
                 "description": text(row.get("description")), "is_folder": True,
                 "before_token": self.playlist_snapshot(row, playlist_id),

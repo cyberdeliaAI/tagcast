@@ -242,7 +242,6 @@ test('line following uses current-track gapless time, handles seeking and yields
   let stopped=false;
   await p.nodes.get('#visual-lyrics-lines').emit('keydown',{key:'ArrowDown',stopPropagation(){stopped=true;}});
   assert.equal(stopped,true);assert.equal(p.run('playbackLyricsView.following'),false);
-  assert.equal(p.nodes.get('#visual-lyrics-follow').hidden,true);
   assert.equal(p.nodes.get('.listening-follow').hidden,false);
   assert.equal(p.nodes.get('#listening-lyrics-follow').checked,false);
   p.run('gaplessPosition=()=>4');await p.nodes.get('#audio').emit('seeked');await settle();
@@ -5602,9 +5601,10 @@ test("the pinned Now playing page escapes metadata, supports history and shares 
   assert.equal(p.nodes.get("#help-button").hidden, false);
 });
 
-function queueRemoveControl(p, index) {
-  p.run(`$("#test-queue-remove").dataset = {queueRemove: ${JSON.stringify(String(index))}, queueRevision: String(nowPlayingRows.revision)}`);
-  return p.nodes.get("#test-queue-remove");
+// The only visible way to remove a queue position: its ellipsis menu.
+async function removeFromQueue(p, index) {
+  await p.click({"[data-queue-album]": listeningRowControl(p, index)});
+  await p.nodes.get("#queue-action-remove").emit("click");
 }
 
 test("queue removal targets one occurrence and preserves the current audio, position and listening watch", async () => {
@@ -5613,8 +5613,7 @@ test("queue removal targets one occurrence and preserves the current audio, posi
   const audio = p.nodes.get("#audio"), source = audio.src;
   const current = p.run('player.queue[player.index].id'), before = p.json('player.queue.map(t => t.id)');
   const history = p.history.length, requests = p.requests.length;
-  const control = queueRemoveControl(p, 0);
-  await p.click({"[data-queue-remove]": control, "[data-queue-index]": {dataset: {queueIndex: "0"}}});
+  await removeFromQueue(p, 0);
   assert.deepEqual(p.json('player.queue.map(t => t.id)'), before.slice(1));
   assert.equal(p.run('player.index'), 0);
   assert.equal(p.run('player.queue[player.index].id'), current);
@@ -5624,7 +5623,7 @@ test("queue removal targets one occurrence and preserves the current audio, posi
   assert.deepEqual(p.json('playReporting.watch'), {test: "unchanged"});
   const repeated = p.run('player.queue.findIndex((t, i) => i > player.index && t.id === player.queue[0].id)');
   assert.ok(repeated > 0);
-  await p.click({"[data-queue-remove]": queueRemoveControl(p, repeated)});
+  await removeFromQueue(p, repeated);
   assert.equal(p.run('player.queue.filter(t => t.id === player.queue[0].id).length'), 1);
   assert.equal(audio.src, source);
   assert.equal(audio.currentTime, 42);
@@ -5638,7 +5637,7 @@ test("removing the current queue position advances once and keeps paused playbac
     p.run('playTracks(state.details.get("1")); setNowPlaying(true)');
     const next = p.run('player.queue[1].id');
     if (paused) p.nodes.get('#audio').pause();
-    await p.click({"[data-queue-remove]": queueRemoveControl(p, 0)});
+    await removeFromQueue(p, 0);
     assert.equal(p.run('player.index'), 0);
     assert.equal(p.run('player.queue[0].id'), next);
     assert.match(p.nodes.get('#audio').src, new RegExp(`/api/stream/${next}\\?`));
@@ -5652,7 +5651,7 @@ test("removing the last current entry stops audio while retaining earlier queue 
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1")); player.index = player.queue.length - 1; playCurrent(); player.repeat = "queue"; setNowPlaying(true)');
   const original = p.json('player.queue.map(t => t.id)');
-  await p.click({"[data-queue-remove]": queueRemoveControl(p, original.length - 1)});
+  await removeFromQueue(p, original.length - 1);
   assert.deepEqual(p.json('player.queue.map(t => t.id)'), original.slice(0, -1));
   assert.equal(p.run('player.index'), original.length - 2);
   const source = p.nodes.get('#audio').src;
@@ -5674,7 +5673,7 @@ test("removing the last current entry stops audio while retaining earlier queue 
   assert.equal(p.nodes.get('#audio').paused, false);
   assert.equal(p.run('player.queue[player.index].id'), original[0]);
   p.run('player.queue = player.queue.slice(0, 1); player.index = 0; setNowPlaying(true)');
-  await p.click({"[data-queue-remove]": queueRemoveControl(p, 0)});
+  await removeFromQueue(p, 0);
   assert.equal(p.run('player.queue.length'), 0);
   assert.equal(p.nodes.get('#queue-clear').disabled, true);
   assert.equal(p.run('document.activeElement === $("#now-playing-close")'), true);
@@ -5684,40 +5683,34 @@ test("queue removal preserves Up next ordering and its separate native queue enc
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2"), null, true); setNowPlaying(true)');
   const base = p.json('encodedLocalQueue().tracks'), next = p.json('encodedLocalQueue().play_next');
-  await p.click({"[data-queue-remove]": queueRemoveControl(p, 1)});
+  await removeFromQueue(p, 1);
   assert.deepEqual(p.json('encodedLocalQueue().tracks'), base);
   assert.deepEqual(p.json('encodedLocalQueue().play_next'), next.slice(1));
   p.run('step(1)');
   assert.equal(p.run('Number(player.queue[player.index].id)'), next[1]);
   assert.equal(p.run('player.queue[player.index].upNext'), true);
-  await p.click({"[data-queue-remove]": queueRemoveControl(p, p.run('player.index'))});
+  await removeFromQueue(p, p.run('player.index'));
   assert.deepEqual(p.json('encodedLocalQueue().tracks'), base);
   assert.deepEqual(p.json('encodedLocalQueue().play_next'), next.slice(2));
 });
 
 test("queue removal rejects stale, detached, closed and remote-controller actions", async () => {
-  const p = livePage(); await settle();
-  p.run('playTracks(state.details.get("1")); setNowPlaying(true)');
-  const original = p.json('player.queue.map(t => t.id)');
-  const control = queueRemoveControl(p, 1);
-  p.run('renderNowPlaying()');
-  await p.click({"[data-queue-remove]": control});
-  assert.deepEqual(p.json('player.queue.map(t => t.id)'), original);
-  queueRemoveControl(p, 1).isConnected = false;
-  await p.click({"[data-queue-remove]": control});
-  assert.deepEqual(p.json('player.queue.map(t => t.id)'), original);
-  control.isConnected = true;
-  queueRemoveControl(p, 1); p.run('player.queue.unshift({...player.queue[0]})');
-  await p.click({"[data-queue-remove]": control});
-  assert.deepEqual(p.json('player.queue.map(t => t.id)'), [original[0], ...original]);
-  p.run('renderNowPlaying(); setNowPlaying(false)'); queueRemoveControl(p, 1);
-  await p.click({"[data-queue-remove]": control});
-  assert.deepEqual(p.json('player.queue.map(t => t.id)'), [original[0], ...original]);
-  p.run('setNowPlaying(true); queueSync.active = true; queueSync.view = {own:false,state:{role:"controller"}}; renderNowPlaying()');
-  assert.doesNotMatch(p.nodes.get('#now-playing-list').innerHTML, /data-queue-remove/);
-  queueRemoveControl(p, 1);
-  await p.click({"[data-queue-remove]": control});
-  assert.deepEqual(p.json('player.queue.map(t => t.id)'), [original[0], ...original]);
+  for (const [change, reason] of [
+    ['renderNowPlaying()', 'a routine update closes the menu'],
+    ['$("#test-listening-row").isConnected = false', 'the row is gone'],
+    ['player.queue.unshift({...player.queue[0]})', 'the position holds another entry'],
+    ['setNowPlaying(false)', 'the panel is closed'],
+    ['queueSync.active = true; queueSync.view = {own:false,state:{role:"controller"}}', 'another device plays'],
+  ]) {
+    const p = livePage(); await settle();
+    p.run('playTracks(state.details.get("1")); setNowPlaying(true)');
+    await p.click({"[data-queue-album]": listeningRowControl(p, 1)});
+    assert.equal(p.nodes.get("#queue-action-menu").hidden, false);
+    p.run(change);
+    const before = p.json("player.queue.map(t => t.id)");
+    await p.nodes.get("#queue-action-remove").emit("click");
+    assert.deepEqual(p.json("player.queue.map(t => t.id)"), before, reason);
+  }
 });
 
 test("queue additions retain click order and clearing during a fetch cancels late additions", async () => {
@@ -7199,6 +7192,15 @@ test("Queue Sync retries a read-only restore when its advertised snapshot change
   await p.run('pollQueue()');
   assert.deepEqual(snapshots,["old","new"]);
   assert.equal(p.run('player.queue[0].id'),"100");
+});
+
+test("a cover that fails to load leaves the player bar placeholder", async () => {
+  const p = livePage(); await settle();
+  p.run('state.details.get("1").artwork = "https://artwork.example/cover-300"; playTracks(state.details.get("1"))');
+  const art = p.nodes.get("#player-art");
+  assert.equal(art.hidden, false);
+  await art.emit("error");
+  assert.equal(art.hidden, true);
 });
 
 test("Queue redraws only the previous and current rows for unchanged occurrences", async()=>{
@@ -12600,6 +12602,26 @@ test('Desktop drops only update the unlocked paths and never start a check or up
   assert.equal(p.requests.filter(r=>r.url.startsWith('/api/uploads')).length,0);
 });
 
+test('An outdated library offers Reload beside the upload error and keeps the chosen paths',async()=>{
+  const p=page();await settle();prepareMusicUploadsPage(p);
+  p.run('state.screen="uploads";renderMusicUploads()');
+  const paths=p.nodes.get('#music-upload-paths'), reload=p.nodes.get('#music-upload-error-reload');
+  paths.value='/music/new.flac';
+  const failed=code=>p.run(`musicUploadsView.data=${JSON.stringify({preparing:false,phase:'',error:'Server text',error_code:code,checked:0,total:0,
+    ignored:0,review:null,summary:{files:0,counts:{},bytes_to_send:0},job:null,comparisons:0,replacements:0,page:0,pages:1,items:[]})};renderMusicUploads()`);
+  failed('uploads.scan');
+  assert.equal(reload.hidden,true,'Reloading does not help unreadable files');
+  failed('uploads.stale');
+  assert.equal(reload.hidden,false);
+  assert.match(p.nodes.get('#music-upload-error').textContent,/library changed\. Reload/);
+  p.run('globalThis.loads=[];loadLive=refresh=>loads.push(refresh)');
+  await p.click({'[data-music-upload-reload]':reload});
+  assert.deepEqual(p.json('loads'),[false]);
+  p.run('state.loading=true;renderMusicUploads()');paths.value='';
+  p.run('state.loading=false;renderMusicUploads()');
+  assert.equal(paths.value,'/music/new.flac');
+});
+
 test('Optional album check reuses the upload paths, escapes metadata and leaves preparation explicit', async()=>{
   const p=page();await settle();prepareMusicUploadsPage(p);
   const row={title:'<script> & track',file:'box/01.flac',artist:'Artist',track:1,format:'FLAC',size:200,
@@ -13682,8 +13704,8 @@ test("the listening page retains occurrence-bound queue removal and stops on an 
   const p = livePage(); await settle();
   p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("1")); showScreen("now-playing"); audio.currentTime=23');
   const source = p.nodes.get('#audio').src, before = p.json('player.queue.map(t=>t.id)');
-  const stale = queueRemoveControl(p, 1), revision = p.run('nowPlayingRows.revision');
-  await p.click({'[data-queue-remove]':stale});
+  const revision = p.run('nowPlayingRows.revision');
+  await removeFromQueue(p, 1);
   assert.equal(p.nodes.get('#audio').src, source);
   assert.equal(p.nodes.get('#audio').currentTime, 23);
   assert.deepEqual(p.json('player.queue.map(t=>t.id)'), [before[0], ...before.slice(2)]);
@@ -13784,7 +13806,7 @@ test('queue rows expose one ellipsis action without nested buttons or marking ev
   const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})'),requests=p.requests.length;
   p.run('renderNowPlaying()');
   const html=p.nodes.get('#now-playing-list').innerHTML,track=p.json('player.queue[0]');
-  assert.equal((html.match(/queue-row queue-editable playing/g)||[]).length,1);
+  assert.equal((html.match(/queue-row playing/g)||[]).length,1);
   assert.equal((html.match(/queue-current/g)||[]).length,1);
   assert.match(html,/queue-playing-bars/);
   assert.doesNotMatch(html,/data-favourite=|data-dislike=|data-track-tags=|queue-track-actions/);
@@ -13794,7 +13816,7 @@ test('queue rows expose one ellipsis action without nested buttons or marking ev
   assert.equal(p.requests.length,requests,'Rendering actions never reads or writes library data');
   assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index})'),before);
   p.run('audio.pause();renderNowPlaying()');
-  assert.doesNotMatch(p.nodes.get('#now-playing-list').innerHTML,/queue-row queue-editable playing/);
+  assert.doesNotMatch(p.nodes.get('#now-playing-list').innerHTML,/queue-row playing/);
   assert.equal((p.nodes.get('#now-playing-list').innerHTML.match(/queue-current/g)||[]).length,1,
     'The current occurrence stays highlighted when paused, including its sibling actions');
 });
@@ -13804,7 +13826,7 @@ test('the listening page omits Close and retains keyboard focus when its last qu
   p.run('playTracks(state.details.get("1"));player.queue=player.queue.slice(0,1);showScreen("now-playing");setNowPlaying(true)');
   assert.equal(p.nodes.get('#now-playing-close').hidden,true);
   assert.equal(p.run('document.activeElement === $("#now-playing-heading")'),true);
-  await p.click({'[data-queue-remove]':queueRemoveControl(p,0)});
+  await removeFromQueue(p, 0);
   assert.equal(p.run('player.queue.length'),0);
   assert.equal(p.run('audio.paused'),true);
   assert.equal(p.run('document.activeElement === $("#now-playing-heading")'),true);
@@ -13848,7 +13870,7 @@ test('ready lyrics can omit the extra notice while loading and errors remain vis
 });
 
 function listeningRowControl(p, index) {
-  p.run(`$("#test-listening-row").dataset = {queueAlbum: String(player.queue[${index}].album.id), queueTrack: String(player.queue[${index}].id), queueRow: "${index}", queueRevision: String(nowPlayingRows.revision)}`);
+  p.run(`$("#test-listening-row").dataset = {queueAlbum: String(player.queue[${index}].album.id), queueTrack: String(player.queue[${index}].id), queueRow: "${index}"}`);
   return p.nodes.get('#test-listening-row');
 }
 
@@ -13950,7 +13972,6 @@ test('Follow switch shares timed lyrics state, supports manual reading and makes
   const requests=p.requests.length, before=p.run('JSON.stringify({src:audio.src,queue:player.queue})');
   await p.nodes.get('#visual-lyrics-lines').emit('wheel');
   assert.equal(p.nodes.get('#listening-lyrics-follow').checked,false);
-  assert.equal(p.nodes.get('#visual-lyrics-follow').hidden,true,'No duplicate Follow button in the card footer');
   p.nodes.get('#listening-lyrics-follow').checked=true;
   await p.nodes.get('#listening-lyrics-follow').emit('change');
   assert.equal(p.run('playbackLyricsView.following'),true);
@@ -15850,7 +15871,7 @@ test('album lists: sections with a jump index, selection mode and one Long lists
   p.run('showScreen("albums"); render()');
   // Name sorts get letter sections; a year sort gets decades; Random has none.
   assert.equal(p.run('albumSections.list.length > 0'), true);
-  assert.match(p.nodes.get('#albums').innerHTML, /<h3 class="library-section" data-section="[A-Z#]">/);
+  assert.match(p.nodes.get('#albums').innerHTML, /<h2 class="library-section" data-section="[A-Z#]">/);
   assert.match(p.nodes.get('#albums-jump').innerHTML, /data-jump="A"/);
   p.run('$("#sort").value = "year"; render()');
   assert.match(p.json('albumSections.list.map(s => s.label)').join(' '), /\d{4}s|No year/);
@@ -15971,6 +15992,21 @@ test("search pages discard a delayed query and restart on a changed server snaps
   await p.click({"[data-search-more]": {dataset: {searchMore: "songs"}}}); await settle();
   assert.deepEqual(offsets, ["0", "200", "0"]);
   assert.deepEqual(p.json("globalSearch.tracks.map(t => t.id)"), ["fresh"]);
+});
+
+test("search shows many artists in windows of 200 and remembers the opened window", async () => {
+  const p = page(); await settle();
+  p.run(`state.albums = Array.from({length: 450}, (_, index) => ({...state.albums[0], id: String(index + 1),
+    artist: "Echo " + String(index).padStart(3, "0"), name: "Album " + index})); showGlobalSearch("echo", "artists")`);
+  const shown = () => (p.nodes.get("#search-results").innerHTML.match(/class="search-artist"/g) || []).length;
+  assert.equal(shown(), 200);
+  assert.match(p.nodes.get("#search-results").innerHTML, /200 of 450[\s\S]*data-search-more="artists"/);
+  await p.click({"[data-search-more]": {dataset: {searchMore: "artists"}}});
+  assert.equal(shown(), 400);
+  assert.equal(p.run("viewState(0).searchView.artistLimit"), 400);
+  await p.click({"[data-search-more]": {dataset: {searchMore: "artists"}}});
+  assert.equal(shown(), 450);
+  assert.doesNotMatch(p.nodes.get("#search-results").innerHTML, /data-search-more/);
 });
 
 test("search overview shows the artist section for multiple matches and keeps album-only top results", () => {
@@ -16515,6 +16551,18 @@ test("leaving the editor asks only when it would lose changes, for Escape, close
   assert.equal(refused, true); assert.equal(p.run('asked'), 1); assert.equal(editor.open, true, 'a system back gesture asks as well');
   await escape({defaultPrevented: true}); await escape({isComposing: true}); await escape({target: {closest: () => null}});
   assert.equal(p.run('asked'), 1, 'an open menu, text composition and another dialog keep their own Escape');
+});
+
+test("Reload library after a conflict asks before it drops the draft", async () => {
+  const p = livePage(); await settle();
+  p.run('globalThis.asked = 0; globalThis.answer = false; confirm = () => (asked += 1, answer); globalThis.loads = 0; loadLive = () => { loads += 1; }');
+  p.run('editing = {ids: ["1"], originals: [state.details.get("1")], trackPatches: {t1: {title: "Draft"}}, dirty: new Set()}');
+  p.nodes.get("#editor") || p.run('$("#editor")'); p.run('$("#review")');
+  p.nodes.get("#editor").open = p.nodes.get("#review").open = true;
+  p.run('pending = {changes: []}; reloadOnApply = true; applyDraft()');
+  assert.deepEqual(p.json('[asked, loads, reloadOnApply, Boolean(pending)]'), [1, 0, true, true], 'keep the draft and the button');
+  p.run('answer = true; applyDraft()');
+  assert.deepEqual(p.json('[asked, loads, reloadOnApply, Boolean(pending)]'), [2, 1, false, false]);
 });
 
 test("an unsaved draft is a real difference or unsaved lyrics, not a default or a restored value", async () => {

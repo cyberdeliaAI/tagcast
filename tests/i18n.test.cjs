@@ -107,8 +107,11 @@ function keyReferences() {
     for (const m of read(path.join(root, "electron", file)).matchAll(/code: "([a-z0-9_.]+)"/g)) { refer(`errors.${m[1]}`, file); literals.add(`errors.${m[1]}`); }
   }
   for (const file of readdirSync(path.join(root, "src/tagcast")).filter(f => f.endsWith(".py"))) {
-    for (const m of read(path.join(root, "src/tagcast", file)).matchAll(/code="([a-z0-9_.]+)"/g)) { refer(`errors.${m[1]}`, file); literals.add(`errors.${m[1]}`); }
+    for (const m of read(path.join(root, "src/tagcast", file)).matchAll(/code"?(?:=| = |: )"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) { refer(`errors.${m[1]}`, file); literals.add(`errors.${m[1]}`); }
   }
+  // Upload preparation reports its failed stage as errors.uploads.<stage>.
+  const stages = read(path.join(root, "src/tagcast/music_uploads.py")).match(/PREPARATION_ERRORS = \{([^}]+)\}/)[1];
+  for (const m of stages.matchAll(/^ +"([a-z_]+)":/gm)) { refer(`errors.uploads.${m[1]}`, "music_uploads.py"); literals.add(`errors.uploads.${m[1]}`); }
   const used = key => literals.has(key) || dynamic.some(({prefix, source}) => key.startsWith(prefix)
     && new RegExp(`["'\`]${key.slice(prefix.length).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`).test(source));
   // Any literal that looks like a key in a namespace English uses must be a real key, so a

@@ -277,9 +277,9 @@ document.addEventListener("click", event => {
 
 function artistCard([name, group]) {
   const image = group.image ? `<img src="${escapeHtml(group.image.replace(/-150$/, "-300"))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
-  return `<button class="artist-card" data-browse-artist="${escapeHtml(name)}" aria-label="${TagcastI18n.html("artists.card.open", {name})}">
-    <span class="artist-card-photo">${image}<span>${escapeHtml(initials(name))}</span></span>
-    <strong>${escapeHtml(name)}${favouriteArtistGroup(group) ? ` <span class="artist-card-favourite" aria-label="${TagcastI18n.html("artists.card.favourite")}">${heartIcon}</span>` : ""}</strong><span class="artist-card-count">${TagcastI18n.html("browse.count.albums", {count: group.count})}</span></button>`;
+  return `<button class="artist-card" data-browse-artist="${escapeHtml(name)}" title="${TagcastI18n.html("artists.card.open", {name})}">
+    <span class="artist-card-photo" aria-hidden="true">${image}<span>${escapeHtml(initials(name))}</span></span>
+    <strong>${escapeHtml(name)}${favouriteArtistGroup(group) ? ` <span class="artist-card-favourite" role="img" aria-label="${TagcastI18n.html("artists.card.favourite")}">${heartIcon}</span>` : ""}</strong><span class="artist-card-count">${TagcastI18n.html("browse.count.albums", {count: group.count})}</span></button>`;
 }
 
 function renderFavouriteArtists() {

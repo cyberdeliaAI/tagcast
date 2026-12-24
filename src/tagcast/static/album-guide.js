@@ -207,7 +207,7 @@ function guideAlbumCard(entry, shelf) {
     : {found: "guide.status.found", possible: "guide.status.possible", missing: "guide.status.missing"}[entry.status];
   const reference = `<span class="album-name">${escapeHtml(entry.album)}</span><span class="album-artist">${escapeHtml(entry.artist)}</span>`;
   return `<article class="album-card guide-card"><span class="guide-status ${entry.status === "possible" ? "guide-possible" : ""}">${status ? TagcastI18n.html(status) : ""}</span>
-    ${a ? `<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("browse.albumCard.open", {name: a.name})}">${cover(a)}${reference}</button>`
+    ${a ? `<button class="album-open" data-album="${escapeHtml(a.id)}">${cover(a)}${reference}</button>`
       : `<div class="guide-missing">${cover({name: entry.album, artist: entry.artist, color: colors[(entry.id - 1) % colors.length]})}${reference}</div>`}
     <p class="guide-edition muted">${a && (a.name !== entry.album || a.artist !== entry.artist) ? TagcastI18n.html("guide.card.edition", {artist: a.artist, album: a.name}) : ""}</p>
     ${albums.length > 1 ? `<div class="guide-editions">${albums.map((album, i) => `<button class="text-action" data-album="${escapeHtml(album.id)}" title="${escapeHtml(album.artist)} · ${escapeHtml(album.name)} · ${album.year || TagcastI18n.html("guide.card.unknownYear")}">${album.year ? TagcastI18n.html("guide.card.editionYear", {number: i + 1, year: album.year}) : TagcastI18n.html("guide.card.editionNumber", {number: i + 1})}</button>`).join(" · ")}</div>` : ""}

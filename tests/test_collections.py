@@ -1164,6 +1164,85 @@ class CollectionTests(unittest.TestCase):
             studio.collections.queue_tracks({**body, "session": "previous-session"})
         self.assertEqual(studio.collections.queue_tracks(body), rows)
 
+    def test_queue_network_requests_never_hold_the_account_lock(self):
+        studio, bridge = self.studio, self.studio.queue_sync
+        studio.save_settings({'queue_sync': True})
+        studio.client.token_set.scope = client.SCOPES + QUEUE_SCOPES
+        body = {'action': 'connect', 'browser': 'browser_abcdefghijklmnop', 'session': studio.playback_session}
+
+        def locked():
+            result = []
+
+            def probe():
+                for lock in (studio.lock, bridge.lock):
+                    free = lock.acquire(timeout=1)
+                    result.append(free)
+                    if free:
+                        lock.release()
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            return result != [True, True]
+        request, held = studio.client._jsonrequest, []
+
+        def watched(mode, *args, **kwargs):
+            held.append(locked())
+            return request(mode, *args, **kwargs)
+        with patch.object(studio.client, '_jsonrequest', watched), patch.object(bridge, 'run'):
+            bridge.action(body)
+        socket = Mock()
+        socket.send.side_effect = lambda *_: held.append(locked())
+        bridge.socket, bridge.status = socket, 'connected'
+        bridge.action({**body, 'action': 'state', 'revision': bridge.revision, 'state': {'tracks': [900], 'data': {}}})
+        self.assertEqual(held, [False, False])
+
+    def test_a_newer_device_state_is_not_overwritten_by_the_sent_command(self):
+        studio, bridge = self.studio, self.studio.queue_sync
+        studio.save_settings({'queue_sync': True})
+        bridge.owner, bridge.binding = 'browser_abcdefghijklmnop', studio.playback_session
+        bridge.own_session, bridge.target, bridge.status = 'tagcast-session', 'other-device', 'connected'
+        bridge.state = {'role': 'controller'}
+        bridge.socket = Mock()
+        bridge.socket.send.side_effect = lambda *_: bridge.receive(
+            {'command': 'set_state', 'role': 'controller', 'tracks': [900, 901], 'current_song': 901, 'data': {'play_index': 1}})
+        view = bridge.action({'action': 'state', 'browser': bridge.owner, 'session': bridge.binding,
+                              'revision': bridge.revision, 'state': {'tracks': [900], 'data': {}}})
+        self.assertEqual(view['state']['tracks'], [900, 901])
+
+    def test_empty_and_unusable_device_states_keep_the_connection(self):
+        bridge = self.studio.queue_sync
+        bridge.receive({'command': 'set_state', 'role': 'player', 'tracks': None, 'play_next': None, 'current_song': None,
+                        'volume': None, 'start_time': None, 'data': {'play_index': None, 'repeat_mode': None}})
+        self.assertEqual((bridge.state['tracks'], bridge.state['current_song'], bridge.state['role']), ([], 0, 'player'))
+        revision = bridge.revision
+        bridge.receive({'command': 'set_state', 'tracks': [900], 'data': {'repeat_mode': 'unknown-mode'}})
+        self.assertEqual((bridge.state['tracks'], bridge.state['role']), ([], 'player'))
+        self.assertGreater(bridge.revision, revision)
+        self.assertEqual(bridge.view()['error_code'], 'queue_sync.unusable_state')
+        bridge.receive({'command': 'set_state', 'tracks': [900], 'data': {}})
+        self.assertEqual((bridge.view()['error'], bridge.view()['error_code']), ('', ''))
+        bridge.receive([])
+
+    def test_one_damaged_playlist_entry_does_not_hide_the_playlists_page(self):
+        mock_ibroadcast.STATE['playlists'] = {
+            '801': {'name': 'Damaged', 'tracks': [900, None, 'x', {'id': 1}], 'type': 'playlist'},
+            '802': {'name': 'Folder', 'tracks': [801, None], 'type': 'folder'},
+            '803': {'name': 'Healthy', 'tracks': [900], 'type': 'playlist'}}
+        self.studio.load_library(refresh=True)
+        collections, library = self.studio.collections, self.studio.library
+        rows = {row['name']: row for row in collections.playlist_catalogue(library, 'e', 0)['playlists']}
+        self.assertEqual((rows['Damaged']['count'], rows['Damaged']['active_count'], rows['Damaged']['unavailable_count']), (4, 1, 3))
+        self.assertEqual(rows['Healthy']['active_count'], 1)
+        self.assertEqual([row['name'] for row in collections.playlist_catalogue(library, '', 0)['playlists']], ['Folder', 'Healthy'])
+        self.assertEqual([row['name'] for row in collections.folder_view(library, 802, 0)['playlists']], ['Damaged'])
+        view = collections.playlists(playlist_id='801')
+        self.assertEqual((view['stored_total'], view['total']), (4, 1))
+
+    def test_empty_playlist_and_tag_tables_sent_as_lists_are_loaded(self):
+        library = client.Library({'library': {'tracks': {}, 'albums': {}, 'artists': {}, 'tags': [], 'playlists': []}})
+        self.assertTrue(library.tags_loaded and library.playlists_loaded)
+        self.assertEqual((library.tags, len(library.playlists)), ({}, 0))
+
     def test_queue_validation_preserves_up_next_and_rejects_invalid_timing(self):
         state = clean_state({'tracks': [900, 901], 'play_next': [903], 'data': {'play_index': 1, 'play_from': 'play_next', 'repeat_mode': 'queue'}})
         self.assertEqual((state['tracks'], state['play_next'], state['data']['play_index']), ([900, 901], [903], 1))

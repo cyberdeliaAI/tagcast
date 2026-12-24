@@ -355,7 +355,7 @@ function coverPreviewAttrs(album) {
 function cover(album, small = false, enlarge = false) {
   const initials = nameInitials(album.artist);
   const art = album.artwork ? `<img src="${escapeHtml(album.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="album">` : "";
-  return `<div class="cover ${art ? "has-art" : ""}" ${!small && enlarge ? coverPreviewAttrs(album) : ""} style="--cover-color:${album.color}">${art}<span class="cover-letter">${escapeHtml(initials)}</span>${small || art ? "" : `<span class="cover-caption">${TagcastI18n.html("library.cover.placeholder")}</span>`}</div>`;
+  return `<div class="cover ${art ? "has-art" : ""}" ${!small && enlarge ? coverPreviewAttrs(album) : ""} style="--cover-color:${album.color}">${art}<span class="cover-letter" aria-hidden="true">${escapeHtml(initials)}</span>${small || art ? "" : `<span class="cover-caption" aria-hidden="true">${TagcastI18n.html("library.cover.placeholder")}</span>`}</div>`;
 }
 
 const EDITION = /remaster|deluxe|anniversary|re-record|live|edition|expanded/i;
@@ -449,6 +449,7 @@ function syncBrowseChoices(kind, filters, sorts, defaultSort) {
     $("#artists-display-summary").textContent = filter.value === "all" ? sortLabel : `${filter.label} · ${sortLabel}`;
   }
   trigger.title = scoped && filter.value === "all" ? filterLabel : `${filterLabel} · ${current}`;
+  trigger.setAttribute("aria-label", trigger.title);
   if (typeof syncWorkspaceSort === "function") syncWorkspaceSort(kind);
   if (browseChoices.kind === kind) {
     if (browseChoices.details !== state.details) closeBrowseOptions(true);
@@ -737,13 +738,13 @@ function selectBox(a) {
 
 function gridView(items, selectable = true) {
   const header = typeof albumSectionHeader === "function" ? albumSectionHeader : () => "";
-  return items.map(a => `${header(a)}<article class="album-card ${selectable && isSelected(a) ? "selected" : ""}">${selectable ? selectBox(a) : ""}<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${cover(a)}<span class="album-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
+  return items.map(a => `${header(a)}<article class="album-card ${selectable && isSelected(a) ? "selected" : ""}">${selectable ? selectBox(a) : ""}<button class="album-open" data-album="${escapeHtml(a.id)}">${cover(a)}<span class="album-name" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(albumArtistsText(a))}</span>${hasDuplicateTracks(a) ? `<span class="album-duplicate">${duplicateAlbumBadge(a)}</span>` : ""}</button><div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</div></article>`).join("");
 }
 
 function listView(items, {selectable = Boolean(state.artist) || live(), header = typeof albumSectionHeader === "function" ? albumSectionHeader : null} = {}) {
   const genre = a => a.genres.length ? escapeHtml(a.genres.slice(0, 3).join(", ") + (a.genres.length > 3 ? " …" : "")) : "";
   const missing = a => a.no_genre ? `<span class="pill missing">${a.no_genre === a.track_count ? TagcastI18n.html("library.list.genreNone") : TagcastI18n.html("library.list.genreMissing", {count: a.no_genre})}</span>` : "";
-  return `<table class="album-table"><thead><tr>${selectable ? `<th class="col-check" aria-label="${TagcastI18n.html("library.list.selectAlbums")}"></th>` : ""}<th class="col-thumb"></th><th>${TagcastI18n.html("library.list.album")}</th><th>${TagcastI18n.html("library.list.albumArtist")}</th><th class="col-num">${TagcastI18n.html("library.list.year")}</th><th class="col-num">${TagcastI18n.html("library.list.tracks")}</th><th>${TagcastI18n.html("library.list.genre")}</th><th aria-label="${TagcastI18n.html("library.list.playOrQueue")}"></th></tr></thead><tbody>${items.map(a => `${header?.(a, selectable ? 8 : 7) || ""}<tr class="${selectable && isSelected(a) ? "selected" : ""}">${selectable ? `<td class="col-check">${selectBox(a)}</td>` : ""}<td class="col-thumb"><button class="row-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${thumb(a)}</button></td><td><button class="row-open row-title" data-album="${escapeHtml(a.id)}">${escapeHtml(a.name)}</button> ${duplicateAlbumBadge(a)}${discNote(a) ? ` <span class="muted">· ${discNote(a)}</span>` : ""}</td><td>${albumArtistLinks(a)}</td><td class="col-num">${a.year || '<span class="pill missing">—</span>'}</td><td class="col-num">${a.track_count}</td><td>${genre(a)} ${missing(a)}</td><td>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</td></tr>`).join("")}</tbody></table>`;
+  return `<table class="album-table"><thead><tr>${selectable ? `<th class="col-check"><span class="visually-hidden">${TagcastI18n.html("library.list.selectAlbums")}</span></th>` : ""}<td class="col-thumb"></td><th>${TagcastI18n.html("library.list.album")}</th><th>${TagcastI18n.html("library.list.albumArtist")}</th><th class="col-num">${TagcastI18n.html("library.list.year")}</th><th class="col-num">${TagcastI18n.html("library.list.tracks")}</th><th>${TagcastI18n.html("library.list.genre")}</th><th><span class="visually-hidden">${TagcastI18n.html("library.list.playOrQueue")}</span></th></tr></thead><tbody>${items.map(a => `${header?.(a, selectable ? 8 : 7) || ""}<tr class="${selectable && isSelected(a) ? "selected" : ""}">${selectable ? `<td class="col-check">${selectBox(a)}</td>` : ""}<td class="col-thumb"><button class="row-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("library.open.album", {name: a.name})}">${thumb(a)}</button></td><td><button class="row-open row-title" data-album="${escapeHtml(a.id)}">${escapeHtml(a.name)}</button> ${duplicateAlbumBadge(a)}${discNote(a) ? ` <span class="muted">· ${discNote(a)}</span>` : ""}</td><td>${albumArtistLinks(a)}</td><td class="col-num">${a.year || '<span class="pill missing">—</span>'}</td><td class="col-num">${a.track_count}</td><td>${genre(a)} ${missing(a)}</td><td>${typeof albumCardActions === "function" ? albumCardActions(a) : ""}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function render() {
@@ -849,7 +850,7 @@ function renderArtistPanel() {
   const imageArtist = people.find(a => a.image), image = imageArtist?.image || "";
   const imageArtistId = Number(imageArtist?.id) > 0 ? String(imageArtist.id) : String(people.find(a => Number(a.id) > 0)?.id || "");
   const canChange = live() && people.some(a => Number(a.id) > 0);
-  const photo = `${image ? `<img src="${escapeHtml(image.replace(/-150$/, "-300"))}" alt="" referrerpolicy="no-referrer" data-image-error="remove">` : ""}<span>${escapeHtml(initials(state.artist))}</span>`;
+  const photo = `${image ? `<img src="${escapeHtml(image.replace(/-150$/, "-300"))}" alt="" referrerpolicy="no-referrer" data-image-error="remove">` : ""}<span aria-hidden="true">${escapeHtml(initials(state.artist))}</span>`;
   panel.innerHTML = `${canChange ? `<button type="button" class="artist-photo image-edit-button" id="change-artist-page-image" data-artist-page-image-id="${escapeHtml(imageArtistId)}" aria-label="${TagcastI18n.html(image ? "library.artistImage.changeFor" : "library.artistImage.addFor", {artist: state.artist})}">${photo}<span class="image-edit-label">${TagcastI18n.html(image ? "library.artistImage.change" : "library.artistImage.add")}</span></button>` : `<div class="artist-photo">${photo}</div>`}`;
 }
 
@@ -1094,7 +1095,7 @@ async function openEditor(ids, {onlineSuggestions = true, canOpen} = {}) {
   const displayDiscs = albumDisplayDiscs(albums);
   const trackRows = whole || displayDiscs.length > 1 ? displayDiscs.map(a => `<tr class="disc-row"><td colspan="4">${sourceDiscLabel(a)}</td></tr>${a.tracks.map(trackRow).join("")}`).join("") : album.tracks.map(trackRow).join("");
   const editorTabs = bulk ? "" : `<div id="editor-tabs" class="favourites-tabs editor-tabs" role="tablist" aria-label="${TagcastI18n.html("editor.tabs.label")}"><button type="button" id="editor-tab-album" role="tab" data-editor-tab="album" aria-selected="true" aria-controls="editor-album-panel" tabindex="0">${TagcastI18n.html("editor.editAlbum")}</button><button type="button" id="editor-tab-tracks" role="tab" data-editor-tab="tracks" aria-selected="false" aria-controls="editor-tracks-panel" tabindex="-1">${TagcastI18n.html("editor.tabs.tracks")} <span>${allTracks.length}</span></button></div>`;
-  const trackPanel = bulk ? '<div id="track-inline"></div>' : `<section id="editor-tracks-panel" role="tabpanel" aria-labelledby="editor-tab-tracks" hidden><div class="tracks-heading"><h3>${TagcastI18n.html("editor.tracks.heading")} <span class="muted">(${allTracks.length})</span></h3><span class="muted">${TagcastI18n.html("editor.tracks.choose")}</span></div><div class="editor-track-workspace"><div class="editor-track-list"><table class="track-table"><thead><tr><th>#</th><th>${TagcastI18n.html("editor.tracks.columnTitle")}</th><th>${TagcastI18n.html("editor.tracks.columnYearGenre")}</th><th></th></tr></thead><tbody>${trackRows}</tbody></table></div><div id="track-inline"><p class="empty">${TagcastI18n.html("editor.tracks.empty")}</p></div></div></section>`;
+  const trackPanel = bulk ? '<div id="track-inline"></div>' : `<section id="editor-tracks-panel" role="tabpanel" aria-labelledby="editor-tab-tracks" hidden><div class="tracks-heading"><h3>${TagcastI18n.html("editor.tracks.heading")} <span class="muted">(${allTracks.length})</span></h3><span class="muted">${TagcastI18n.html("editor.tracks.choose")}</span></div><div class="editor-track-workspace"><div class="editor-track-list"><table class="track-table"><thead><tr><th>#</th><th>${TagcastI18n.html("editor.tracks.columnTitle")}</th><th>${TagcastI18n.html("editor.tracks.columnYearGenre")}</th><td></td></tr></thead><tbody>${trackRows}</tbody></table></div><div id="track-inline"><p class="empty">${TagcastI18n.html("editor.tracks.empty")}</p></div></div></section>`;
   const eyebrow = whole ? TagcastI18n.html("editor.eyebrow.set", {count: albums.length}) : TagcastI18n.html(bulk ? "editor.eyebrow.bulk" : "editor.eyebrow.album");
   const help = TagcastI18n.html("editor.help.album"), dot = ' <span aria-hidden="true">·</span> ';
   const discText = whole ? TagcastI18n.html("library.disc.count", {count: albums.length})
@@ -1488,7 +1489,10 @@ function reviewRest(entry) {
 
 function applyDraft() {
   if (!pending) return;
-  if (reloadOnApply) { reloadOnApply = false; pending = null; $("#review").close(); $("#editor").close(); loadLive(); return; }
+  if (reloadOnApply) {
+    if ($("#editor").open && !confirmEditorLeave()) return;
+    reloadOnApply = false; pending = null; $("#review").close(); $("#editor").close(); loadLive(); return;
+  }
   if (live()) { saveDraft(); return; }
   for (const change of pending.changes) {
     const album = state.details.get(String(change.albumId));
@@ -1960,7 +1964,7 @@ async function loadLive(refresh = false, tryStartup = false) {
       startup = data.snapshot;
       startupSync = "checking";
     } else {
-      toast(TagcastI18n.text(data.source === "download" ? "library.load.downloaded" : "library.load.unchanged", {count: state.albums.length}));
+      toast(TagcastI18n.text(data.source === "download" ? "library.load.downloaded" : "library.load.unchanged", {count: albumShelf().length}));
     }
   } catch (error) {
     if (!current()) return;

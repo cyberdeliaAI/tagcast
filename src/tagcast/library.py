@@ -249,6 +249,8 @@ class Library:
         self.artists = decode_table(raw["artists"])
         self.albums = decode_table(raw["albums"])
         self.tracks = decode_table(raw["tracks"])
+        # An empty table can arrive as a list ([]): loaded, without rows.
+        raw = {key: {} if key in ("tags", "playlists") and value == [] else value for key, value in raw.items()}
         self.queue_snapshot = token_urlsafe(12)  # Identifies this loaded copy, even at the same native revision.
         self.tags_loaded = isinstance(raw.get("tags"), dict)
         self.tags = {int(i): {"name": row["name"], "archived": row.get("archived") is True,
@@ -603,9 +605,6 @@ class Library:
                                                    "archived": tag["archived"]})
             self._track_tags = index
         return self._track_tags.get(track_id, [])
-
-    def albums_view(self):
-        return [self.album_view(i) for i in self.album_ids()]
 
     def album_summary(self, album_id, editor_names=None):
         """A small album entry for the browser's list: no tracks, only what lists and filters use."""

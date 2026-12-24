@@ -308,6 +308,16 @@ class PlaylistImport:
             raise LibraryError("Complete the current import step first. A sent import cannot be repeated.")
         return draft
 
+    def release_replaced(self):
+        """Drafts of a replaced library copy can't continue; keep their rows, free that copy."""
+        with self.lock:
+            library = self.studio.library
+            for draft in self.drafts.values():
+                if draft["library"] is not library:
+                    draft["library"] = None
+            if self.catalogue is not None and self.catalogue.library is not library:
+                self.catalogue = None
+
     def _index(self, library):
         if self.catalogue is None or self.catalogue.library is not library:
             self.catalogue = TrackCatalogue(library)

@@ -13,7 +13,7 @@ const playerTrackDuration = () => (typeof audioRecoveryDuration === "function" ?
 const visualPlayer = {open: false, native: false, request: 0, focus: null, inert: [], artwork: null, status: null};
 const playReporting = {enabled: lookup.recordPlays === true, watch: null, error: ""};
 const queueActions = {trigger: null, details: null, row: null};
-const nowPlayingRows = {revision: 0, entries: [], index: -1, paused: true, editable: null, disabled: null};
+const nowPlayingRows = {revision: 0, entries: [], index: -1, paused: true, disabled: null};
 const playerDisplay = {quality: storedPlayerDisplay("quality"), trackArtists: storedPlayerDisplay("track-artists")};
 let visualPlayerMode = storedVisualPlayerMode();
 
@@ -271,6 +271,8 @@ function openVisualPlayer() {
 
 $("#player-fullscreen").addEventListener("click", () => visualPlayer.open ? closeVisualPlayer() : openVisualPlayer());
 $("#visual-player-close").addEventListener("click", closeVisualPlayer);
+// A cover that cannot be loaded leaves the bar's own placeholder, not a broken image.
+$("#player-art").addEventListener("error", () => { $("#player-art").hidden = true; });
 $("#visual-player-art").addEventListener("error", () => {
   if (!visualPlayer.open || !visualPlayer.artwork) return;
   const art = $("#visual-player-art");
@@ -581,7 +583,7 @@ function markPlaying() {
 // no queue, index, audio or focus change. The other player labels are rewritten from
 // memory; nothing reloads artwork, prepares audio or publishes the queue.
 TagcastI18n.subscribe(() => {
-  nowPlayingRows.editable = null; // Row labels follow the active catalogue, including pseudo-localization.
+  nowPlayingRows.entries = []; // Row labels follow the active catalogue, including pseudo-localization.
   renderVisualPlayerButton(); renderRepeatButton();
   if (typeof browseView !== "undefined") renderRandomLabels();
   if (player.queue[player.index]) { renderPlayerTrackLabels(); renderStreamQuality(); }
@@ -621,11 +623,47 @@ function paintQueuePosition(list, index) {
   button.firstElementChild.innerHTML = queueNumberMarkup(index);
 }
 
+function queueRowMarkup(t, index) {
+  const {disabled} = nowPlayingRows;
+  return `<li class="queue-row${index === player.index && !audio.paused ? " playing" : ""}${index === player.index ? " queue-current" : ""}" data-queue-position="${index}"><button type="button" class="queue-track ${index === player.index ? "current" : ""}" data-queue-index="${index}" ${index === player.index ? 'aria-current="true"' : ""}>
+    <span class="queue-number" aria-hidden="true">${queueNumberMarkup(index)}</span><span class="queue-art" aria-hidden="true">${cover(t.album, true)}</span><span class="queue-label"><strong>${escapeHtml(t.title)}</strong><small>${TagcastI18n.html(t.upNext ? "player.queue.rowDetailsUpNext" : "player.queue.rowDetails", {artist: t.artist, album: t.album.name})}</small></span><span class="queue-time">${trackDuration(t.length)}</span></button><button type="button" class="queue-row-more" data-queue-album="${escapeHtml(t.album.id)}" data-queue-track="${escapeHtml(t.id)}" data-queue-row="${index}" aria-haspopup="menu" aria-controls="queue-action-menu" aria-expanded="false" aria-label="${TagcastI18n.html("player.queueMenu.moreLabel", {title: t.title})}" ${disabled ? "disabled" : ""}>⋯</button></li>`;
+}
+
+// A queue can hold 10,000 entries. Keep the row of every entry that stays, add the new
+// ones and renumber what moved. Returns false when the list must be built from scratch.
+function patchQueueRows(list, previous, queue) {
+  if (!previous.length || !queue.length || list.children.length !== previous.length
+      || typeof document.createDocumentFragment !== "function") return false;
+  const rows = [...list.children], byEntry = new Map(previous.map((entry, index) => [entry, rows[index]]));
+  if (byEntry.size !== previous.length || new Set(queue).size !== queue.length) return false;
+  const marked = list.querySelector(".queue-current"), shortest = Math.min(previous.length, queue.length);
+  let start = 0, end = 0;
+  while (start < shortest && previous[start] === queue[start]) start += 1;
+  while (end < shortest - start && previous[previous.length - 1 - end] === queue[queue.length - 1 - end]) end += 1;
+  const following = rows[previous.length - end] || null, middle = queue.slice(start, queue.length - end), kept = new Set(middle);
+  for (const entry of previous.slice(start, previous.length - end)) if (!kept.has(entry)) byEntry.get(entry).remove();
+  const added = document.createElement("ol");
+  added.innerHTML = middle.map((entry, offset) => byEntry.has(entry) ? "" : queueRowMarkup(entry, start + offset)).join("");
+  const fragment = document.createDocumentFragment();
+  for (const entry of middle) fragment.append(byEntry.get(entry) || added.firstElementChild);
+  list.insertBefore(fragment, following);
+  let index = 0;
+  for (const row of list.children) {
+    if (Number(row.dataset.queuePosition) !== index) {
+      row.dataset.queuePosition = row.firstElementChild.dataset.queueIndex = row.lastElementChild.dataset.queueRow = index;
+      row.firstElementChild.firstElementChild.textContent = index + 1;
+    }
+    index += 1;
+  }
+  if (marked?.isConnected) paintQueuePosition(list, Number(marked.dataset.queuePosition));
+  paintQueuePosition(list, player.index);
+  return true;
+}
+
 function renderNowPlayingQueue(list, focused) {
-  const editable = live() && (typeof localPlaybackAllowed !== "function" || localPlaybackAllowed());
   const disabled = !live() || state.loading;
   const rows = nowPlayingRows, queue = player.queue;
-  if (rows.editable === editable && rows.disabled === disabled
+  if (rows.disabled === disabled
       && rows.entries.length === queue.length && list.children.length === queue.length
       && queue.every((entry, index) => rows.entries[index] === entry)) {
     if (rows.index !== player.index) paintQueuePosition(list, rows.index);
@@ -637,20 +675,15 @@ function renderNowPlayingQueue(list, focused) {
 
   const focusedRow = focused?.closest?.("[data-queue-position]");
   const focusedIndex = focusedRow ? Number(focusedRow.dataset.queuePosition)
-    : focused?.closest?.("#now-playing-list") ? Number(focused.dataset.queueRemove ?? focused.dataset.queueIndex) : -1;
-  const focusedEntry = rows.entries[focusedIndex];
-  const focusedAction = focused?.dataset.queueRow !== undefined ? "queueRow" : null;
-  const removeFocused = focused?.dataset.queueRemove !== undefined;
-  const scroll = list.scrollTop;
+    : focused?.closest?.("#now-playing-list") ? Number(focused.dataset.queueIndex) : -1;
+  const focusedEntry = rows.entries[focusedIndex], focusedMenu = focused?.dataset.queueRow !== undefined;
+  const scroll = list.scrollTop, previous = rows.entries, sameControls = rows.disabled === disabled;
   rows.revision += 1;
-  Object.assign(rows, {entries: queue.slice(), index: player.index, paused: audio.paused, editable, disabled});
-  list.innerHTML = queue.map((t, index) => `<li class="queue-row${editable ? " queue-editable" : ""}${index === player.index && !audio.paused ? " playing" : ""}${index === player.index ? " queue-current" : ""}" data-queue-position="${index}"><button type="button" class="queue-track ${index === player.index ? "current" : ""}" data-queue-index="${index}" ${index === player.index ? 'aria-current="true"' : ""}>
-    <span class="queue-number" aria-hidden="true">${queueNumberMarkup(index)}</span><span class="queue-art" aria-hidden="true">${cover(t.album, true)}</span><span class="queue-label"><strong>${escapeHtml(t.title)}</strong><small>${TagcastI18n.html(t.upNext ? "player.queue.rowDetailsUpNext" : "player.queue.rowDetails", {artist: t.artist, album: t.album.name})}</small></span><span class="queue-time">${trackDuration(t.length)}</span></button><button type="button" class="queue-row-more" data-queue-album="${escapeHtml(t.album.id)}" data-queue-track="${escapeHtml(t.id)}" data-queue-row="${index}" data-queue-revision="${nowPlayingRows.revision}" aria-haspopup="menu" aria-controls="queue-action-menu" aria-expanded="false" aria-label="${TagcastI18n.html("player.queueMenu.moreLabel", {title: t.title})}" ${disabled ? "disabled" : ""}>⋯</button></li>`).join("");
-  if (focusedEntry) {
+  Object.assign(rows, {entries: queue.slice(), index: player.index, paused: audio.paused, disabled});
+  if (!sameControls || !patchQueueRows(list, previous, queue)) list.innerHTML = queue.map(queueRowMarkup).join("");
+  if (focusedEntry && focused !== document.activeElement) {
     const index = queue.indexOf(focusedEntry);
-    const attribute = focusedAction?.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
-    if (index >= 0) (attribute ? list.querySelector(`[data-queue-position="${index}"] [data-${attribute}]`)
-      : list.querySelector(`[data-queue-${removeFocused ? "remove" : "index"}="${index}"]`))?.focus({preventScroll: true});
+    if (index >= 0) list.querySelector(focusedMenu ? `[data-queue-position="${index}"] [data-queue-row]` : `[data-queue-index="${index}"]`)?.focus({preventScroll: true});
   }
   list.scrollTop = scroll;
 }
@@ -672,6 +705,8 @@ function renderNowPlaying() {
   $(".queue-heading").hidden = emptyPage;
   $(".now-playing-footer").hidden = emptyPage;
   list.hidden = emptyPage;
+  // The page title on its own page, a section title inside the side panel.
+  $("#now-playing-heading").setAttribute("aria-level", page ? "1" : "2");
   $("#now-playing-heading-title").textContent = page ? track ? title.title : TagcastI18n.text("player.nowPlaying.heading") : "";
   $("#now-playing-edition").textContent = page && track ? title.edition : "";
   $("#now-playing-edition").hidden = !page || !title.edition;
@@ -804,9 +839,8 @@ function openQueueActions(trigger, last = false) {
   const menu = $("#queue-action-menu");
   let row = null;
   if (trigger.dataset.queueRow !== undefined) {
-    const index = Number(trigger.dataset.queueRow), revision = Number(trigger.dataset.queueRevision);
-    if (!Number.isInteger(index) || index < 0 || revision !== nowPlayingRows.revision
-        || !player.queue[index] || player.queue[index] !== nowPlayingRows.entries[index]) return;
+    const index = Number(trigger.dataset.queueRow), revision = nowPlayingRows.revision;
+    if (!Number.isInteger(index) || index < 0 || !trigger.isConnected || !player.queue[index] || player.queue[index] !== nowPlayingRows.entries[index]) return;
     row = {index, revision, entry: player.queue[index]};
   }
   queueActions.trigger = trigger; queueActions.details = state.details;
@@ -1067,11 +1101,6 @@ document.addEventListener("click", async event => {
   if (!event.target.closest("#queue-action-menu")) closeQueueActions();
   const performerLink = event.target.closest("[data-performer-id]");
   if (performerLink) return showBrowse("track-artists", performerLink.dataset.performerId);
-  const remove = event.target.closest("[data-queue-remove]");
-  if (remove) {
-    if (!remove.disabled && remove.isConnected) removeQueueEntry(Number(remove.dataset.queueRemove), Number(remove.dataset.queueRevision));
-    return;
-  }
   const jump = event.target.closest("[data-queue-index]");
   if (jump) {
     const index = Number(jump.dataset.queueIndex);

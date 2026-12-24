@@ -644,6 +644,17 @@ class Studio:
                              daemon=True, name="tagcast-retire-downloads").start()
         self.music_uploads.close()
         self.queue_sync.disconnect(background=True)
+        self._release_replaced()
+
+    def _release_replaced(self):
+        """Let drafts and caches drop a replaced library copy, so its memory is freed.
+
+        Their own locks can be held during a request. Never wait for them here.
+        """
+        def release():
+            for service in (self.lyrics, self.playlist_import, self.audio_downloads):
+                service.release_replaced()
+        threading.Thread(target=release, daemon=True, name="tagcast-release-library").start()
 
     def _connect(self, token_set, save=True):
         with self.lock:
@@ -783,13 +794,14 @@ class Studio:
                 "error": "",
             }
         threading.Thread(target=self._poll, args=(gen, client_id, code["device_code"],
-                                                  number(code.get("interval")) or 5, stop),
+                                                  number(code.get("interval")) or 5, stop,
+                                                  number(code.get("expires_in") or 600)),
                          daemon=True).start()
         return dict(self.device)
 
-    def _poll(self, gen, client_id, device_code, interval, stop):
+    def _poll(self, gen, client_id, device_code, interval, stop, expires_in=None):
         try:
-            token_set = auth.poll_for_token(client_id, device_code, interval, stop=stop)
+            token_set = auth.poll_for_token(client_id, device_code, interval, stop=stop, expires_in=expires_in)
         except Exception as error:  # report any failure to the browser
             with self.lock:
                 if gen == self._device_gen and self.device:
@@ -893,6 +905,7 @@ class Studio:
             if client is not self.client:
                 return False
             self.library, self.library_user, self.library_started = library, user_id, started
+        self._release_replaced()
         self._write_cache(library, user_id, client)
         return True
 
@@ -909,13 +922,18 @@ class Studio:
         """
         lastmodified, user_id = self._remote_state(client)
         if lastmodified and not refresh and after is None:  # a read-back always reads fresh data
+            with self.lock:
+                loaded = self.library
             if library := self._in_memory(client, user_id, lastmodified):
                 return library, "memory"
             # When checking the mounted startup copy we already know what was on disk.
             if known is None and (library := self._read_cache(user_id, lastmodified, self.combine_sets)):
                 with self.lock:
                     self._check_client(client)
+                    if self.library is not None and self.library is not loaded and self.library_user == user_id:
+                        return self.library, "memory"  # a newer copy arrived while this file was being read
                     self.library, self.library_user = library, user_id
+                self._release_replaced()
                 return library, "cache"
         with self.download_lock:
             # a download that finished while we waited (e.g. a read-back) may be current

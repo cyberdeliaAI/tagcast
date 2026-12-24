@@ -42,8 +42,8 @@ function renderServiceStatus() {
   const focusId = document.activeElement?.id;
   // Which note is shown, independent of the interface language (announcements follow changes only).
   const noteId = serviceStatus.error ? "feed" : data?.error ? `error:${data.error}` : data?.stale || expired && data ? "stale" : "";
-  const note = serviceStatus.error ? TagcastI18n.text("serviceStatus.note.feedFailed") : data?.error
-    || (noteId === "stale" ? TagcastI18n.text("serviceStatus.note.stale") : "");
+  const note = serviceStatus.error ? TagcastI18n.text("serviceStatus.note.feedFailed")
+    : data?.error ? TagcastI18n.errorText({message: data.error, code: data.error_code}) : (noteId === "stale" ? TagcastI18n.text("serviceStatus.note.stale") : "");
   const stamp = value => TagcastI18n.trusted(serviceStatusTimestamp(value));
   const checked = Date.parse(data?.checked_at || "");
   const checkedText = Number.isFinite(checked) ? TagcastI18n.html("serviceStatus.line.checked", {time: TagcastI18n.trusted(`<time datetime="${escapeHtml(data.checked_at)}">${escapeHtml(TagcastI18n.dateTime(checked, {timeStyle: "short"}))}</time>`)}) : "";

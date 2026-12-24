@@ -96,7 +96,7 @@ async function probe(engine, origin) {
     report.checks.push("HTTPS artwork, same-origin streaming and seeking");
     report.capabilities = await page.evaluate(() => ({gapless:gaplessSupported(), visualizer:visualizerSupported()}));
     if (report.capabilities.gapless) {
-      await page.evaluate(async () => {gaplessTrial.enabled = true;player.quality = "orig";playTracks((await albumDetails(["72"]))[0], "900");});
+      await page.evaluate(async () => {gaplessTrial.enabled = true;lookup.streamQuality = "orig";playTracks((await albumDetails(["72"]))[0], "900");});
       await page.waitForFunction(() => gaplessTrial.active?.ready && audio.src.startsWith("blob:") && audio.currentTime > .1);
       await page.waitForFunction(() => player.index === 1);
       report.checks.push("FLAC gapless MSE/blob playback and real track boundary");

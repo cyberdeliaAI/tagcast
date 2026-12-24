@@ -16,11 +16,13 @@ import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from download_library import MemoryLibrary, Table
+
 from tagcast import download_engine as app
 
 
 def library():
-    return app.Library({
+    return MemoryLibrary({
         "artists": {"1": {"name": "Björk"}, "2": {"name": "The Beatles"}},
         "albums": {
             "10": {"artist_id": 1, "name": "Album", "tracks": [1, 2, 3], "disc": 1},
@@ -35,8 +37,7 @@ def library():
                   "file": "/orig/three", "type": "audio/flac", "trashed": True},
             "4": {"album_id": 20, "artist_id": 2, "title": "Other", "track": 1,
                   "file": "/128/four", "type": "audio/mpeg", "genre": "Rock", "length": 120}},
-        "tags": {"1": {"name": "Tag", "tracks": [1, 4]}},
-        "playlists": {"1": {"name": "List", "tracks": [1, 2]}}}, "test-account", True)
+        }, "test-account", True)
 
 
 class Response(io.BytesIO):
@@ -49,14 +50,6 @@ class Response(io.BytesIO):
 class SelectionTests(unittest.TestCase):
     def setUp(self):
         self.lib = library()
-
-    pass  # Selection/login belongs to Tagcast; tested separately.
-
-    pass  # Selection/login belongs to Tagcast; tested separately.
-
-    pass  # Selection/login belongs to Tagcast; tested separately.
-
-    pass  # Selection/login belongs to Tagcast; tested separately.
 
     def test_unknown_year_has_no_placeholder_brackets(self):
         rel = app.Layout(app.DEFAULT_LAYOUT).relpath(self.lib, 10, 1, "flac")
@@ -89,11 +82,10 @@ class SelectionTests(unittest.TestCase):
         self.assertLessEqual(len(app.safe_name("🎵" * 150).encode("utf-8")), 150)
         self.assertEqual(app.safe_name("CON"), "CON_")
 
-    def test_compact_field_map_and_deduplicated_tracks(self):
-        table = app.Table({"map": {"title": 1, "invalid": -1}, "5": [0, "Title"]})
+    def test_compact_field_map(self):
+        table = Table({"map": {"title": 1, "invalid": -1}, "5": [0, "Title"]})
         self.assertEqual(table.get(5, "title"), "Title")
         self.assertEqual(table.get(5, "invalid", "default"), "default")
-        self.assertEqual(app.sort_groups(self.lib, {10: [2, 1, 1]}), [(10, [1, 2])])
 
     def test_default_plan_only_names_tracks_in_target_directories(self):
         for i in range(100, 1100):
@@ -204,9 +196,9 @@ class DownloadTests(unittest.TestCase):
 
     def test_different_account_or_quality_is_not_adopted(self):
         self.fetch(self.response())
-        self.assertIn("Unverified:", self.fetch(quality="320", adopt_existing=True)[2])
+        self.assertIn("Unverified:", self.fetch(quality="320")[2])
         self.lib.user_id = "different-account"
-        self.assertIn("Unverified:", self.fetch(adopt_existing=True)[2])
+        self.assertIn("Unverified:", self.fetch()[2])
 
     def test_interrupted_file_resumes_with_matching_range(self):
         offset = self.interrupt()
@@ -399,22 +391,65 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(self.fetch(), ("skip", 0, ""))
         self.assertIn("Modified:", self.fetch(verify=True)[2])
 
-    def test_explicit_adoption_accepts_a_legacy_local_baseline(self):
-        self.final.write_bytes(b"trusted-local-file")
-        self.assertIn("Adopted:", self.fetch(adopt_existing=True)[2])
-        self.assertTrue(json.loads(self.record.read_text())["adopted"])
-        self.assertEqual(self.fetch(), ("skip", 0, ""))
-        self.session.stream.assert_not_called()
+    def unsized(self, data=b"test-audio", status=200, **headers):
+        return Response(data, status, **{"Content-Type": "audio/flac", **headers})
 
-    def test_adoption_leaves_an_unchanged_verified_baseline_intact(self):
-        self.fetch(self.response())
-        before = self.record.read_bytes()
-        with patch.object(app, "file_digest", side_effect=AssertionError("unexpected audio scan")):
-            self.assertEqual(self.fetch(adopt_existing=True), ("skip", 0, ""))
-        self.assertEqual(self.record.read_bytes(), before)
-        self.assertFalse(json.loads(before)["adopted"])
-        self.assertEqual(self.fetch(adopt_existing=True, verify=True), ("skip", 0, ""))
-        self.assertFalse(json.loads(self.record.read_text())["adopted"])
+    def test_a_stream_without_a_length_is_checked_before_it_counts_as_complete(self):
+        # The connection ended after four bytes, which looks like a normal end of the file.
+        self.session.stream.side_effect = [
+            self.unsized(b"test"), self.unsized(b"-audio", 206, **{"Content-Range": "bytes 4-9/10"}),
+            self.unsized(), self.unsized(b"", 416, **{"Content-Range": "bytes */10"})]
+        with patch.object(self.stop, "wait", return_value=False):
+            self.assertEqual(self.fetch(), ("ok", 10, ""))
+        self.assertEqual(self.final.read_bytes(), b"test-audio")
+        self.assertEqual([c.args[4] for c in self.session.stream.call_args_list], [0, 4, 0, 10])
+
+    def test_a_stream_of_unknown_size_is_kept_with_a_visible_note(self):
+        self.session.stream.side_effect = [self.unsized(), self.unsized()]  # no range support either
+        state, length, note = self.fetch()
+        self.assertEqual((state, length), ("ok", 10))
+        self.assertIn("could not confirm that it is complete", note)
+        self.session.stream.side_effect = AssertionError("no second download")
+        self.assertEqual(self.fetch(), ("skip", 0, note))
+
+    def test_a_chunked_stream_needs_no_extra_request(self):
+        self.session.stream.side_effect = [self.unsized(**{"Transfer-Encoding": "chunked"})]
+        self.assertEqual(self.fetch(), ("ok", 10, ""))
+
+    def test_a_file_that_appears_during_the_download_is_never_replaced(self):
+        for links in (True, False):
+            with self.subTest(hard_links=links):
+                self.final.unlink(missing_ok=True)
+
+                def appear(*_):
+                    self.final.write_bytes(b"someone else's file")
+                patches = patch.object(os, "link", side_effect=OSError(45, "unsupported")) if not links \
+                    else patch.object(os, "symlink")
+                with patches:
+                    state, _, note = self.fetch(self.response(), appear)
+                self.assertEqual(state, "fail")
+                self.assertIn("both are kept", note)
+                self.assertEqual(self.final.read_bytes(), b"someone else's file")
+                self.assertEqual(self.part.read_bytes(), b"test-audio")
+                self.assertIn("Unverified:", self.fetch()[2])
+                self.part.unlink()
+                self.part_record.unlink()
+
+    @unittest.skipIf(os.name == "nt", "Windows renames in one step")
+    def test_interruption_between_naming_and_cleanup_is_recovered(self):
+        unlink = os.unlink
+
+        def interrupted(path, *args, **kwargs):
+            if Path(path) == self.part:
+                raise KeyboardInterrupt
+            return unlink(path, *args, **kwargs)
+        with patch.object(os, "unlink", interrupted), self.assertRaises(KeyboardInterrupt):
+            self.fetch(self.response())
+        self.assertTrue(self.final.exists() and self.part.exists())
+        self.assertIn("Recovered:", self.fetch()[2])
+        self.assertFalse(self.part.exists())
+        self.assertEqual(self.fetch(), ("skip", 0, ""))
+        self.assertEqual(self.session.stream.call_count, 1)
 
     def test_completion_is_recovered_after_real_process_death_after_rename(self):
         code = """
@@ -422,18 +457,20 @@ import io, json, os, sys, threading
 from pathlib import Path
 from tagcast import download_engine as ibfetch
 from types import SimpleNamespace
-lib = ibfetch.Library({'tracks': {'1': {'file': '/orig/one'}}, 'artists': {}, 'albums': {}}, 'test-account', True)
+sys.path.insert(0, 'tests')
+from download_library import MemoryLibrary
+lib = MemoryLibrary({'tracks': {'1': {'file': '/orig/one'}}, 'artists': {}, 'albums': {}}, 'test-account', True)
 response = io.BytesIO(b'test-audio')
 response.status = 200
 response.headers = {'Content-Length': '10', 'Content-Type': 'audio/flac'}
 session = SimpleNamespace(stream=lambda *args: response)
-replace = os.replace
+publish = ibfetch.publish
 def interrupted(source, destination):
-    replace(source, destination)
+    publish(source, destination)
     if Path(destination).name == 'song.flac':
         print('renamed', flush=True)
         sys.stdin.read()
-os.replace = interrupted
+ibfetch.publish = interrupted
 ibfetch.fetch_track(session, lib, Path(sys.argv[1]), Path('song.flac'),
                     '/orig/one', 1, threading.Event(), locks=Path(sys.argv[2]))
 """
@@ -486,13 +523,13 @@ ibfetch.fetch_track(session, lib, Path(sys.argv[1]), Path('song.flac'),
         self.assertFalse(self.part_record.exists())
 
     def test_rename_timestamp_change_uses_the_final_baseline(self):
-        replace = os.replace
+        publish = app.publish
         def rename_with_timestamp_change(source, target):
-            replace(source, target)
+            publish(source, target)
             if target == self.final:
                 info = self.final.stat()
                 os.utime(self.final, ns=(info.st_atime_ns, info.st_mtime_ns + 2_000_000_000))
-        with patch.object(os, "replace", rename_with_timestamp_change):
+        with patch.object(app, "publish", rename_with_timestamp_change):
             self.assertEqual(self.fetch(self.response())[0], "ok")
         self.assertEqual(self.fetch(), ("skip", 0, ""))
 
@@ -595,13 +632,13 @@ ibfetch.fetch_track(session, lib, Path(sys.argv[1]), Path('song.flac'),
                          app.hashlib.sha256(b"test-audio").hexdigest())
 
     def test_share_timestamp_on_rename_needs_no_second_read(self):
-        replace = os.replace
+        publish = app.publish
         def share_rename(source, target):
-            replace(source, target)
+            publish(source, target)
             if target == self.final:  # the NAS gives the renamed file its own time
                 info = self.final.stat()
                 os.utime(self.final, ns=(info.st_atime_ns, info.st_mtime_ns + 220_000_000))
-        with patch.object(os, "replace", share_rename), \
+        with patch.object(app, "publish", share_rename), \
                 patch.object(app, "file_hasher", side_effect=AssertionError("unexpected audio read")):
             self.assertEqual(self.fetch(self.response()), ("ok", 10, ""))
         self.assertEqual(json.loads(self.record.read_text())["mtime_ns"], self.final.stat().st_mtime_ns)
@@ -899,16 +936,16 @@ class DownloadServiceTests(unittest.TestCase):
         old = self.final.stat()
         self.final.unlink()
         self.session.download.side_effect = app.ServiceError("refused")
-        replace, write = os.replace, app.write_private
+        publish, write = app.publish, app.write_private
         def same_timestamp(source, target):
-            replace(source, target)
+            publish(source, target)
             if target == self.final:
                 os.utime(target, ns=(old.st_atime_ns, old.st_mtime_ns))
         def interrupted(path, raw):
             if path == self.record:
                 raise OSError("interrupted after rename")
             return write(path, raw)
-        with patch.object(os, "replace", same_timestamp), patch.object(app, "write_private", interrupted):
+        with patch.object(app, "publish", same_timestamp), patch.object(app, "write_private", interrupted):
             with self.assertRaises(OSError):
                 self.fetch()
         self.assertIn("Fallback:", self.fetch()[2])
@@ -932,13 +969,13 @@ session = SimpleNamespace(
 args = (session, library(), out, Path('song.flac'), '/orig/one', 1, threading.Event())
 ibfetch.fetch_track(*args, locks=locks, source='stream')
 (out/'song.flac').unlink()
-replace = os.replace
+publish = ibfetch.publish
 def interrupted(source, destination):
-    replace(source, destination)
+    publish(source, destination)
     if Path(destination).name == 'song.flac':
         print('replacement renamed', flush=True)
         sys.stdin.read()
-os.replace = interrupted
+ibfetch.publish = interrupted
 ibfetch.fetch_track(*args, locks=locks, source='download')
 """
         child = subprocess.Popen([sys.executable, "-B", "-c", code, str(self.out), str(self.locks)],
@@ -991,8 +1028,6 @@ ibfetch.fetch_track(*args, locks=locks, source='download')
             self.assertIn("Modified:", self.fetch()[2])
         self.assertEqual(self.record.read_bytes(), old_record)
         self.assertEqual(self.final.read_bytes(), b"changed-data")
-
-    pass  # Selection/login belongs to Tagcast; tested separately.
 
 
 class WorkFolderTests(unittest.TestCase):
@@ -1414,7 +1449,9 @@ import io, sys, threading
 from pathlib import Path
 from types import SimpleNamespace
 from tagcast import download_engine as ibfetch
-lib=ibfetch.Library({'artists':{},'albums':{},'tracks':{'1':{'file':'/orig/one'}}},'test-account',True)
+sys.path.insert(0, 'tests')
+from download_library import MemoryLibrary
+lib=MemoryLibrary({'artists':{},'albums':{},'tracks':{'1':{'file':'/orig/one'}}},'test-account',True)
 def stream(*args):
     response=io.BytesIO(b'test-audio')
     response.status=200

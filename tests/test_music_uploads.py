@@ -171,6 +171,7 @@ class MusicUploadsTests(unittest.TestCase):
         self.uploads.prepare(self.body(paths=[str(self.file())]))
         self.wait(lambda: not self.uploads.preparing)
         self.assertIn("Reload the library", self.uploads.error)
+        self.assertEqual(self.uploads.view("upload-session")["error_code"], "uploads.stale")
         self.assertIsNone(self.uploads.review)
         self.service.remote_md5s.assert_not_called()
 

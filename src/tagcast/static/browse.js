@@ -243,11 +243,11 @@ function browseCard(g) {
   const albums = g.albums == null ? "" : TagcastI18n.html("browse.count.albums", {count: g.albums});
   const tracks = TagcastI18n.html("browse.count.tracks", {count: g.tracks});
   const image = g.image ? `<img src="${escapeHtml(g.image.replace(/-150$/, "-300"))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
-  const open = `class="artist-card ${people ? "" : "browse-label-card"}" data-browse-key="${escapeHtml(g.key)}" data-browse-label="${escapeHtml(g.label)}" aria-label="${TagcastI18n.html("browse.card.open", {label: g.label})}"`;
+  const open = `class="artist-card ${people ? "" : "browse-label-card"}" data-browse-key="${escapeHtml(g.key)}" data-browse-label="${escapeHtml(g.label)}" title="${TagcastI18n.html("browse.card.open", {label: g.label})}"`;
   const counts = ["genres", "tags", "years"].includes(browseView.kind) ? albums : [albums, tracks].filter(Boolean).join(" · ");
   if (!people) return `<button ${open}><strong>${escapeHtml(g.label)}</strong>${g.archived ? `<small class="muted">${TagcastI18n.html("browse.card.archived")}</small>` : ""}<span class="browse-card-meta">${counts}</span></button>`;
   return `<button ${open}>
-    <span class="artist-card-photo">${image}<span>${escapeHtml(initials(g.label))}</span></span>
+    <span class="artist-card-photo" aria-hidden="true">${image}<span>${escapeHtml(initials(g.label))}</span></span>
     <strong>${escapeHtml(g.label)}</strong>${g.archived ? `<small class="muted">${TagcastI18n.html("browse.card.archived")}</small>` : ""}<span class="artist-card-count">${albums || tracks}</span>${albums ? `<small class="artist-card-tracks">${tracks}</small>` : ""}</button>`;
 }
 
@@ -261,9 +261,9 @@ function browseYearSection(row, previous) {
   if (browseView.kind !== "years" || browseView.key !== null || browseView.sort === "count") return "";
   const decade = browseYearDecade(row);
   if (previous && browseYearDecade(previous) === decade) return "";
-  if (!decade) return `<h3 class="library-section browse-decade-section">${TagcastI18n.html("library.section.noYear")}</h3>`;
+  if (!decade) return `<h2 class="library-section browse-decade-section">${TagcastI18n.html("library.section.noYear")}</h2>`;
   const label = TagcastI18n.text("library.section.decade", {decade});
-  return `<h3 class="library-section browse-decade-section" data-section="${escapeHtml(label)}"><span>${escapeHtml(label)}</span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="${decade}" data-browse-label="${escapeHtml(label)}">${TagcastI18n.html("browse.section.openDecade", {decade: label})}</button></h3>`;
+  return `<h2 class="library-section browse-decade-section" data-section="${escapeHtml(label)}"><span>${escapeHtml(label)}</span><button type="button" class="text-action" data-browse-kind="decades" data-browse-key="${decade}" data-browse-label="${escapeHtml(label)}">${TagcastI18n.html("browse.section.openDecade", {decade: label})}</button></h2>`;
 }
 function browseGroupCards(items) {
   return items.map(row => {
@@ -273,7 +273,7 @@ function browseGroupCards(items) {
 }
 
 function browseAlbumCard(a) {
-  return `<article class="album-card"><button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("browse.albumCard.open", {name: a.name})}">${cover(a)}<span class="album-name">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(a.artist)}</span></button>
+  return `<article class="album-card"><button class="album-open" data-album="${escapeHtml(a.id)}">${cover(a)}<span class="album-name">${escapeHtml(a.name)}</span><span class="album-artist">${escapeHtml(a.artist)}</span></button>
     <div class="card-meta"><div class="album-card-meta-text"><span>${albumCardMetadata(a)}</span>${badge(a)}</div>${albumCardActions(a)}</div></article>`;
 }
 

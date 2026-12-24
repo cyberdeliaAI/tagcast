@@ -274,7 +274,7 @@ function viewState(index, from, fromHash = "") {
   return {index, from, fromHash, scrollY: nav.scroll?.hash === `#/${currentRoute()}` ? nav.scroll.top : Math.max(0, window.scrollY || 0),
     label: state.screen === "browse" && browseView.key !== null ? browseView.label : state.screen === "playlists" && collectionsView.playlist ? collectionsView.data?.name || TagcastI18n.text("nav.route.playlist") : routeLabel(`#/${currentRoute()}`, {}),
     albumOrigin: state.screen === "album" ? history.state?.albumOrigin || [] : [], search: $("#search").value, filter: $("#filter").value, sort: $("#sort").value, page: state.page,
-    searchView: state.screen === "search" ? {tab: globalSearch.tab, albumLimit: globalSearch.albumLimit,
+    searchView: state.screen === "search" ? {tab: globalSearch.tab, artistLimit: globalSearch.artistLimit, albumLimit: globalSearch.albumLimit,
       trackLimit: globalSearch.trackLimit, snapshot: globalSearch.snapshot, scope: nav.scope} : null,
     artistTab: state.artist && state.screen === "albums" ? artistPage.tab : null,
     artistAppearancesPage: state.artist && state.screen === "albums" ? artistPage.appearancesPage : 0,

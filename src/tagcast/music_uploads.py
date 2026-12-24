@@ -58,7 +58,7 @@ class MusicUploads:
         self.matches = {}
         self.copy_review = None
         self.review_snapshot = None
-        self.phase = self.error = ""
+        self.phase = self.error = self.error_code = ""
         self.checked = self.total = self.ignored = 0
 
     def _context(self, session):
@@ -123,7 +123,8 @@ class MusicUploads:
         for index in range(start, min(start + PAGE_SIZE, len(rows))):
             if match := self.matches.get(index):
                 rows[index]["comparison"] = dict(match, index=index)
-        return {"preparing": self.preparing, "phase": self.phase, "error": self.error,
+        return {"preparing": self.preparing, "phase": self.phase,
+                "error": self.error, "error_code": self.error_code,
                 "checked": self.checked, "total": self.total, "ignored": self.ignored,
                 "review": self.review[0] if self.review else None,
                 "summary": engine.plan_summary(self.items), "job": job,
@@ -228,7 +229,8 @@ class MusicUploads:
             self.generation += 1
             generation = self.generation
             self.stop = stop = threading.Event()
-            self.items, self.job, self.review, self.error = [], None, None, ""
+            self.items, self.job, self.review = [], None, None
+            self.error = self.error_code = ""
             self.matches, self.copy_review = {}, None
             self.library = self.studio.library
             self.preparing, self.phase = True, "Checking upload permission and supported file types…"
@@ -342,7 +344,7 @@ class MusicUploads:
             with self.lock:
                 if valid():
                     # Provider exceptions can include tokens, paths or full URLs.
-                    self.error = PREPARATION_ERRORS[stage]
+                    self.error, self.error_code = PREPARATION_ERRORS[stage], f"uploads.{stage}"
                     if isinstance(error, engine.AuthRejected):
                         self.error = "iBroadcast did not accept the upload permission. Reconnect iBroadcast, then prepare again."
                     self.phase = "Preparation stopped. No files were uploaded."

@@ -2,7 +2,7 @@
 
 // Explicit local file uploads; independent of playback and metadata save drafts.
 const musicUploadsView = {enabled: false, authorized: false, session: "", data: null,
-  request: 0, page: 0, timer: null, busy: false, initialized: false, error: "", focus: false, selectionCleared: false};
+  request: 0, page: 0, timer: null, busy: false, initialized: false, error: "", draft: "", focus: false, selectionCleared: false};
 
 function applyMusicUploadSettings(data) {
   const v = musicUploadsView;
@@ -86,6 +86,7 @@ function musicUploadMarkup() {
       <p ${label("uploads.guide.session")}</p>
     </details></section>
     <p id="music-upload-error" class="error-text" role="alert" hidden></p>
+    <button type="button" class="button" id="music-upload-error-reload" data-music-upload-reload hidden ${label("common.reloadLibrary")}</button>
     <section class="card uploads-results" id="music-upload-results" hidden>
       <div class="downloads-heading"><h2 id="music-upload-heading" tabindex="-1">${TagcastI18n.html("uploads.results.review")}</h2><div class="downloads-buttons">
         <button type="button" class="button primary" id="music-upload-start" data-music-upload-action="start" hidden>${TagcastI18n.html("uploads.results.startPlain")}</button>
@@ -93,7 +94,7 @@ function musicUploadMarkup() {
         <button type="button" class="button small" id="music-upload-resume" data-music-upload-action="resume" hidden ${label("uploads.results.resume")}</button>
         <button type="button" class="button small" id="music-upload-stop" data-music-upload-action="stop" hidden ${label("uploads.results.stop")}</button>
         <button type="button" class="button" id="music-upload-clear" data-music-upload-action="clear" hidden>${TagcastI18n.html("uploads.results.change")}</button>
-        <button type="button" class="button" id="music-upload-reload" hidden ${label("common.reloadLibrary")}</button>
+        <button type="button" class="button" id="music-upload-reload" data-music-upload-reload hidden ${label("common.reloadLibrary")}</button>
       </div></div>
       <p id="music-upload-phase" role="status"></p><p class="muted" id="music-upload-summary"></p>
       <section id="upload-match-summary" hidden>
@@ -227,6 +228,8 @@ function renderMusicUploads() {
   const v = musicUploadsView, page = $("#uploads-page");
   if (!musicUploadsReady()) uploadCheck.reset();
   if (state.loading) {
+    // Reloading the library must not lose the chosen paths.
+    if (v.initialized) v.draft = $("#music-upload-paths").value;
     v.initialized = false;
     page.innerHTML = musicUploadsIntro() + `<p role="status">${TagcastI18n.html("uploads.page.waiting")}</p>`;
     return;
@@ -238,11 +241,15 @@ function renderMusicUploads() {
     page.innerHTML = musicUploadsIntro() + `<section class="card"><h2>${TagcastI18n.html(heading)}</h2><p>${TagcastI18n.html(text)}</p><button type="button" class="button" data-music-upload-settings>${TagcastI18n.html("uploads.setup.openSettings")}</button>${v.enabled ? `<button type="button" class="button primary" data-music-upload-authorize>${TagcastI18n.html("uploads.setup.connect")}</button>` : ""}</section>`;
     return;
   }
-  if (!v.initialized) { page.innerHTML = musicUploadMarkup(); v.initialized = true; }
+  if (!v.initialized) {
+    page.innerHTML = musicUploadMarkup(); v.initialized = true;
+    $("#music-upload-paths").value = v.draft; v.draft = "";
+  }
   const d = v.data, active = musicUploadsActive(d), locked = active || v.busy;
   $("#music-upload-selection").disabled = locked || Boolean(d?.review);
-  const error = v.error || d?.error;
-  $("#music-upload-error").hidden = !error; $("#music-upload-error").textContent = error || "";
+  const error = v.error || (d?.error ? TagcastI18n.errorText({message: d.error, code: d.error_code}) : "");
+  $("#music-upload-error").hidden = !error; $("#music-upload-error").textContent = error;
+  $("#music-upload-error-reload").hidden = Boolean(v.error) || active || !["errors.uploads.stale", "errors.uploads.compare"].includes(`errors.${d?.error_code}`);
   const results = Boolean(d && (active || d.review || d.job || d.summary.files));
   // Keep the form DOM/draft, but let the review or results take the main place.
   $("#music-upload-setup").hidden = results;
@@ -307,7 +314,7 @@ function syncMusicUploadsPage() {
   if (state.screen !== "uploads" || !musicUploadsReady() || v.session !== state.connection.playback_session) uploadCheck.reset();
   clearTimeout(v.timer); v.timer = null;
   if (v.session !== state.connection.playback_session) {
-    v.session = state.connection.playback_session || ""; v.request++; v.data = null;
+    v.session = state.connection.playback_session || ""; v.request++; v.data = null; v.draft = "";
     v.initialized = false; v.busy = false; v.error = ""; v.page = 0; v.selectionCleared = false;
   }
   updateMusicUploadPermission();
@@ -387,7 +394,7 @@ document.addEventListener("click", async event => {
   if (action) return musicUploadAction(action.dataset.musicUploadAction, {review: musicUploadsView.data?.review});
   const paging = target.closest("[data-music-upload-page]");
   if (paging) { musicUploadsView.page += Number(paging.dataset.musicUploadPage); return loadMusicUploads(); }
-  if (target.id === "music-upload-reload") { loadLive(Boolean(musicUploadsView.data?.replacements)); return; }
+  if (target.closest("[data-music-upload-reload]")) { loadLive(Boolean(musicUploadsView.data?.replacements)); return; }
   const choose = target.closest("[data-music-upload-choose]");
   if (!choose || !musicUploadsReady() || musicUploadsActive() || musicUploadsView.busy) return;
   const session = state.connection.playback_session, v = musicUploadsView;

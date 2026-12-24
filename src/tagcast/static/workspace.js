@@ -56,7 +56,7 @@ function syncWorkspaceSort(kind) {
     const indicator = first === "random"
       ? '<svg viewBox="0 0 24 24" focusable="false"><path d="m18 2 4 4-4 4m0 4 4 4-4 4M2 6h2.5a6 6 0 0 1 5 2.5l5 7a6 6 0 0 0 5 2.5H22M2 18h2.5a6 6 0 0 0 5-2.5l5-7a6 6 0 0 1 5-2.5H22"/></svg>'
       : current === first ? up : down;
-    return `<button type="button" class="browse-sort-button" data-sort-kind="${kind}" data-sort-group="${index}" data-sort-value="${next}" aria-pressed="${selected}"${disabled ? " disabled" : ""} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${TagcastI18n.html(key)}<span aria-hidden="true">${selected ? indicator : ""}</span></button>`;
+    return `<button type="button" class="browse-sort-button" data-sort-kind="${kind}" data-sort-group="${index}" data-sort-value="${next}" aria-pressed="${selected}"${disabled ? " disabled" : ""} title="${escapeHtml(label)}">${TagcastI18n.html(key)}<span aria-hidden="true">${selected ? indicator : ""}</span></button>`;
   }).join("");
   if (host.innerHTML !== markup) {
     host.innerHTML = markup;

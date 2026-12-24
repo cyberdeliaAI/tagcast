@@ -1,5 +1,8 @@
 import base64
+import socket
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from tagcast import artwork
@@ -55,6 +58,37 @@ class ArtworkTests(unittest.TestCase):
         with mock.patch.object(artwork.requests.Session, "get", return_value=response), \
                 self.assertRaisesRegex(ArtworkError, "Could not download the image"):
             artwork.from_url("https://example.com/x.png", allow_private=True)
+
+
+    def test_a_second_dns_answer_cannot_lead_to_a_local_address(self):
+        requested = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requested.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(PNG)
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        answers = ["93.184.216.34", "127.0.0.1"]
+
+        def resolve(_host, port, *_args, **_kwargs):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (answers.pop(0), port or 0))]
+        url = f"http://images.example:{server.server_port}/cover.png"
+        with mock.patch.object(artwork.socket, "getaddrinfo", resolve), \
+                mock.patch.dict("os.environ", {"NO_PROXY": "*"}), \
+                self.assertRaisesRegex(ArtworkError, "local network"):
+            artwork.from_url(url)
+        self.assertEqual((answers, requested), ([], []))
+        # The same server answers when local addresses are allowed, as in the mock setup.
+        self.assertEqual(artwork.from_url(f"http://127.0.0.1:{server.server_port}/cover.png", allow_private=True)[0], PNG)
 
 
 if __name__ == "__main__":

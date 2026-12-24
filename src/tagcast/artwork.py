@@ -12,6 +12,8 @@ import socket
 from urllib.parse import urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3 import HTTPConnectionPool, HTTPSConnectionPool
 
 from .errors import CodedError
 
@@ -67,14 +69,63 @@ def from_data_url(value, name="artwork"):
     return checked(data, name)
 
 
+PRIVATE_ADDRESS = "Images on this computer or the local network can't be used."
+
+
+def _public_address(value):
+    return ipaddress.ip_address(value.split("%", 1)[0]).is_global
+
+
+class _PublicPeer:
+    """Refuse a private address on the connection itself, before any request is sent.
+
+    The name is looked up again when connecting. A second, different DNS answer
+    must not lead to an address that the first check would have refused.
+    """
+
+    def _new_conn(self):
+        connection = super()._new_conn()
+        try:
+            public = _public_address(connection.getpeername()[0])
+        except (OSError, ValueError):
+            public = False
+        if not public:
+            connection.close()
+            raise ArtworkError(PRIVATE_ADDRESS)
+        return connection
+
+
+class _PublicHTTPConnection(_PublicPeer, HTTPConnectionPool.ConnectionCls):
+    pass
+
+
+class _PublicHTTPSConnection(_PublicPeer, HTTPSConnectionPool.ConnectionCls):
+    pass
+
+
+class _PublicHTTPPool(HTTPConnectionPool):
+    ConnectionCls = _PublicHTTPConnection
+
+
+class _PublicHTTPSPool(HTTPSConnectionPool):
+    ConnectionCls = _PublicHTTPSConnection
+
+
+class PublicAdapter(HTTPAdapter):
+    """Direct connections only reach public addresses; a configured proxy keeps its own pool."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {"http": _PublicHTTPPool, "https": _PublicHTTPSPool}
+
+
 def _public_host(host):
     try:
         infos = socket.getaddrinfo(host, None)
     except (OSError, UnicodeError):
         raise ArtworkError(f"Could not find the image server “{host}”.") from None
     for info in infos:
-        address = ipaddress.ip_address(info[4][0].split("%", 1)[0])
-        if not address.is_global:
+        if not _public_address(info[4][0]):
             return False
     return True
 
@@ -82,6 +133,9 @@ def _public_host(host):
 def from_url(url, allow_private=False):
     """Download an image. Redirects are followed by hand so every hop is checked."""
     session = requests.Session()
+    if not allow_private:
+        session.mount("http://", PublicAdapter())
+        session.mount("https://", PublicAdapter())
     for _ in range(5):
         try:
             # Check the address requests will really connect to. For "http://127.0.0.1\@site/"
@@ -94,10 +148,12 @@ def from_url(url, allow_private=False):
         if not hostname or parsed.scheme not in ("http", "https"):
             raise ArtworkError("Use an http or https image address.")
         if not allow_private and not _public_host(hostname):
-            raise ArtworkError("Images on this computer or the local network can't be used.")
+            raise ArtworkError(PRIVATE_ADDRESS)
         try:
             response = session.get(url, stream=True, timeout=TIMEOUT, allow_redirects=False,
                                    headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
+        except ArtworkError:
+            raise
         except (requests.RequestException, ValueError) as error:
             raise ArtworkError(f"Could not download the image ({error.__class__.__name__}).") from None
         with response:

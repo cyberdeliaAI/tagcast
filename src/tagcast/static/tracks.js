@@ -79,7 +79,7 @@ function foundTrackRow(t, options = {}) {
 
 // The result table shared by Tracks, Favourites and Recently played.
 function trackResultsTable(rows) {
-  return `<table class="album-tracks track-results"><thead><tr><th class="track-number"></th><th>${TagcastI18n.html("tracks.table.titleArtist")}</th><th>${TagcastI18n.html("tracks.table.album")}</th><th class="track-year">${TagcastI18n.html("tracks.table.year")}</th><th class="track-time">${TagcastI18n.html("tracks.table.time")}</th><th class="track-heart" aria-label="${TagcastI18n.html("tracks.table.favourite")}"></th></tr></thead><tbody>${rows.map(foundTrackRow).join("")}</tbody></table>`;
+  return `<table class="album-tracks track-results"><thead><tr><td class="track-number"></td><th>${TagcastI18n.html("tracks.table.titleArtist")}</th><th>${TagcastI18n.html("tracks.table.album")}</th><th class="track-year">${TagcastI18n.html("tracks.table.year")}</th><th class="track-time">${TagcastI18n.html("tracks.table.time")}</th><th class="track-heart"><span class="visually-hidden">${TagcastI18n.html("tracks.table.favourite")}</span></th></tr></thead><tbody>${rows.map(foundTrackRow).join("")}</tbody></table>`;
 }
 
 function updateTrackSearchScrollFocus() {

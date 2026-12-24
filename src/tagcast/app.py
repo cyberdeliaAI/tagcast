@@ -114,7 +114,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, error_payload(error))
         except Exception:  # never leak a traceback to the page
             logging.exception("Request failed")
-            self._json(500, {"error": "Something went wrong in Tagcast. See the terminal."})
+            self._json(500, {"error": "Something went wrong in Tagcast. The Tagcast log has the details.",
+                             "code": "app.internal"})
 
     def end_headers(self):
         if self._frontend_asset():

@@ -46,7 +46,7 @@ function albumSectionHeader(album, columns = 0) {
   if (!label) return "";
   const text = escapeHtml(label);
   return columns ? `<tr class="library-section-row" data-section="${text}"><th colspan="${columns}" scope="colgroup">${text}</th></tr>`
-    : `<h3 class="library-section" data-section="${text}">${text}</h3>`;
+    : `<h2 class="library-section" data-section="${text}">${text}</h2>`;
 }
 
 // Letters always show A–Z (absent letters disabled) so the index keeps its place; decades show

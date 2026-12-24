@@ -118,7 +118,7 @@ class ServiceStatus:
         if states == {"operational"} and data.get("status") == "green":
             overall = "operational"
         return {"overall": overall, "services": services, "stale": stale,
-                "error": self.error, "message": public_text(data.get("message")),
+                "error": self.error, **({"error_code": "service_status.feed_failed"} if self.error else {}), "message": public_text(data.get("message")),
                 "checked_at": iso_status_time(self.checked) if self.checked is not None else None,
                 "fetched_at": iso_status_time(self.fetched) if self.fetched is not None else None,
                 "reported_at": iso_status_time(reported) if reported is not None else None,
