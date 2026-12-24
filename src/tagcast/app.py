@@ -26,6 +26,7 @@ from .artwork import ArtworkError
 from .client import Studio
 from .content_security import BASE_POLICY, content_policy
 from .errors import error_payload
+from .history_check import check as check_history
 from .library import ConflictError, LibraryError
 from .mp3_playback import buffer_key, buffered_range, needs_buffer
 from .server_lifecycle import RequestDrain, ServerClosing, drain_browser_server, drain_server
@@ -347,6 +348,7 @@ class Handler(SimpleHTTPRequestHandler):
                 b.get("category"), b.get("label"), b.get("replacements"), b.get("remove", False)),
             "/api/cleanup/start": lambda b: self.studio.cleanup.start(b.get("id"), b.get("excluded")),
             "/api/cleanup/stop": lambda b: self.studio.cleanup.cancel(b.get("id")),
+            "/api/history/check": lambda b: check_history(self.studio, b),
             "/api/year-review/analyse": lambda b: self.studio.year_review.analyse(),
             "/api/year-review/choice": self.studio.year_review.choice,
             "/api/uploads/check": self.studio.music_uploads.check,
@@ -398,6 +400,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/artist-rating": self.studio.collections.rate_artist,
             "/api/album-favourite": self.studio.collections.favourite_album,
             "/api/artist-favourite": self.studio.collections.favourite_artist,
+            "/api/worklist/later": self.studio.worklist.later,
+            "/api/worklist/skip": self.studio.worklist.skip,
             "/api/artist-biography": self.studio.artist_bios.view,
             "/api/discover": self.studio.discover.view,
             "/api/album-information": self.studio.album_info.view,

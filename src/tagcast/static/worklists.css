@@ -1,0 +1,33 @@
+/* Fix later and the Health worklist. Colours come from the active palette. */
+.fix-later-card{margin-bottom:20px}
+.fix-later-list{list-style:none;margin:14px 0;padding:0}
+.fix-later-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.fix-later-cover{display:grid;place-items:center;width:44px;height:44px;color:var(--muted)}
+.fix-later-cover .cover{width:44px;height:44px;min-height:0;border-radius:6px}
+.fix-later-cover>svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
+.fix-later-text{min-width:0;font-size:13px;overflow-wrap:anywhere}
+.fix-later-text strong,.fix-later-text span{display:block}
+.fix-later-text p{margin:4px 0 0}
+.fix-later-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.fix-later-dialog{width:min(460px,94vw)}
+.fix-later-dialog .field{display:block;margin:14px 0 8px}
+.fix-later-dialog textarea{display:block;width:100%;margin-top:6px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--white);color:inherit;font:inherit;resize:vertical}
+.fix-later-track{margin:0;font-weight:600;overflow-wrap:anywhere}
+
+.health-check-work{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:-6px}
+.health-check-work:empty{display:none}
+
+.editor-worklist{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px clamp(16px,2.4vw,28px);border-bottom:1px solid var(--line);background:var(--paper);font-size:13px}
+.editor-worklist[hidden]{display:none}
+.editor-worklist p{flex:1 1 16em;min-width:0;margin:0}
+.editor-worklist p span{color:var(--muted)}
+.editor-worklist .text-action{border:0;background:none;padding:6px;color:var(--palette-link,var(--green));font:inherit;cursor:pointer}
+.editor-worklist:not([hidden])~#editor-content{max-height:calc(90dvh - 54px)}
+
+@media(max-width:760px){
+  .fix-later-row{grid-template-columns:44px minmax(0,1fr)}
+  .fix-later-actions{grid-column:1/-1;justify-content:flex-start}
+  .editor-worklist p{flex-basis:100%}
+  .editor-worklist .button,.editor-worklist .text-action{min-height:44px}
+  .editor-worklist:not([hidden])~#editor-content{max-height:calc(min(100dvh,var(--editor-viewport-height,100dvh)) - 130px)}
+}

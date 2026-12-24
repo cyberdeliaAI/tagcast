@@ -278,6 +278,7 @@ function useLocal(albums, mode) {
   if (typeof resetBrowse === "function") resetBrowse();
   if (typeof resetFavourites === "function") resetFavourites();
   if (typeof resetPlaylistImport === "function") resetPlaylistImport();
+  if (typeof installWorklist === "function") installWorklist(null);
   if (typeof resetRecentlyPlayed === "function") resetRecentlyPlayed();
   if (typeof detachQueueMemory === "function") detachQueueMemory();
   if (typeof stopPlayer === "function") stopPlayer();

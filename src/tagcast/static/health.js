@@ -33,7 +33,7 @@ function healthCheckRow(check, total) {
     <span class="health-check-label">${escapeHtml(check.label)}</span>
     <span class="health-check-status">${status}</span>
     <span class="health-check-bar" aria-hidden="true"><span style="width:${share}%"></span></span>
-    ${check.count ? `<button type="button" class="text-action" data-health="${check.key}" aria-label="${TagcastI18n.html("health.check.open", {label: check.label})}">${TagcastI18n.html("health.check.show")}</button>` : "<span></span>"}</li>`;
+    ${check.count ? `<button type="button" class="text-action" data-health="${check.key}" aria-label="${TagcastI18n.html("health.check.open", {label: check.label})}">${TagcastI18n.html("health.check.show")}</button>${typeof healthWorkControls === "function" ? healthWorkControls(check) : ""}` : "<span></span>"}</li>`;
 }
 
 function libraryHealthMeters(shelf) {
@@ -66,6 +66,7 @@ function renderHealth() {
     : `<section class="card health-card"><h2>${TagcastI18n.html("health.checks.heading")}</h2>${options}<p class="muted">${TagcastI18n.html("health.checks.intro")}</p><ul class="health-checks">${checks.map(check => healthCheckRow(check, total)).join("")}</ul></section>`;
   const meters = live() && !libraryCountsPending() ? healthCard(libraryHealthMeters(albumShelf())) : "";
   $("#health-library").innerHTML = head + `<div class="health-layout">${list}${meters}</div>`;
+  if (typeof renderFixLater === "function") renderFixLater();
 }
 
 $("#health-library").addEventListener("change", event => {

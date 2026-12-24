@@ -52,6 +52,11 @@ in [AGENTS.md](../../AGENTS.md).
   cached results and browsing/scroll restoration; ordinary album links keep their normal origin.
 - iBroadcast write and artwork modes partly follow undocumented endpoints.
   Verify assumptions before changing their payloads or behavior.
+- `history_check.py` / `history-check.js`: **Check again** in Change history compares every
+  unverified change with one fresh library download. It never writes or repeats a request.
+  Only a library that shows the new values turns a change into saved; the old values turn it
+  into failed. Anything else (other values, a missing item, another disc view, equal names)
+  stays unverified, with the current value beside it.
 
 ## Years, genres and credits
 

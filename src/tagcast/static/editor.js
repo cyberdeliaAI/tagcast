@@ -277,6 +277,7 @@ async function openEditor(ids, {onlineSuggestions = true, canOpen} = {}) {
   sizeMetadataEditor();
   scheduleEditorReviewState();
   if (!bulk) setEditorTab("album");
+  if (typeof renderHealthRun === "function") renderHealthRun();
   if (!bulk && onlineSuggestions) startLookups(album);
 }
 

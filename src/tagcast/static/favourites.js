@@ -91,6 +91,7 @@ function updateFavouriteControls() {
   dislike.classList.toggle("is-pending", Boolean(pending));
   dislike.title = TagcastI18n.text(pending?.message || (disliked ? "favourites.player.clearDislike" : "favourites.player.dislike"));
   dislike.setAttribute("aria-label", dislike.title);
+  if (typeof updateFixLaterButton === "function") updateFixLaterButton();
   for (const node of document.querySelectorAll("[data-favourite]")) {
     const update = favourites.pending?.id === node.dataset.favourite ? favourites.pending : null;
     node.disabled = Boolean(!live() || state.loading || favourites.busy || saving || checking);

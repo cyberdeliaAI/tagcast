@@ -51,6 +51,7 @@ from .transport import (
 )
 from .trash_emptying import TrashEmptying
 from .updates import UpdateChecker
+from .worklist import Worklist
 from .year_review import YearReview
 
 __all__ = ["ApiError", "ConnectionSecurityError", "ConnectionUnavailable", "DownloadBandwidthLimit",
@@ -188,6 +189,7 @@ class Studio(Connection, LibraryCache, LibraryReads, Saving, Streaming):
         self.cleanup = Cleanup(self)
         self.duplicate_cleanup = DuplicateCleanup(self)
         self.year_review = YearReview(self)
+        self.worklist = Worklist(self)
         tokens = self._read("tokens.json")
         if tokens and tokens.get("client_id") == self.client_id and tokens.get("token_set"):
             try:

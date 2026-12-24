@@ -10,7 +10,7 @@ function knownArtists() {
 
 function renderReviewChrome(changes) {
   const apply = $("#apply-draft"), count = changes.length;
-  $("#then-next-label").hidden = pending?.scope !== "album";
+  $("#then-next-label").hidden = pending?.scope !== "album" || !$("#editor-worklist").hidden;
   apply.disabled = false; reloadOnApply = false;
   apply.textContent = live() ? TagcastI18n.text("review.apply.save", {count}) : TagcastI18n.text("review.apply.preview");
   $("#review-cancel").disabled = false;
@@ -35,6 +35,8 @@ function renderReviewChrome(changes) {
 }
 
 function thenNext() {
+  const working = typeof nextHealthAlbum === "function" ? nextHealthAlbum() : undefined;
+  if (working !== undefined) return working;
   return pending?.scope === "album" && $("#then-next").checked ? nextAlbumId(pending.selection[0].id) : null;
 }
 

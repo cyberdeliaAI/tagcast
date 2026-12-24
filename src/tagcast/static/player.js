@@ -851,6 +851,7 @@ function openQueueActions(trigger, last = false) {
   playlistHint.dataset.i18n = trigger.dataset.queueTrack === undefined ? "player.queueMenu.albumPlaylistHint" : "player.queueMenu.playlistHint";
   playlistHint.textContent = TagcastI18n.text(playlistHint.dataset.i18n);
   for (const id of ["tags", "like", "dislike", "remove"]) $("#queue-action-" + id).hidden = !row;
+  $("#queue-action-later").hidden = !row && trigger.dataset.queueTrack === undefined;
   const trackRating = row ? row.entry.rating : trigger.dataset.trackRating;
   if (trackRating !== undefined) {
     const dislike = $("#queue-action-dislike");
@@ -879,7 +880,7 @@ function openQueueActions(trigger, last = false) {
 }
 
 function queueActionItems() {
-  return ["append", "next", "playlist", "tags", "like", "dislike", "remove"]
+  return ["append", "next", "playlist", "tags", "later", "like", "dislike", "remove"]
     .map(id => $("#queue-action-" + id)).filter(node => !node.hidden && !node.disabled);
 }
 
@@ -903,6 +904,12 @@ $("#queue-action-playlist").addEventListener("click", () => {
   if (!queueActionCurrent(trigger, details, row)) return;
   if (trigger.dataset.queueTrack === undefined) return openAlbumPlaylist(trigger.dataset.queueAlbum, trigger);
   return openTrackPlaylist(trigger.dataset.queueAlbum, trigger.dataset.queueTrack);
+});
+$("#queue-action-later").addEventListener("click", () => {
+  const {trigger, details, row} = queueActions;
+  closeQueueActions(true);
+  if (!queueActionCurrent(trigger, details, row)) return;
+  openFixLater(row ? row.entry : {id: trigger.dataset.queueTrack, title: trigger.dataset.trackTitle}, trigger);
 });
 function chooseQueuedTrackAction(action) {
   const {trigger, details, row} = queueActions;

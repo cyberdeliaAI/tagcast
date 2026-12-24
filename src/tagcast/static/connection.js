@@ -127,6 +127,7 @@ function resetLiveLibraryViews() {
   if (typeof resetBrowse === "function") resetBrowse();
   if (typeof resetFavourites === "function") resetFavourites();
   if (typeof resetPlaylistImport === "function") resetPlaylistImport();
+  installWorklist(null);
   if (typeof resetRecentlyPlayed === "function") resetRecentlyPlayed();
   if (typeof resetAlbumView === "function") resetAlbumView();
   state.mode = "live"; state.playlistsCount = null; state.albums = []; state.details = new Map(); state.selected.clear(); state.editorNames = {genres: [], composers: []};
@@ -144,6 +145,7 @@ function installLibraryData(data, albums) {
   state.albumFavouriteError = data.album_favourites?.error || "";
   state.artistFavourites = new Set(data.artist_favourites?.artists || []);
   state.artistFavouriteError = data.artist_favourites?.error || "";
+  installWorklist(data.worklist);
   state.connection.combine_sets = Boolean(data.combine_sets);
   state.connection.combined_view = Boolean(data.combined_view);
   if (Object.hasOwn(data, "premium")) state.connection.premium = data.premium;

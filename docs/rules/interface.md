@@ -73,6 +73,20 @@ in [AGENTS.md](../../AGENTS.md).
   counts shown smaller underneath. Reuse existing summary and group counts;
   never download track details or add requests just to display these totals.
 
+## Health and local worklists
+
+- `worklist.py` keeps two lists per account in `worklist.json`: tracks to **Fix later** with an
+  optional note, and albums that a Health check should leave as they are. They stay on this
+  computer. An unreadable file is reported and never replaced.
+- `fix-later.js`: the flag in the player and **Fix later…** in track menus add a track without
+  touching playback, the queue or an open draft. Health shows the list. **Edit** opens the
+  normal editor on that track, and only **Done** removes an entry. Tracks that left the library
+  stay listed by their stored names.
+- `health-worklist.js`: **Work through these** opens the albums of one Health check one by one in
+  the normal editor. Every save still goes through review, and a draft is never dropped without
+  asking. Albums solved meanwhile are passed over. Closing the editor pauses the run; it ends with
+  the session. In the demo library nothing is stored.
+
 ## Help
 
 - Help uses a compact **?** button to start only the current page or dialog’s

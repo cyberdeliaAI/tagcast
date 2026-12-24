@@ -8,6 +8,7 @@ import time
 import zlib
 from contextlib import contextmanager
 
+from .errors import error_payload
 from .library import ConflictError, Library, LibraryError, text
 from .transport import NotConnected
 
@@ -199,11 +200,16 @@ class LibraryCache:
                 library, {entry["id"] for a in albums for entry in a["album_artists"] if entry["id"] != "0"})
         except LibraryError as error:
             artist_favourites = {"artists": None, "error": str(error)}
+        try:
+            worklist = self.worklist.view(library)
+        except LibraryError as error:
+            worklist = {"later": [], "skipped": {}, **error_payload(error)}
         result = {"albums": albums, "artists": library.artist_names(),
                 "playback_profile": self.collections.playback_profile(library),
                 "editor_names": library.editor_names(),
                 "album_favourites": favourites,
                 "artist_favourites": artist_favourites,
+                "worklist": worklist,
                 "playlists_count": self.collections.playlist_count(library),
                 "favourites_count": library.favourite_count(),
                 "source": source, "snapshot": library.queue_snapshot, "lastmodified": library.lastmodified,
