@@ -213,3 +213,10 @@ in [AGENTS.md](../../AGENTS.md).
   captured account, client, playback session, library copy/revision and combine setting;
   reject stale results. One preparation / two retained jobs, 15-minute expiry,
   explicit cancellation and shutdown cleanup; preserve audio, drafts and history.
+- **Compare two exports** (`library-compare.js`, `worklets/library-compare.js`) shows what was added,
+  removed or changed between two JSON exports, or between one export and the loaded library. A worker
+  reads the files in the window; they are never uploaded or stored. Match records by ID, credits by
+  artist ID, role and phrase, and always treat the older export as "before". Say so when optional data
+  is missing from one export, when both have no track in common, or when only one was made with combined
+  discs. Reading the loaded library uses the normal export job and releases it at once. It never writes.
+  A new table or column in `metadata_export.py` needs a decision here: compare it or leave it out.

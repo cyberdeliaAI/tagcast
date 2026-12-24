@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 import tempfile
 import threading
 import time
@@ -328,6 +329,16 @@ class MetadataExportTests(ExportTestCase):
         excluded = json.loads(self.contents(self.start(include_playlists=False)))
         for table in ("playlists", "playlist_tracks", "playlist_folders", "playlist_folder_items"):
             self.assertEqual(excluded[table], [])
+
+
+class ComparisonTests(ExportTestCase):
+    def test_the_comparison_reads_the_tables_and_columns_that_an_export_writes(self):
+        script = (app.STATIC / "worklets/library-compare.js").read_text(encoding="utf-8")
+        required = script.split("const REQUIRED = [", 1)[1].split("]", 1)[0]
+        self.assertEqual(set(re.findall(r'"(\w+)"', required)), set(COLUMNS))
+        columns = {name for names in COLUMNS.values() for name in names}
+        used = set(re.findall(r"\brow\.(\w+)", script)) | set(re.findall(r', "(\w+_id)"', script))
+        self.assertEqual(used - columns, set())
 
 
 class MetadataExportHTTPTests(ExportTestCase):

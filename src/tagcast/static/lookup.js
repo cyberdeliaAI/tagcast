@@ -188,6 +188,7 @@ function settingsContentMarkup() {
     + (typeof listDisplaySettingsPanel === "function" ? listDisplaySettingsPanel() : "")
     + sidebarSettingsPanel()
     + metadataExportPanel()
+    + libraryComparePanel()
     + emptyTrashPanel()
     + `<section class="history-settings" data-settings-category="data"><h3>${TagcastI18n.html("settings.history.heading")}</h3>
     <p class="muted">${TagcastI18n.html("settings.history.note")}</p>
