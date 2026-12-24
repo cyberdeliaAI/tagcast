@@ -20,7 +20,7 @@ MP3 is separately experimental. It needs accepted encoder delay/padding metadata
 
 Unsupported files/transitions and preparation/decoder failures safely return to normal playback. The UI reports that fallback; the resulting boundary is not advertised as gapless. A slow network or unsupported output can still produce a pause. Intentional silence already present in a recording remains.
 
-Ordinary playback can reload the same track once after a confirmed transient network error, retaining position, pause intent and its listening-history event. A Gapless fallback already uses that ordinary recovery budget; the two mechanisms do not retry concurrently. Persistent failures stay on the current track and require explicit Play. See the [B-02 validation report](audits/audio-error-recovery-2026-11-10.md) for classification, tests and browser limitations.
+Ordinary playback can reload the same track once after a confirmed transient network error, retaining position, pause intent and its listening-history event. A Gapless fallback already uses that ordinary recovery budget; the two mechanisms do not retry concurrently. Persistent failures stay on the current track and require explicit Play. See the [B-02 validation report](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/audio-error-recovery-2026-11-10.md) for classification, tests and browser limitations.
 
 ## Preparation and controls
 

@@ -98,7 +98,7 @@ Back restoration keep their existing bounded local pages but no longer add an
 upstream status check to each one. Fresh checks before writes, explicit reloads,
 legacy feature upgrades and uncertain-write read-back remain in place.
 
-The [measurement and validation record](audits/browsing-performance-2026-11-10.md)
+The [measurement and validation record](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/browsing-performance-2026-11-10.md)
 contains the complete path inventory, ownership/job behavior, reproducible probes,
 large-fixture measurements with and without simulated network delay, real Chromium
 history/outage results, memory limits and regression coverage. This removes network

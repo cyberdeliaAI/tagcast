@@ -4,7 +4,7 @@
 
 ## Baseline and evidence
 
-The immutable baseline is documented in `gapless-playback-review-followup.md`. Earlier raw results remain in `build/gapless-followup-2026-10-25`; new per-phase results are separate in `build/gapless-improvements-2026-10-25`. The completed pre-existing review/tools were preserved in baseline commit `4ef80f8` before development.
+The immutable baseline is documented in the [playback review follow-up](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/gapless-playback-review-followup.md). Earlier raw results remain in `build/gapless-followup-2026-10-25`; new per-phase results are separate in `build/gapless-improvements-2026-10-25`. The completed pre-existing review/tools were preserved in baseline commit `4ef80f8` before development.
 
 ## Phase 1 — Liveness and compatibility
 

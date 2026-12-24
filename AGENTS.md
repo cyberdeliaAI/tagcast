@@ -1369,7 +1369,7 @@ python3 tools/build_i18n.py --check
 
 `tests/i18n.test.cjs` fails on missing or unused keys, missing texts or plural forms in a complete
 language, key-like literals that are not keys and `TagcastI18n.text()` inside HTML templates. For a
-real-browser check, `docs/plans/i18n/tools/text-scan.cjs` opens the screens in Chromium (with
+real-browser check, `tools/i18n/text-scan.cjs` opens the screens in Chromium (with
 `mock_ibroadcast.py`) in any shipped language or pseudo-localization (`TagcastI18n.usePseudo()`), and
 `text-compare.py` compares English output between builds or lists text that is still English. A new
 English text needs a translation in every complete language, or that language moves back to `preview`.

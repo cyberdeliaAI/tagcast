@@ -1,6 +1,6 @@
 # Gapless measurement lab
 
-Test-only tools for the current production MSE engine. They do not change Tagcast playback, app settings or account data. Read `docs/gapless-playback-review-followup.md` before interpreting results.
+Test-only tools for the current production MSE engine. They do not change Tagcast playback, app settings or account data. Read the [playback review follow-up](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/gapless-playback-review-followup.md) before interpreting results.
 
 ## Requirements and commands
 

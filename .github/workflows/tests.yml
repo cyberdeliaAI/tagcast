@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, codex/album-player-beta]
+    branches: [main]
   pull_request:
 
 permissions:

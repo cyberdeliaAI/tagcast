@@ -1,4 +1,4 @@
-/* The redesigned frame (docs/ui-redesign, phase 2): grouped sidebar with global search, a
+/* The redesigned frame: grouped sidebar with global search, a
    footer with the connection menu, a compact top bar and one-row page headers. Loaded last;
    it only uses the palette variables, so every theme and the dark build keep working. */
 :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}

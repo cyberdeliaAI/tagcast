@@ -328,7 +328,7 @@ Before changing this contract, separately authorized disposable-account checks
 must compare the receipt with a fresh library download for incoming overlap,
 existing repeated positions (with and without overlap), repeated incoming new IDs
 and an empty append. The exact cases and remaining risk are in the
-[data-integrity remediation record](audits/data-integrity-remediation-2026-11-10.md#f2-02--unresolved-contract-production-semantics-unchanged).
+[data-integrity remediation record](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/data-integrity-remediation-2026-11-10.md#f2-02--unresolved-contract-production-semantics-unchanged).
 No real-account writes were performed for this audit remediation.
 
 ## Development follow-up: emptying Trash (2026-11-17)

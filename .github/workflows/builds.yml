@@ -11,7 +11,7 @@ on:
   workflow_run:
     workflows: [Tests]
     types: [completed]
-    branches: [main, codex/album-player-beta]
+    branches: [main]
   pull_request:
   push:
     branches: [main]

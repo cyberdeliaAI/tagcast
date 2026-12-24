@@ -57,7 +57,7 @@ replaying the mutation. Playlist/folder/import creation without a confirmed new
 ID refreshes the catalogue but remains unknown; matching a name or even the whole
 definition does not identify a lost creation receipt. The UI consumes the review
 and warns against creating another copy. Failed reads and replaced accounts or
-sessions never produce a confirmed result. See the [remediation record](audits/data-integrity-remediation-2026-11-10.md)
+sessions never produce a confirmed result. See the [remediation record](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/data-integrity-remediation-2026-11-10.md)
 for the complete call-site inventory, regressions and unresolved append contract.
 
 ## Reviewed iBroadcast trash emptying (development)

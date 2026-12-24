@@ -166,7 +166,7 @@ serves the same document snapshot, including HEAD requests and source updates.
 The extracted-app smoke test checks that its HTTP policy and Electron policy agree.
 The Mini Player and shutdown window keep their separate, stricter desktop policies.
 API Host/header/Fetch Metadata guards remain shared with the browser version.
-See [browser CSP validation](audits/browser-csp-2026-11-10.md) for the resource
+See [browser CSP validation](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/browser-csp-2026-11-10.md) for the resource
 inventory, browser matrix and reproducible offline probe.
 
 ```sh
