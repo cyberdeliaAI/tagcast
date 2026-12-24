@@ -15,7 +15,7 @@ _GUEST_SUFFIXES = (
     re.compile(rf"\[\s*{_MARKER}([^()\[\]]+)\]\s*$", re.IGNORECASE),
     re.compile(rf"\s+{_INLINE_MARKER}([^()\[\]]+)$", re.IGNORECASE),
 )
-_JOINER = re.compile(r"\s+(?:&|and|with|x|feat\.?|featuring|ft\.?)\s+|\s*[/;·]\s*|,\s+",
+JOINER = re.compile(r"\s+(?:&|and|with|x|feat\.?|featuring|ft\.?)\s+|\s*[/;·]\s*|,\s+",
                      re.IGNORECASE)
 
 
@@ -28,12 +28,13 @@ def _credit_key(name):
     return "".join(char for char in unicodedata.normalize("NFD", name.casefold()) if char.isalnum())
 
 
-def _guest_from_title(title):
+def guest_from_title(title):
+    """The guest named at the end of a title and the title without it, or two empty strings."""
     for pattern in _GUEST_SUFFIXES:
         match = pattern.search(title)
         if match and title[:match.start()].strip():
-            return match[1].strip()
-    return ""
+            return match[1].strip(), title[:match.start()].rstrip()
+    return "", ""
 
 
 def _already_credited(guest, names):
@@ -41,10 +42,10 @@ def _already_credited(guest, names):
     credited = {_credit_key(name) for name in names}
     if key in credited:
         return True
-    parts = _JOINER.split(guest)
+    parts = JOINER.split(guest)
     if len(parts) > 1 and all(_credit_key(part) in credited for part in parts):
         return True
-    return any(key == _credit_key(part) for name in names for part in _JOINER.split(name))
+    return any(key == _credit_key(part) for name in names for part in JOINER.split(name))
 
 
 def scan_guest_credits(library):
@@ -63,7 +64,7 @@ def scan_guest_credits(library):
         for track_id in library.active_track_ids(album_id):
             track = library.tracks[track_id]
             title = text(track.get("title"))
-            guest = _guest_from_title(title)
+            guest, _ = guest_from_title(title)
             matches = artists.get(_name_key(guest)) if guest else None
             if not matches or len(matches) != 1 or len(containers[track_id]) != 1:
                 continue

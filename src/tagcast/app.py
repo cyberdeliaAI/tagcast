@@ -309,6 +309,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._run(lambda: self.studio.duplicate_cleanup.view(query.get("offset", "0"), query.get("limit", "10")))
         elif url.path == "/api/duplicate-cleanup/report":
             self._run(lambda: self.studio.duplicate_cleanup.view(report=True))
+        elif url.path == "/api/cleanup/rules":
+            self._run(self.studio.cleanup_rules.view)
         elif url.path == "/api/cleanup/labels":
             self._run(lambda: self.studio.cleanup.labels(query.get("q"), query.get("offset", "0"),
                                                          query.get("limit", "50")))
@@ -347,6 +349,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cleanup/preview": lambda b: self.studio.cleanup.prepare(
                 b.get("category"), b.get("label"), b.get("replacements"), b.get("remove", False)),
             "/api/cleanup/start": lambda b: self.studio.cleanup.start(b.get("id"), b.get("excluded")),
+            "/api/cleanup/rules/save": self.studio.cleanup_rules.save,
+            "/api/cleanup/rules/remove": self.studio.cleanup_rules.remove,
             "/api/cleanup/stop": lambda b: self.studio.cleanup.cancel(b.get("id")),
             "/api/history/check": lambda b: check_history(self.studio, b),
             "/api/year-review/analyse": lambda b: self.studio.year_review.analyse(),

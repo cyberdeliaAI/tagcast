@@ -26,6 +26,24 @@ folder, separately from browser History. Export the report before making a new
 preview, which replaces it. A server restart stops execution; resume is explicit.
 There is no batch Undo button. The report includes each track's original values.
 
+## Featured artists in track titles
+
+This category finds titles that end with a marked guest, such as `Song (feat. Guest)`,
+`Song [ft. Guest]` or `Song feat. Guest`. The guest becomes an additional artist credit with the
+phrase `feat.` and the title becomes `Song`. If the guest already has a performer credit, only the
+title changes. A name that does not exist in the library yet becomes a new artist; the preview marks it.
+
+Titles that may name several artists, such as `Song (feat. A & B)`, are left alone unless that whole
+text is an artist in your library. The preview lists them, so you can correct them in the track editor.
+
+## Saved rules
+
+**Save as rule** keeps the current category, or a genre label with its replacements, for this account.
+The next time you open Clean up metadata, every rule shows how many tracks it would change in the
+loaded library, for example after new uploads. **Prepare preview** opens the normal preview; you still
+review, approve and start it yourself. Rules are stored in `cleanup-rules.json` in the Tagcast settings
+folder. Removing a rule does not change your library.
+
 ## Album and track years (unreleased)
 
 The next release adds **Album and track years** to the Category menu. This is a

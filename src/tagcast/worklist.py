@@ -6,6 +6,7 @@ albums that someone wants to leave as they are, per Health check.
 
 from datetime import datetime, timezone
 
+from .account_file import AccountFile
 from .collections import track_ids
 from .library import ConflictError, LibraryError
 
@@ -21,42 +22,19 @@ def _valid_id(value):
     return isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 32 and int(value) > 0
 
 
-def _valid(data):
-    if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("accounts"), dict):
+def _valid(lists):
+    if not isinstance(lists, dict) or not isinstance(lists.get("later"), dict) or not isinstance(lists.get("skipped"), dict):
         return False
-    for lists in data["accounts"].values():
-        if not isinstance(lists, dict) or not isinstance(lists.get("later"), dict) \
-                or not isinstance(lists.get("skipped"), dict):
-            return False
-        if any(not _valid_id(i) or not isinstance(row, dict)
-               or any(not isinstance(row.get(k), str) for k in TEXT_FIELDS) for i, row in lists["later"].items()):
-            return False
-        if any(not isinstance(ids, list) or not all(map(_valid_id, ids)) for ids in lists["skipped"].values()):
-            return False
-    return True
+    if any(not _valid_id(i) or not isinstance(row, dict)
+           or any(not isinstance(row.get(k), str) for k in TEXT_FIELDS) for i, row in lists["later"].items()):
+        return False
+    return all(isinstance(ids, list) and all(map(_valid_id, ids)) for ids in lists["skipped"].values())
 
 
 class Worklist:
     def __init__(self, studio):
         self.studio = studio
-
-    def _load(self):
-        """The whole file and this account's lists. An unreadable file is reported, never replaced."""
-        studio = self.studio
-        data = studio._read(FILENAME)
-        if data is None and not (studio.home / FILENAME).exists():
-            data = {"version": 1, "accounts": {}}
-        if not _valid(data):
-            raise LibraryError("Tagcast cannot read the local worklist, so it was left as it is. "
-                               "Check worklist.json in the settings folder.", code="worklist.unreadable")
-        return data, data["accounts"].setdefault(str(studio.library_user), {"later": {}, "skipped": {}})
-
-    def _store(self, data):
-        try:
-            self.studio._write(FILENAME, data)
-        except OSError as error:
-            raise LibraryError("Tagcast could not save the local worklist. Check the settings folder.",
-                               code="worklist.not_saved") from error
+        self.file = AccountFile(studio, FILENAME, lambda: {"later": {}, "skipped": {}}, _valid)
 
     def _library(self, body):
         studio = self.studio
@@ -81,7 +59,7 @@ class Worklist:
         with studio.lock:
             studio._require_client()
             library = library if library is not None else studio.library
-            _, lists = self._load()
+            _, lists = self.file.load()
             return self._answer(library, lists)
 
     def _answer(self, library, lists):
@@ -104,7 +82,7 @@ class Worklist:
         studio = self.studio
         with studio.lock:
             library = self._library(body)
-            data, lists = self._load()
+            data, lists = self.file.load()
             item_id, known = str(track_id), lists["later"].get(str(track_id))
             if remove:
                 lists["later"].pop(item_id, None)
@@ -117,7 +95,7 @@ class Worklist:
                 named = {k: now[k] for k in ("title", "artist", "album")} if now else known
                 lists["later"][item_id] = {**named, "note": note.strip(), "added": known["added"] if known
                                            else datetime.now(timezone.utc).isoformat(timespec="seconds")}
-            self._store(data)
+            self.file.store(data)
             return self._answer(library, lists)
 
     def skip(self, body):
@@ -129,7 +107,7 @@ class Worklist:
         studio = self.studio
         with studio.lock:
             library = self._library(body)
-            data, lists = self._load()
+            data, lists = self.file.load()
             if skipped:
                 if not chosen or not set(chosen) <= {str(i) for i in library.album_ids()}:
                     raise ConflictError("This album is no longer available. Reload the library.")
@@ -139,5 +117,5 @@ class Worklist:
                 lists["skipped"][check] = kept
             else:
                 lists["skipped"].pop(check, None)
-            self._store(data)
+            self.file.store(data)
             return self._answer(library, lists)

@@ -47,9 +47,9 @@ test("a failed or late answer keeps the note in the dialog and the list as it wa
   await p.nodes.get("#player-fix-later").emit("click");
   p.nodes.get("#fix-later-note").value = "keep me";
   p.nodes.get("#fix-later-form").emit("submit"); await settle();
-  answer({ok: false, status: 400, json: async () => ({error: "Disk full", code: "worklist.not_saved"})}); await settle(); await settle();
+  answer({ok: false, status: 400, json: async () => ({error: "Disk full", code: "local_file.not_saved", params: {file: "worklist.json"}})}); await settle(); await settle();
   assert.equal(p.nodes.get("#fix-later").open, true);
-  assert.match(p.nodes.get("#fix-later-status").textContent, /could not save the local worklist/);
+  assert.match(p.nodes.get("#fix-later-status").textContent, /could not save worklist\.json/);
   assert.equal(p.nodes.get("#fix-later-note").value, "keep me");
   p.nodes.get("#fix-later-form").emit("submit"); await settle();
   p.run('state.connection.playback_session = "two"');
@@ -67,7 +67,7 @@ test("Health lists the marked tracks with escaped notes, current names and an en
   assert.match(html, /Gone &amp; lost[\s\S]*No longer in your library/);
   assert.equal(html.match(/data-later-edit/g).length, 1);
   assert.equal(html.match(/data-later-done/g).length, 2);
-  p.run('installWorklist({error: "Cannot read", code: "worklist.unreadable"})');
+  p.run('installWorklist({error: "Cannot read", code: "local_file.unreadable", params: {file: "worklist.json"}})');
   assert.match(p.nodes.get("#health-later").innerHTML, /left as it is/);
   p.run('useLocal(demoLibrary(), "demo"); showHealth()');
   assert.equal(p.nodes.get("#health-later").hidden, true);

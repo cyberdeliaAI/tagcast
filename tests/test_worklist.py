@@ -88,7 +88,7 @@ class WorklistTests(unittest.TestCase):
             for call in (self.list.view, lambda: self.later(id="101")):
                 with self.assertRaises(LibraryError) as failure:
                     call()
-                self.assertEqual(failure.exception.code, "worklist.unreadable")
+                self.assertEqual(failure.exception.code, "local_file.unreadable")
             self.assertEqual(self.file.read_text(encoding="utf-8"), content)
 
     def test_limits(self):

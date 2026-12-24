@@ -28,6 +28,16 @@ in [AGENTS.md](../../AGENTS.md).
   Resume explicitly and recheck outstanding writes; never retry create_artist blindly.
   Keep normal editor scope validation intact. Additional performer IDs participate
   in browse, search and links independently of composers and other credit roles.
+- **Featured artists in track titles** moves a guest marked with feat., ft. or featuring at the end
+  of a title to an additional artist credit (role artist, phrase `feat.`) and shortens the title.
+  A name that is an artist in the library is used as it is. Another name becomes a new artist only if
+  it cannot be several names; other titles are left alone and listed. An existing performer credit is
+  never doubled. The preview shows every track and marks new artists. Title, main artist and credits
+  must all be unchanged since the preview before anything is written.
+- `cleanup_rules.py` / `cleanup-rules.js` keep up to 100 saved rules per account in
+  `cleanup-rules.json`: a category, or one exact genre label with its replacements or removal. A rule
+  shows how many tracks it would change in the loaded library and prepares the normal preview. It
+  never starts, approves or schedules anything. An unreadable file is reported and never replaced.
 - Cleanup's Album and track years category explicitly compares the loaded server library,
   with compact paginated results and the same conservative displayed disc-set grouping.
   Analysis and choice endpoints are read-only: no downloads, provider/audio requests or

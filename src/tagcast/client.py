@@ -19,6 +19,7 @@ from .album_merge import AlbumMerge
 from .album_split import AlbumSplit
 from .artist_bios import ArtistBiographies
 from .cleanup import Cleanup
+from .cleanup_rules import CleanupRules
 from .collections import Collections
 from .connection import Connection
 from .discover import DISCOVER_SOURCES, ArtistDiscover, discovery_source
@@ -187,6 +188,7 @@ class Studio(Connection, LibraryCache, LibraryReads, Saving, Streaming):
         self.discover = ArtistDiscover(self)
         self.album_info = AlbumInformation(self)
         self.cleanup = Cleanup(self)
+        self.cleanup_rules = CleanupRules(self)
         self.duplicate_cleanup = DuplicateCleanup(self)
         self.year_review = YearReview(self)
         self.worklist = Worklist(self)
