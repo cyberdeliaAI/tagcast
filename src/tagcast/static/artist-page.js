@@ -2,7 +2,8 @@
 
 // The artist page: hero actions (Play all, Shuffle, Queue, Edit albums…) and the section tabs.
 // It works on the album summaries and the existing queue functions; nothing here writes metadata.
-const artistPage = {tab: "albums", queueOpen: false};
+const artistPage = {tab: "albums", queueOpen: false, appearancesPage: 0};
+let artistAppearances = null;
 
 function artistPageAlbums() {
   if (!state.artist) return [];
@@ -12,6 +13,77 @@ function artistStatsText() {
   const albums = artistPageAlbums(), tracks = albums.reduce((sum, album) => sum + (album.track_count || 0), 0);
   if (libraryCountsPending()) return "";
   return [TagcastI18n.text("browse.count.albums", {count: albums.length}), TagcastI18n.text("library.total.tracks", {count: tracks})].join(" · ");
+}
+
+// Keep the read-only appearances beside the discography without changing the
+// scope of its bulk editing, selection or playback actions.
+async function loadArtistAppearances(entry, ids) {
+  entry.loading = true;
+  const current = () => artistAppearances === entry
+    && entry.albums === state.albums && ownerCurrent(entry);
+  try {
+    const matches = new Set();
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const {album_ids} = await api(`/api/artist/appearances?ids=${encodeURIComponent(ids.slice(offset, offset + 100).join(","))}`);
+      if (!current()) return;
+      for (const id of album_ids) matches.add(id);
+    }
+    entry.matches = matches;
+  } catch (error) {
+    if (current()) entry.error = error;
+  } finally {
+    if (current()) {
+      entry.loading = false;
+      renderArtistAppearances();
+      if (typeof syncHistory === "function") syncHistory();
+    }
+  }
+}
+
+function renderArtistAppearances() {
+  const section = $("#artist-appearances"), title = $("#artist-own-albums");
+  const visible = Boolean(state.artist) && state.screen === "albums" && artistPage.tab === "albums" && !state.loading;
+  const {artist, albums, details} = state, session = state.connection.playback_session;
+  title.hidden = !visible;
+  if (!visible || live() && (!state.connection.connected || !session)) { section.hidden = true; return; }
+  let entry = artistAppearances;
+  if (!entry || entry.artist !== artist || entry.albums !== albums || entry.details !== details || entry.session !== session) {
+    entry = artistAppearances = {artist, albums, details, session, matches: new Set(), loading: false, error: null};
+    if (live()) {
+      const ids = artistProfileSelection(artist)?.artists;
+      if (ids?.length) loadArtistAppearances(entry, ids);
+    } else {
+      for (const album of details.values()) {
+        if (album.tracks.some(track => track.performers?.length
+          ? track.performers.some(person => person.name === artist) : track.artist === artist)) {
+          entry.matches.add(String(album.id));
+        }
+      }
+    }
+  }
+  const sort = currentAlbumSort();
+  const shelf = entry.matches.size ? albumShelf() : [];
+  const rows = (shelf.length && sort === "random" ? randomAlbumSummaries(shelf) : shelf)
+    .filter(album => !albumHasArtist(album, artist) && itemIds(album).some(id => entry.matches.has(id)));
+  if (sort !== "random") rows.sort(SORTS[sort] || SORTS.title);
+  const size = pageSize(), lastPage = Math.max(0, Math.ceil(rows.length / size) - 1);
+  if (!entry.loading && !entry.error) artistPage.appearancesPage = Math.min(artistPage.appearancesPage, lastPage);
+  const page = artistPage.appearancesPage, items = rows.slice(page * size, (page + 1) * size);
+  section.hidden = !(rows.length || entry.loading || entry.error);
+  const list = $("#artist-appearances-list"), status = $("#artist-appearances-status"), pagination = $("#artist-appearances-pagination");
+  list.className = state.view === "list" ? "album-list" : "album-grid";
+  const html = !items.length ? "" : state.view === "list"
+    ? listView(items, {selectable: false, header: null}) : gridView(items, false);
+  if (html !== list.appearanceHtml) {
+    keepFocusWhile(list, () => { list.innerHTML = html; });
+    list.appearanceHtml = html;
+    updateFavouriteControls();
+  }
+  status.textContent = entry.loading ? TagcastI18n.text("common.loading") : entry.error ? TagcastI18n.errorText(entry.error) : "";
+  $("#artist-appearances-retry").hidden = !entry.error;
+  pagination.innerHTML = lastPage > 0
+    ? `<button class="button small" data-appearance-page="-1" ${page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: page + 1, pages: lastPage + 1})}</span><button class="button small" data-appearance-page="1" ${page === lastPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>`
+    : "";
 }
 
 function artistActionsHtml() {
@@ -62,13 +134,13 @@ async function playArtistAlbums(shuffle = false) {
   if (shuffle) for (let i = albums.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1)); [albums[i], albums[j]] = [albums[j], albums[i]];
   }
-  await playCardAlbum(albums[0].id);
+  if (await playCardAlbum(albums[0].id) !== true) return;
   for (const album of albums.slice(1)) addToQueue(album.id);
 }
 function queueArtistAlbums(next) {
   const albums = artistPageAlbums();
-  // Play next inserts each album right after the current track, so add them in reverse.
-  for (const album of next ? albums.reverse() : albums) addToQueue(album.id, null, next);
+  // Both choices keep release order: Play next inserts after earlier Play next rows.
+  for (const album of albums) addToQueue(album.id, null, next);
 }
 function setArtistQueueMenu(open, restoreFocus = false) {
   artistPage.queueOpen = open;
@@ -91,13 +163,23 @@ function selectArtistTab(tab) {
   }
   artistPage.tab = tab;
   syncArtistTabs();
+  renderArtistAppearances();
   if (artistPage.tab === "similar") openArtistDiscover();
   syncHistory();
 }
 
 document.addEventListener("click", event => {
   const target = event.target;
-  if (target.closest?.("[data-artist-play]")) playArtistAlbums(false);
+  const pageButton = target.closest?.("[data-appearance-page]");
+  if (target.closest?.("#artist-appearances-retry")) {
+    artistAppearances = null; renderArtistAppearances(); $("#artist-appearances-heading").focus();
+  } else if (pageButton) {
+    const direction = Number(pageButton.dataset.appearancePage);
+    artistPage.appearancesPage = Math.max(0, artistPage.appearancesPage + direction);
+    renderArtistAppearances();
+    $("#artist-appearances-heading").focus();
+    if (typeof syncHistory === "function") syncHistory();
+  } else if (target.closest?.("[data-artist-play]")) playArtistAlbums(false);
   else if (target.closest?.("[data-artist-shuffle]")) playArtistAlbums(true);
   else if (target.closest?.("[data-artist-queue]")) setArtistQueueMenu(!artistPage.queueOpen);
   else if (target.closest?.("[data-artist-enqueue]")) { queueArtistAlbums(target.closest("[data-artist-enqueue]").dataset.artistEnqueue === "next"); setArtistQueueMenu(false, true); }

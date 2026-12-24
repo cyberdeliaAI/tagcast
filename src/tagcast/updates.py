@@ -81,7 +81,7 @@ class UpdateChecker:
                 "notes": latest.get("notes", "") if latest else "",
                 "url": RELEASE_PAGE + latest["version"] if available else "",
                 "checked_at": self.cache.get("checked_at"), "auto_updates": enabled,
-                "state": state, "error": error}
+                "state": state, "error": error, **({"error_code": "updates.check_failed"} if error else {})}
 
     def check(self, enabled=True, manual=False):
         with self.lock:

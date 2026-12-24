@@ -9,8 +9,10 @@ from tagcast.library import (
     Library,
     LibraryError,
     decode_table,
+    number,
     plan_save,
     sort_key,
+    title_key,
     verify,
     write_requests,
 )
@@ -349,6 +351,18 @@ class RecentlyPlayedTests(unittest.TestCase):
 
 
 class BrowseTests(unittest.TestCase):
+    def test_artist_appearances_use_performer_ids_and_the_displayed_disc_set(self):
+        data = raw()
+        albums, tracks = data["library"]["albums"], data["library"]["tracks"]
+        tracks["map"].update(artists_additional=8, artists_additional_map={"artist_id": 0, "phrase": 1, "type": 2})
+        albums["11"][4] = 2
+        albums["13"] = ["Other artist", 5, [105], 1992, 1]
+        tracks["105"] = ["Artist A in the title", 13, 5, 1992, "Jazz", 1, False, 0]
+        tracks["102"].append([[4, "feat.", "artist"], [6, "", "composer"]])
+        library = Library(data)
+        self.assertEqual(library.artist_appearance_album_ids(["4"]), ["10", "12", "13"])
+        self.assertEqual(library.artist_appearance_album_ids(["6", "99"]), [])
+
     def test_track_artists_use_ids_and_exact_names_not_substring_matches(self):
         data = raw()
         data["library"]["artists"]["4"] = ["Björk; Guest"]
@@ -650,6 +664,24 @@ class SearchTests(unittest.TestCase):
         self.assertEqual((limited["total"], limited["tracks"][0]["id"]), (4, "3"))
         self.assertEqual(library.search_tracks("madness", limit=1)["tracks"][0]["title"], "Aristillus")
 
+    def test_every_search_hit_is_reachable_once_across_page_and_playback_limits(self):
+        for count in (199, 200, 201, 1000, 1001, 1250):
+            with self.subTest(count=count):
+                ids = list(range(1, count + 1))
+                tracks = {str(i): {"title": "Synthetic", "album_id": 10, "artist_id": 4,
+                                   "track": i} for i in ids}
+                library = Library({"library": {"tracks": tracks, "artists": {"4": {"name": "Björk"}},
+                                  "albums": {"10": {"name": "Test", "artist_id": 4, "tracks": ids}}}})
+                found = []
+                for offset in range(0, count, 200):
+                    page = library.search_tracks("synthetic", 200, offset=offset, relevance=True, paged=True)
+                    self.assertEqual(page["total"], count)
+                    self.assertEqual(page["snapshot"], library.queue_snapshot)
+                    self.assertLessEqual(len(page["tracks"]), 200)
+                    found.extend(int(row["id"]) for row in page["tracks"])
+                self.assertEqual(found, ids)
+                self.assertEqual(len(library.search_tracks("synthetic")["tracks"]), min(count, 1000))
+
     def test_recent_tracks_uses_only_dated_active_tracks_and_caps_the_snapshot(self):
         from datetime import date, timedelta
 
@@ -715,6 +747,34 @@ class PlanTests(unittest.TestCase):
     def test_case_only_artist_match_reuses_existing_artist(self):
         plan = plan_save(lib(), [change("album", 10, artist=("Artist A", "Artist C"))])
         self.assertEqual(plan["artists"], {"Artist C": 6})
+
+    def test_artist_lookup_prefers_exact_names_then_one_unambiguous_case_match(self):
+        data = raw()
+        data["library"]["artists"] = {"map": {"name": 0}, "9": ["Same"], "7": [" Same "], "3": ["SAME"],
+                                      "5": ["Straße"], "8": ["Björk"], "2": [None]}
+        library = Library(data)
+        for name, expected in (("Same", 7), ("same", None), ("SAME", 3), ("STRASSE", 5), (" björk ", 8),
+                               ("Bjork", None), ("Various Artists", 0), ("various artists", None), ("", 2)):
+            with self.subTest(name=name):
+                self.assertEqual(library.find_artist(name), expected)
+
+    def test_large_saves_look_up_each_artist_name_without_rescanning_the_library(self):
+        library = lib()
+        with patch.object(type(library.artists), "items", autospec=True,
+                          side_effect=type(library.artists).items) as scans:
+            for _ in range(500):
+                library.find_artist("Artist B")
+                library.find_artist("Somebody new")
+        self.assertLessEqual(scans.call_count, 1)
+
+    def test_equal_titles_match_whether_accents_are_stored_composed_or_separate(self):
+        self.assertEqual(title_key("Déjà Vu"), title_key("De\u0301ja\u0300 Vu"))
+        self.assertNotEqual(title_key("Déjà Vu"), title_key("Deja Vu"))
+
+    def test_impossible_numbers_read_as_unknown(self):
+        for value in (float("inf"), float("-inf"), float("nan"), "inf", "1e999", "9" * 5000):
+            with self.subTest(value=str(value)[:8]):
+                self.assertEqual(number(value), 0)
 
     def test_various_artists_uses_reserved_id_without_changing_tracks_or_creating_artist(self):
         data = raw()

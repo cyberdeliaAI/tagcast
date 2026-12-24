@@ -20,7 +20,7 @@ function nowPlayingSettings() {
 function listeningEmptyState() {
   return `<div class="listening-empty-state">
     <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="25"/><circle cx="32" cy="32" r="9"/><circle cx="32" cy="32" r="2"/></svg>
-    <h3>${TagcastI18n.html("listening.empty.title")}</h3>
+    <h2>${TagcastI18n.html("listening.empty.title")}</h2>
     <p>${TagcastI18n.html("listening.empty.description")}</p>
     <a class="button primary" href="#/albums">${TagcastI18n.html("listening.empty.browse")}</a>
   </div>`;

@@ -4,22 +4,25 @@ import json
 import tempfile
 import threading
 import time
-import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import certifi
-from test_client import client, mock_ibroadcast
+import requests
+from ibroadcast import oauth
+from ibroadcast_server import ServerTests, mock_ibroadcast
 from test_library import change
 
+from tagcast import artwork, client
 from tagcast.collections import playlist_track_search_text
-from tagcast.library import ConflictError, LibraryError
+from tagcast.connection import SCOPES
+from tagcast.library import ConflictError, Library, LibraryError
 from tagcast.queue_sync import QUEUE_SCOPES, clean_state
 
 
-class CollectionTests(unittest.TestCase):
+class CollectionTests(ServerTests):
     def setUp(self):
         self.original = copy.deepcopy(mock_ibroadcast.STATE)
         mock_ibroadcast.STATE.update(reject=set(), busy=0, frozen=False, playlists={}, premium=False)
@@ -27,7 +30,7 @@ class CollectionTests(unittest.TestCase):
         self.home = tempfile.TemporaryDirectory()
         self.studio = client.Studio(self.home.name)
         self.studio.set_client_id('test')
-        self.studio._connect(client.oauth.TokenSet(mock_ibroadcast.TOKEN, 'refresh-1', time.time() + 3600, client.SCOPES + QUEUE_SCOPES))
+        self.studio._connect(oauth.TokenSet(mock_ibroadcast.TOKEN, 'refresh-1', time.time() + 3600, SCOPES + QUEUE_SCOPES))
         self.studio.load_library()
 
     def tearDown(self):
@@ -1020,7 +1023,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(rows[0]['format'], 'MP3')
 
     def test_create_playlist_network_failure_is_never_retried(self):
-        with patch.object(client.requests, 'post', side_effect=client.requests.Timeout) as post:
+        with patch.object(requests, 'post', side_effect=requests.Timeout) as post:
             with self.assertRaises(client.ApiError):
                 self.studio.client._jsonrequest('createplaylist', name='One', tracks=[])
             self.assertEqual(post.call_count, 1)
@@ -1059,7 +1062,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(len(mock_ibroadcast.STATE['writes']), writes)
 
     def test_playlist_delete_refusal_or_uncertain_network_failure_is_not_retried(self):
-        with patch.object(client.requests, 'post', side_effect=client.requests.Timeout) as post:
+        with patch.object(requests, 'post', side_effect=requests.Timeout) as post:
             with self.assertRaises(client.ApiError):
                 self.studio.client._jsonrequest('deleteplaylist', playlist=801)
             self.assertEqual(post.call_count, 1)
@@ -1071,7 +1074,7 @@ class CollectionTests(unittest.TestCase):
             bridge.action(body)
         self.studio.save_settings({'queue_sync': True})
         self.assertTrue(set(QUEUE_SCOPES).issubset(self.studio.scopes))
-        self.studio.client.token_set.scope = client.SCOPES
+        self.studio.client.token_set.scope = SCOPES
         with self.assertRaisesRegex(LibraryError, 'Reconnect'):
             bridge.action(body)
         self.studio.client.token_set.scope += QUEUE_SCOPES
@@ -1163,6 +1166,85 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             studio.collections.queue_tracks({**body, "session": "previous-session"})
         self.assertEqual(studio.collections.queue_tracks(body), rows)
+
+    def test_queue_network_requests_never_hold_the_account_lock(self):
+        studio, bridge = self.studio, self.studio.queue_sync
+        studio.save_settings({'queue_sync': True})
+        studio.client.token_set.scope = SCOPES + QUEUE_SCOPES
+        body = {'action': 'connect', 'browser': 'browser_abcdefghijklmnop', 'session': studio.playback_session}
+
+        def locked():
+            result = []
+
+            def probe():
+                for lock in (studio.lock, bridge.lock):
+                    free = lock.acquire(timeout=1)
+                    result.append(free)
+                    if free:
+                        lock.release()
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            return result != [True, True]
+        request, held = studio.client._jsonrequest, []
+
+        def watched(mode, *args, **kwargs):
+            held.append(locked())
+            return request(mode, *args, **kwargs)
+        with patch.object(studio.client, '_jsonrequest', watched), patch.object(bridge, 'run'):
+            bridge.action(body)
+        socket = Mock()
+        socket.send.side_effect = lambda *_: held.append(locked())
+        bridge.socket, bridge.status = socket, 'connected'
+        bridge.action({**body, 'action': 'state', 'revision': bridge.revision, 'state': {'tracks': [900], 'data': {}}})
+        self.assertEqual(held, [False, False])
+
+    def test_a_newer_device_state_is_not_overwritten_by_the_sent_command(self):
+        studio, bridge = self.studio, self.studio.queue_sync
+        studio.save_settings({'queue_sync': True})
+        bridge.owner, bridge.binding = 'browser_abcdefghijklmnop', studio.playback_session
+        bridge.own_session, bridge.target, bridge.status = 'tagcast-session', 'other-device', 'connected'
+        bridge.state = {'role': 'controller'}
+        bridge.socket = Mock()
+        bridge.socket.send.side_effect = lambda *_: bridge.receive(
+            {'command': 'set_state', 'role': 'controller', 'tracks': [900, 901], 'current_song': 901, 'data': {'play_index': 1}})
+        view = bridge.action({'action': 'state', 'browser': bridge.owner, 'session': bridge.binding,
+                              'revision': bridge.revision, 'state': {'tracks': [900], 'data': {}}})
+        self.assertEqual(view['state']['tracks'], [900, 901])
+
+    def test_empty_and_unusable_device_states_keep_the_connection(self):
+        bridge = self.studio.queue_sync
+        bridge.receive({'command': 'set_state', 'role': 'player', 'tracks': None, 'play_next': None, 'current_song': None,
+                        'volume': None, 'start_time': None, 'data': {'play_index': None, 'repeat_mode': None}})
+        self.assertEqual((bridge.state['tracks'], bridge.state['current_song'], bridge.state['role']), ([], 0, 'player'))
+        revision = bridge.revision
+        bridge.receive({'command': 'set_state', 'tracks': [900], 'data': {'repeat_mode': 'unknown-mode'}})
+        self.assertEqual((bridge.state['tracks'], bridge.state['role']), ([], 'player'))
+        self.assertGreater(bridge.revision, revision)
+        self.assertEqual(bridge.view()['error_code'], 'queue_sync.unusable_state')
+        bridge.receive({'command': 'set_state', 'tracks': [900], 'data': {}})
+        self.assertEqual((bridge.view()['error'], bridge.view()['error_code']), ('', ''))
+        bridge.receive([])
+
+    def test_one_damaged_playlist_entry_does_not_hide_the_playlists_page(self):
+        mock_ibroadcast.STATE['playlists'] = {
+            '801': {'name': 'Damaged', 'tracks': [900, None, 'x', {'id': 1}], 'type': 'playlist'},
+            '802': {'name': 'Folder', 'tracks': [801, None], 'type': 'folder'},
+            '803': {'name': 'Healthy', 'tracks': [900], 'type': 'playlist'}}
+        self.studio.load_library(refresh=True)
+        collections, library = self.studio.collections, self.studio.library
+        rows = {row['name']: row for row in collections.playlist_catalogue(library, 'e', 0)['playlists']}
+        self.assertEqual((rows['Damaged']['count'], rows['Damaged']['active_count'], rows['Damaged']['unavailable_count']), (4, 1, 3))
+        self.assertEqual(rows['Healthy']['active_count'], 1)
+        self.assertEqual([row['name'] for row in collections.playlist_catalogue(library, '', 0)['playlists']], ['Folder', 'Healthy'])
+        self.assertEqual([row['name'] for row in collections.folder_view(library, 802, 0)['playlists']], ['Damaged'])
+        view = collections.playlists(playlist_id='801')
+        self.assertEqual((view['stored_total'], view['total']), (4, 1))
+
+    def test_empty_playlist_and_tag_tables_sent_as_lists_are_loaded(self):
+        library = Library({'library': {'tracks': {}, 'albums': {}, 'artists': {}, 'tags': [], 'playlists': []}})
+        self.assertTrue(library.tags_loaded and library.playlists_loaded)
+        self.assertEqual((library.tags, len(library.playlists)), ({}, 0))
 
     def test_queue_validation_preserves_up_next_and_rejects_invalid_timing(self):
         state = clean_state({'tracks': [900, 901], 'play_next': [903], 'data': {'play_index': 1, 'play_from': 'play_next', 'repeat_mode': 'queue'}})
@@ -1317,13 +1399,13 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(len(mock_ibroadcast.STATE['writes']), count)
         for bad in ({'approved': False}, {'session': 'stale'}, {'playlist': '777'}, {'source': {'data': 'broken'}}):
             fresh = self.studio.collections.playlists(playlist_id='888')
-            with self.subTest(bad=bad), self.assertRaises((LibraryError, client.artwork.ArtworkError)):
+            with self.subTest(bad=bad), self.assertRaises((LibraryError, artwork.ArtworkError)):
                 self.studio.collections.playlist_artwork({**body, 'before_token': fresh['before_token'], **bad})
 
     def test_folder_and_cover_ambiguous_mutations_are_not_retried_and_readback_detects_other_changes(self):
         for mode, fields in [('createplaylistfolder', {'name': 'Folder'}),
                              ('updateplaylist', {'playlist': 888, 'artwork_id': 99, '_retry': False})]:
-            with patch.object(client.requests, 'post', side_effect=client.requests.Timeout) as post:
+            with patch.object(requests, 'post', side_effect=requests.Timeout) as post:
                 with self.assertRaises(client.ApiError):
                     self.studio.client._jsonrequest(mode, **fields)
                 self.assertEqual(post.call_count, 1)
@@ -1357,7 +1439,7 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(mock_ibroadcast.STATE['writes'][-1]['playlist'], 800)
 
 
-class CollectionTeardownTests(unittest.TestCase):
+class CollectionTeardownTests(ServerTests):
     def fixture(self):
         fixture = CollectionTests('test_playlist_browsing_reuses_loaded_library_without_remote_status_checks')
         fixture.original = copy.deepcopy(mock_ibroadcast.STATE)
@@ -1390,7 +1472,7 @@ class CollectionTeardownTests(unittest.TestCase):
             workers.append(worker)
             return worker
 
-        with patch.object(client.threading, 'Thread', side_effect=delayed_thread):
+        with patch.object(threading, 'Thread', side_effect=delayed_thread):
             fixture.studio._write_cache(SimpleNamespace(to_cache=lambda: {}, combine_sets=False, combined_view=False), 123, fixture.studio.client)
         self.assertTrue(entered.wait(5))
         fixture.tearDown()

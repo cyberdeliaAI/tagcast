@@ -167,7 +167,7 @@ class AlbumMerge:
             with studio.lock:
                 self.selections.clear()
                 self.reviews.clear()
-            from .client import UncertainWrite
+            from .transport import UncertainWrite
 
             try:
                 client._jsonrequest("update_track", _retry=False, tracks=updates)

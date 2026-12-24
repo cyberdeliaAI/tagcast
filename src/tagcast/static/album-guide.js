@@ -96,11 +96,10 @@ function loadGuideAlbumNotes() {
 }
 
 async function loadGuideNoteAlbum(selection, key, entry) {
-  const details = state.details, revision = guideNoteAlbums.revision;
-  const current = () => live() && !state.loading && details === state.details
-    && selection.session === state.connection.playback_session && revision === guideNoteAlbums.revision
+  const revision = guideNoteAlbums.revision;
+  const current = stillCurrent(null, {idle: true, when: () => revision === guideNoteAlbums.revision
     && guideNoteAlbums.entries.get(key) === entry && state.albums.some(a => String(a.id) === selection.album_id
-      && a.name === selection.album && a.artist === selection.artist);
+      && a.name === selection.album && a.artist === selection.artist)});
   const visible = () => current() && albumInformationSelection()
     && guideNoteAlbumKey(albumInformationSelection()) === key;
   try {
@@ -179,18 +178,16 @@ function updateAlbumGuideControls() {
 
 async function loadAlbumGuide(analyse = false) {
   if (!albumGuide.enabled || !live() || state.loading || albumGuide.loading || guideLink.busy) return;
-  const request = ++albumGuide.request, details = state.details;
-  const session = state.connection.playback_session;
+  const request = ++albumGuide.request, details = state.details, current = stillCurrent(albumGuide);
   albumGuide.loading = true; albumGuide.analysing = analyse; albumGuide.error = "";
   albumGuide.details = details; renderAlbumGuide();
   try {
     const data = await api(analyse ? "/api/album-guide/analyse" : "/api/album-guide", analyse ? {} : undefined);
-    if (request !== albumGuide.request || details !== state.details || !albumGuide.enabled
-      || !live() || session !== state.connection.playback_session) return;
+    if (!current() || !albumGuide.enabled) return;
     albumGuide.data = data;
     if (analyse) albumGuide.page = 0;
   } catch (error) {
-    if (request !== albumGuide.request || details !== state.details) return;
+    if (!current()) return;
     albumGuide.error = error.status === 404 ? viewFailure("errors.guide.server_outdated") : error;
   } finally {
     if (request === albumGuide.request) {
@@ -207,7 +204,7 @@ function guideAlbumCard(entry, shelf) {
     : {found: "guide.status.found", possible: "guide.status.possible", missing: "guide.status.missing"}[entry.status];
   const reference = `<span class="album-name">${escapeHtml(entry.album)}</span><span class="album-artist">${escapeHtml(entry.artist)}</span>`;
   return `<article class="album-card guide-card"><span class="guide-status ${entry.status === "possible" ? "guide-possible" : ""}">${status ? TagcastI18n.html(status) : ""}</span>
-    ${a ? `<button class="album-open" data-album="${escapeHtml(a.id)}" aria-label="${TagcastI18n.html("browse.albumCard.open", {name: a.name})}">${cover(a)}${reference}</button>`
+    ${a ? `<button class="album-open" data-album="${escapeHtml(a.id)}">${cover(a)}${reference}</button>`
       : `<div class="guide-missing">${cover({name: entry.album, artist: entry.artist, color: colors[(entry.id - 1) % colors.length]})}${reference}</div>`}
     <p class="guide-edition muted">${a && (a.name !== entry.album || a.artist !== entry.artist) ? TagcastI18n.html("guide.card.edition", {artist: a.artist, album: a.name}) : ""}</p>
     ${albums.length > 1 ? `<div class="guide-editions">${albums.map((album, i) => `<button class="text-action" data-album="${escapeHtml(album.id)}" title="${escapeHtml(album.artist)} · ${escapeHtml(album.name)} · ${album.year || TagcastI18n.html("guide.card.unknownYear")}">${album.year ? TagcastI18n.html("guide.card.editionYear", {number: i + 1, year: album.year}) : TagcastI18n.html("guide.card.editionNumber", {number: i + 1})}</button>`).join(" · ")}</div>` : ""}
@@ -354,18 +351,16 @@ async function saveGuideLink(id, ids) {
     || albumGuide.details !== state.details || albumGuide.data?.state !== "ready") return;
   const entry = albumGuide.data.entries.find(e => e.id === id);
   if (!entry) return;
-  const details = state.details, session = state.connection.playback_session, request = ++guideLink.request;
+  const request = ++guideLink.request, current = stillCurrent(guideLink, {when: () => albumGuide.enabled});
   guideLink.busy = true; $("#guide-link-error").textContent = ""; renderGuideLink(); renderAlbumGuide();
   try {
     const data = await api("/api/album-guide/link", {entry_id: id, album_ids: ids,
       before: entry.manual_ids || [], revision: albumGuide.data.revision, lastmodified: albumGuide.data.lastmodified});
-    if (request !== guideLink.request || details !== state.details || session !== state.connection.playback_session
-      || !albumGuide.enabled || !live()) return;
+    if (!current()) return;
     albumGuide.data = data; resetGuideAlbumNotes(); $("#guide-link-dialog").close();
     toast(TagcastI18n.text(ids.length ? "guide.link.linked" : "guide.link.removed"));
   } catch (error) {
-    if (request !== guideLink.request || details !== state.details || session !== state.connection.playback_session
-      || !albumGuide.enabled || !live()) return;
+    if (!current()) return;
     const message = TagcastI18n.errorText(error.status === 404 ? viewFailure("errors.guide.links_outdated") : error);
     $("#guide-link-error").textContent = message; toast(message);
   } finally {

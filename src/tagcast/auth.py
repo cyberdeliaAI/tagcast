@@ -10,6 +10,7 @@ import requests
 from ibroadcast import oauth
 
 REQUEST_TIMEOUT = 45
+MAX_POLL_INTERVAL = 30
 
 
 class RefreshRejected(oauth.OAuthError):
@@ -35,17 +36,39 @@ def _tokens(response, action):
     return oauth.TokenSet.from_response(response.json())
 
 
-def poll_for_token(client_id, device_code, interval=5, stop=None):
+def wait(stop, seconds):
+    """Wait between polls; True when ``stop`` was set. Tests replace this instead of waiting."""
+    if stop is None:
+        time.sleep(seconds)
+        return False
+    return stop.wait(seconds)
+
+
+def poll_for_token(client_id, device_code, interval=5, stop=None, expires_in=None):
+    """Wait for approval. While the code is valid, a brief network failure is not final."""
+    deadline = None if expires_in is None else time.monotonic() + expires_in
     while True:
-        if stop is None:
-            time.sleep(interval)
-        elif stop.wait(interval):
+        if wait(stop, interval):
             return None
-        response = _token_request({"grant_type": "device_code", "client_id": client_id,
-                                   "device_code": device_code})
-        if stop is not None and stop.is_set():
-            return None
-        data = response.json()
+        try:
+            response = _token_request({"grant_type": "device_code", "client_id": client_id,
+                                       "device_code": device_code})
+            if stop is not None and stop.is_set():
+                return None
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("Invalid token response")
+            if response.status_code == 429 or response.status_code >= 500:
+                raise requests.HTTPError(f"HTTP {response.status_code}")
+        except requests.exceptions.SSLError:
+            raise  # a certificate problem does not go away by waiting
+        except (requests.RequestException, ValueError):
+            if stop is not None and stop.is_set():
+                return None
+            if deadline is None or time.monotonic() >= deadline:
+                raise
+            interval = min(interval + 5, MAX_POLL_INTERVAL)  # RFC 8628: poll less often after a failure
+            continue
         if response.ok:
             return oauth.TokenSet.from_response(data)
         error = data.get("error", "")

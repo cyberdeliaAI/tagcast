@@ -129,7 +129,7 @@ async function rateArtist(rating) {
   const before = nativeArtistRatings(selection), details = state.details;
   // message: an interface text key; error: the failure, shown through TagcastI18n.errorText().
   const update = {name: selection.name, details, session: selection.session, value: rating, pending: true, error: null, message: "artists.rating.saving"};
-  const current = () => live() && details === state.details && selection.session === state.connection.playback_session;
+  const current = stillCurrent();
   artistProfile.rating = update; collectionsView.busy = true; renderArtistProfile();
   try {
     const response = await api("/api/artist-rating", {...selection, before, rating});
@@ -161,10 +161,10 @@ async function rateArtist(rating) {
 }
 
 async function loadArtistBiography(selection, key, entry) {
-  const details = state.details, revision = artistProfile.revision;
+  const revision = artistProfile.revision;
   entry.checkedAt = Date.now();
-  const current = () => live() && !state.loading && details === state.details && selection.session === state.connection.playback_session
-    && revision === artistProfile.revision && artistProfile.enabled && artistProfile.entries.get(key) === entry;
+  const current = stillCurrent(null, {idle: true, when: () => revision === artistProfile.revision && artistProfile.enabled
+    && artistProfile.entries.get(key) === entry});
   const visible = () => current() && state.screen === "albums" && state.artist === selection.name;
   try {
     const cached = await api("/api/artist-biography", selection);
@@ -247,9 +247,9 @@ function randomArtistGroups(groups) {
 }
 
 function filteredArtistGroups(all = artistGroups()) {
-  const query = $("#artists-search").value.toLocaleLowerCase().trim(), filter = $("#artists-filter").value;
+  const query = foldText($("#artists-search").value), filter = $("#artists-filter").value;
   const ordered = $("#artists-sort").value === "random" ? randomArtistGroups(all) : all;
-  const groups = ordered.filter(entry => entry[0].toLocaleLowerCase().includes(query)
+  const groups = ordered.filter(entry => foldText(entry[0]).includes(query)
     && (filter !== "no_image" || noArtistImage(entry)) && (filter !== "favourites" || favouriteArtistGroup(entry[1])));
   return $("#artists-sort").value === "random" ? groups : orderArtistGroups(groups, $("#artists-sort").value);
 }
@@ -277,17 +277,17 @@ document.addEventListener("click", event => {
 
 function artistCard([name, group]) {
   const image = group.image ? `<img src="${escapeHtml(group.image.replace(/-150$/, "-300"))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-image-error="remove">` : "";
-  return `<button class="artist-card" data-browse-artist="${escapeHtml(name)}" aria-label="${TagcastI18n.html("artists.card.open", {name})}">
-    <span class="artist-card-photo">${image}<span>${escapeHtml(initials(name))}</span></span>
-    <strong>${escapeHtml(name)}${favouriteArtistGroup(group) ? ` <span class="artist-card-favourite" aria-label="${TagcastI18n.html("artists.card.favourite")}">${heartIcon}</span>` : ""}</strong><span class="artist-card-count">${TagcastI18n.html("browse.count.albums", {count: group.count})}</span></button>`;
+  return `<button class="artist-card" data-browse-artist="${escapeHtml(name)}" title="${TagcastI18n.html("artists.card.open", {name})}">
+    <span class="artist-card-photo" aria-hidden="true">${image}<span>${escapeHtml(initials(name))}</span></span>
+    <strong>${escapeHtml(name)}${favouriteArtistGroup(group) ? ` <span class="artist-card-favourite" role="img" aria-label="${TagcastI18n.html("artists.card.favourite")}">${heartIcon}</span>` : ""}</strong><span class="artist-card-count">${TagcastI18n.html("browse.count.albums", {count: group.count})}</span></button>`;
 }
 
 function renderFavouriteArtists() {
   if (state.screen !== "artist-favourites") return;
   renderFavouriteHub();
-  const query = $("#favourite-artists-search").value.toLocaleLowerCase().trim();
+  const query = foldText($("#favourite-artists-search").value);
   const all = artistGroups().filter(([, group]) => favouriteArtistGroup(group));
-  const groups = query ? all.filter(([name]) => name.toLocaleLowerCase().includes(query)) : all;
+  const groups = query ? all.filter(([name]) => foldText(name).includes(query)) : all;
   orderArtistGroups(groups, $("#favourite-artists-sort").value);
   const size = favouriteArtists.pageSize, max = Math.max(0, Math.ceil(groups.length / size) - 1);
   favouriteArtists.page = Math.max(0, Math.min(favouriteArtists.page, max));
@@ -362,6 +362,16 @@ function showArtistBrowse() {
   renderArtistBrowse();
   window.scrollTo?.({top: 0});
 }
+
+const artistDisplayToggle = $("#artists-display-toggle");
+try {
+  artistDisplayToggle.setAttribute("aria-expanded", String(localStorage.getItem("tagcast-artist-display-open") === "true"));
+} catch { /* use the collapsed default when storage is unavailable */ }
+artistDisplayToggle.addEventListener("click", () => {
+  const open = artistDisplayToggle.getAttribute("aria-expanded") !== "true";
+  artistDisplayToggle.setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("tagcast-artist-display-open", String(open)); } catch { /* private/full storage */ }
+});
 
 $("#show-artists").addEventListener("click", showArtistBrowse);
 $("#artists-search-clear").addEventListener("click", () => {

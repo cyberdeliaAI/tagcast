@@ -9,7 +9,7 @@ import requests
 from test_discover import discovery_data
 
 from tagcast.client import Studio
-from tagcast.discover_listenbrainz import RADIO
+from tagcast.discover_listenbrainz import RADIO, SEARCH_LIMIT
 from tagcast.library import ConflictError, Library, LibraryError
 from tagcast.sources import MusicBrainz
 
@@ -96,6 +96,23 @@ class ListenBrainzDiscoveryTests(unittest.TestCase):
         self.assertTrue(result["fallback"])
         self.assertEqual(result["source"], "local")
         self.assertEqual([album["id"] for album in result["albums"]], ["2", "3"])
+        self.session.get.assert_called_once()
+
+    def test_a_common_name_with_more_results_than_one_page_is_still_found(self):
+        self.studio.save_settings({"discover_source": "listenbrainz"})
+        others = [{"id": RELATED, "name": f"Seed {i}", "score": 60} for i in range(SEARCH_LIMIT - 1)]
+        radio = {RELATED: [{"similar_artist_mbid": RELATED, "similar_artist_name": "Artist 4"}]}
+        self.session.get.side_effect = [
+            response({"count": 431, "artists": [{"id": SEED, "name": "Seed", "score": 100}, *others]}), response(radio)]
+        self.assertEqual(self.view()["source"], "listenbrainz")
+        self.assertEqual(self.session.get.call_args_list[0].kwargs["params"]["limit"], SEARCH_LIMIT)
+
+    def test_an_unseen_artist_of_the_same_name_keeps_the_seed_ambiguous(self):
+        self.studio.save_settings({"discover_source": "listenbrainz"})
+        others = [{"id": RELATED, "name": f"Seed {i}", "score": 100} for i in range(SEARCH_LIMIT - 1)]
+        self.session.get.return_value = response(
+            {"count": 431, "artists": [{"id": SEED, "name": "Seed", "score": 100}, *others]})
+        self.assertTrue(self.view()["fallback"])
         self.session.get.assert_called_once()
 
     def test_disabled_musicbrainz_and_provider_errors_fall_back_without_retries(self):

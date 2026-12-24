@@ -15,7 +15,7 @@ from .sources import USER_AGENT, MusicBrainz, SourceError, artist_name_key
 from .track_comparison import MBID
 
 RADIO = "https://api.listenbrainz.org/1/lb-radio/artist/"
-SEARCH_LIMIT = 25
+SEARCH_LIMIT = 100  # the most MusicBrainz returns in one search
 RELATED_LIMIT = 30
 
 
@@ -85,15 +85,21 @@ class ListenBrainzSimilar:
                 }, valid)
                 rows, count = search.get("artists"), search.get("count")
                 if not isinstance(rows, list) or type(count) is not int \
-                        or count != len(rows) or count > SEARCH_LIMIT:
+                        or len(rows) != min(count, SEARCH_LIMIT) \
+                        or any(not isinstance(row, dict) for row in rows):
                     return (), 0
-                matches = [row.get("id") for row in rows
-                           if isinstance(row, dict) and isinstance(row.get("name"), str)
+                matches = [row for row in rows if isinstance(row.get("name"), str)
                            and artist_name_key(row.get("name")) == key[1]]
-                if len(matches) != 1 or not isinstance(matches[0], str) \
-                        or not MBID.fullmatch(matches[0]):
+                if len(matches) != 1 or not isinstance(matches[0].get("id"), str) \
+                        or not MBID.fullmatch(matches[0]["id"]):
                     return (), 0
-                mbid = matches[0].lower()
+                if count > len(rows):
+                    # More results exist than we can see. They are ordered by score, so an
+                    # unseen artist of the same name would score like the one we found.
+                    found, last = matches[0].get("score"), rows[-1].get("score")
+                    if type(found) is not int or type(last) is not int or last >= found:
+                        return (), 0
+                mbid = matches[0]["id"].lower()
                 radio, radio_ttl = self._get(session, RADIO + mbid, {
                     "mode": "easy", "max_similar_artists": RELATED_LIMIT,
                     "max_recordings_per_artist": 3, "pop_begin": 0, "pop_end": 100,

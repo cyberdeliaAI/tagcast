@@ -198,7 +198,7 @@ class AlbumSplit(AlbumMerge):
             except Exception as failure:
                 # Preserve an accepted/uncertain creation or move; never roll back or retry.
                 # Runtime imports avoid the Studio -> feature -> Studio import cycle.
-                from .client import ApiError, UncertainWrite
+                from .transport import ApiError, UncertainWrite
                 if not isinstance(failure, (ApiError, LibraryError)):
                     raise
                 if not target_id and isinstance(failure, UncertainWrite):

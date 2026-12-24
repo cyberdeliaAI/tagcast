@@ -142,9 +142,9 @@ async function changePlaybackOutput(choose, id = "") {
   const capabilities = playbackOutputCapabilities();
   if (!capabilities.sink || (choose && !capabilities.choose)) return;
   if (!choose && id && !playbackOutput.devices.some(device => device.deviceId === id)) return;
-  const opened = playbackOutput.opened, details = state.details, epoch = player.epoch;
-  const current = () => opened === playbackOutput.opened && details === state.details
-    && epoch === player.epoch && $("#audio-output-dialog").open && systemPlaybackTrack();
+  const opened = playbackOutput.opened, epoch = player.epoch;
+  const current = stillCurrent(null, {when: () => opened === playbackOutput.opened && epoch === player.epoch
+    && $("#audio-output-dialog").open && systemPlaybackTrack()});
   playbackOutput.busy = true;
   $("#audio-output-error").textContent = "";
   renderPlaybackOutput();
@@ -245,8 +245,9 @@ const systemPlaybackActions = {
   play: playSystemPlayback,
   pause: pauseSystemPlayback,
   stop: () => { if (systemPlaybackTrack()) stopPlayer(); },
-  previoustrack: () => { if (systemPlaybackTrack()) step(-1); },
-  nexttrack: () => { if (systemPlaybackTrack()) step(1); },
+  // The same limits as the on-screen buttons; Repeat queue may still wrap from its last track.
+  previoustrack: () => { if (systemPlaybackTrack() && player.index > 0) step(-1); },
+  nexttrack: () => { if (systemPlaybackTrack() && (canPlayNext() || player.repeat === "queue")) step(1); },
   seekto: details => seekSystemPlayback(details.seekTime, details.fastSeek === true),
   seekbackward: details => seekSystemPlayback(playerTrackPosition() - (Number.isFinite(details.seekOffset) && details.seekOffset > 0 ? details.seekOffset : 10)),
   seekforward: details => seekSystemPlayback(playerTrackPosition() + (Number.isFinite(details.seekOffset) && details.seekOffset > 0 ? details.seekOffset : 10)),

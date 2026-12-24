@@ -94,7 +94,8 @@ function requestShutdown(){
   if(closeChecking)return;
   closeChecking=(async()=>{
     let clean=true;
-    if(window&&!window.isDestroyed())clean=await bounded(window.webContents.executeJavaScript(
+    // A crashed page has no draft left to protect; keeping its window open would leave nothing usable.
+    if(window&&!window.isDestroyed()&&!rendererFailed)clean=await bounded(window.webContents.executeJavaScript(
       'window.dispatchEvent(new Event("beforeunload",{cancelable:true}))').catch(()=>false),false);
     if(!clean){
       const choice=dialog.showMessageBoxSync(window,{type:"question",buttons:[t("close.keepOpen"),t("close.close")],defaultId:0,cancelId:0,

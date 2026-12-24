@@ -22,8 +22,7 @@ function resetAlbumMerge() {
 }
 
 function albumMergeCurrent(request) {
-  return request === albumMergeDraft.request && albumMergeDraft.details === state.details
-    && albumMergeDraft.session === state.connection.playback_session && live();
+  return request === albumMergeDraft.request && ownerCurrent(albumMergeDraft) && live();
 }
 
 function updateAlbumMergeControls() {
@@ -53,7 +52,7 @@ async function openAlbumMerge() {
     toast(TagcastI18n.text("albumMerge.open.sameDisc")); return;
   }
   const view = albumMergeDraft, request = ++view.request;
-  Object.assign(view, {details: state.details, session: state.connection.playback_session,
+  Object.assign(view, {...libraryOwner(),
     selection: null, review: null, focus: $("#merge-selection"), scroll: window.scrollY || 0});
   $("#album-merge-content").innerHTML = "";
   albumMergeStatus(TagcastI18n.text("albumMerge.open.checking"), true);
@@ -155,6 +154,7 @@ async function saveAlbumMerge() {
       albumMergeError(unconfirmed ? TagcastI18n.text("errors.albumMerge.not_confirmed") : TagcastI18n.errorText(error), TagcastI18n.text("albumMerge.save.noRetry"));
     }
   } finally {
+    settleUnfollowedEntry(entry);
     view.busy = false; saving = false; updateChrome(); updateAlbumMergeControls();
   }
 }
@@ -178,3 +178,6 @@ document.addEventListener("click", async event => {
   const open = event.target.closest("#album-merge-open");
   if (open) { $("#album-merge").close(); openAlbum(open.dataset.target); }
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {openAlbumMerge, resetAlbumMerge, updateAlbumMergeControls});

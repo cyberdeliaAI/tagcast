@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import requests
 from test_library import change, raw
 
-from tagcast import client
+from tagcast import client, transport
 from tagcast.library import ConflictError, Library
 
 
@@ -50,26 +50,26 @@ class WriteReliabilityTests(unittest.TestCase):
         for mode in modes:
             for fault in faults:
                 with self.subTest(mode=mode, fault=repr(fault)), \
-                        patch.object(client.requests, "post", side_effect=[fault]) as post, \
-                        patch.object(client.time, "sleep"):
+                        patch.object(requests, "post", side_effect=[fault]) as post, \
+                        patch.object(time, "sleep"):
                     kwargs = {"history": []} if mode == "status" else {}
                     with self.assertRaises(client.UncertainWrite):
                         self.transport._jsonrequest(mode, **kwargs)
                     self.assertEqual(post.call_count, 1)
 
     def test_safe_reads_keep_bounded_retries(self):
-        for mode in client.RETRY_READS:
+        for mode in transport.RETRY_READS:
             for fault in [requests.ReadTimeout(), requests.ConnectionError(), response(429), response(503)]:
                 with self.subTest(mode=mode, fault=repr(fault)), \
-                        patch.object(client.requests, "post", side_effect=[fault, fault, response()]) as post, \
-                        patch.object(client.time, "sleep"):
+                        patch.object(requests, "post", side_effect=[fault, fault, response()]) as post, \
+                        patch.object(time, "sleep"):
                     self.assertEqual(self.transport._jsonrequest(mode), {"result": True})
                     self.assertEqual(post.call_count, 3)
 
     def test_explicit_auth_rejection_may_refresh_and_send_once_with_new_token(self):
         self.transport._refresh_token = "synthetic-refresh"
         self.transport._client_id = "synthetic-client"
-        with patch.object(client.requests, "post", side_effect=[
+        with patch.object(requests, "post", side_effect=[
                 response(401, {"authenticated": False}), response()]) as post, \
                 patch.object(self.transport, "_refresh_or_fail") as refresh:
             self.transport._jsonrequest("update_track", tracks=[])
@@ -86,7 +86,7 @@ class WriteReliabilityTests(unittest.TestCase):
 
         changes = [change("track", 100, 10, title=("Song One", "reviewed title")),
                    change("track", 101, 10, title=("Song Two", "different patch"))]
-        with patch.object(client.requests, "post", side_effect=post) as sending:
+        with patch.object(requests, "post", side_effect=post) as sending:
             result = self.studio._save(self.transport, changes)
         self.assertEqual(sending.call_count, 1)
         self.assertEqual([r["status"] for r in result["results"]], ["sent", "not_sent"])
@@ -102,12 +102,12 @@ class WriteReliabilityTests(unittest.TestCase):
         changes = self.save_after_lost_reply(external=True)
         self.assertEqual(self.checked[0]["status"], "unverified")
         self.assertEqual(self.remote["library"]["tracks"]["100"][0], "new external edit")
-        with patch.object(client.requests, "post") as sending, self.assertRaises(ConflictError):
+        with patch.object(requests, "post") as sending, self.assertRaises(ConflictError):
             self.studio._save(self.transport, changes)
         sending.assert_not_called()
 
     def test_definite_rejection_stays_failed_and_does_not_send_following_patch(self):
-        with patch.object(client.requests, "post", return_value=response(400, {"message": "Rejected"})) as post:
+        with patch.object(requests, "post", return_value=response(400, {"message": "Rejected"})) as post:
             result = self.studio._save(self.transport, [
                 change("track", 100, 10, title=("Song One", "A")),
                 change("track", 101, 10, title=("Song Two", "B"))])
@@ -123,14 +123,14 @@ class WriteReliabilityTests(unittest.TestCase):
                 self.remote["library"]["tracks"][str(track_id)][7] = 99
             raise requests.ConnectionError()
 
-        with patch.object(client.requests, "post", side_effect=lost) as post:
+        with patch.object(requests, "post", side_effect=lost) as post:
             result = self.studio.change_artwork(body)
         self.assertEqual(post.call_count, 1)
         self.assertEqual(self.checked[0]["status"], "saved")
         self.assertIn("no automatic retry", result["note"])
 
     def test_uncertain_track_rating_is_checked(self):
-        with patch.object(client.requests, "post", side_effect=requests.ReadTimeout()) as post:
+        with patch.object(requests, "post", side_effect=requests.ReadTimeout()) as post:
             self.studio.favourite({"track_id": "100", "before": 0, "rating": 5})
         self.assertEqual(post.call_count, 1)
         self.assertEqual(self.checked[0]["status"], "unverified")
@@ -142,7 +142,7 @@ class WriteReliabilityTests(unittest.TestCase):
             for track_id in body["tracks"]:
                 self.remote["library"]["tracks"].pop(str(track_id))
             raise requests.ReadTimeout("Applied trash, reply lost")
-        with patch.object(client.requests, "post", side_effect=lost) as post:
+        with patch.object(requests, "post", side_effect=lost) as post:
             result = self.studio._trash_checked(self.transport, {100: (10, "Song One")})
         self.assertEqual(post.call_count, 1)
         self.assertTrue(result["job"])

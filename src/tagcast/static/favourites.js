@@ -91,6 +91,7 @@ function updateFavouriteControls() {
   dislike.classList.toggle("is-pending", Boolean(pending));
   dislike.title = TagcastI18n.text(pending?.message || (disliked ? "favourites.player.clearDislike" : "favourites.player.dislike"));
   dislike.setAttribute("aria-label", dislike.title);
+  if (typeof updateFixLaterButton === "function") updateFixLaterButton();
   for (const node of document.querySelectorAll("[data-favourite]")) {
     const update = favourites.pending?.id === node.dataset.favourite ? favourites.pending : null;
     node.disabled = Boolean(!live() || state.loading || favourites.busy || saving || checking);
@@ -114,13 +115,28 @@ function syncTrackRatings(tracks) {
 
 async function refreshPlayerRatings() {
   if (!live() || !player.album) return;
-  const details = state.details, epoch = favourites.epoch;
+  const epoch = favourites.epoch, current = stillCurrent(null, {when: () => epoch === favourites.epoch});
   try {
     const albums = await albumDetails(shelfIds(player.album.id));
-    if (epoch !== favourites.epoch || details !== state.details) return;
+    if (!current()) return;
     syncTrackRatings(albums.flatMap(a => a.tracks));
     updateFavouriteControls();
   } catch { /* existing playback continues; a write still checks the current rating */ }
+}
+
+// Saving disables the used control and repaints its list, which drops keyboard focus. Returns a
+// function that gives it back to the first matching control, unless the user has moved on.
+function holdControlFocus(...selectors) {
+  const used = document.activeElement;
+  if (!selectors.some(selector => used?.matches?.(selector))) return () => {};
+  return () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const targets = used.isConnected ? [used] : selectors.flatMap(selector => [...document.querySelectorAll(selector)]);
+    for (const target of targets) {
+      target.focus({preventScroll: true});
+      if (document.activeElement === target) return;
+    }
+  };
 }
 
 async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.thisTrack"), requestedRating = null) {
@@ -134,6 +150,7 @@ async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.
     if (!confirm(TagcastI18n.text(message, {title, rating: before}))) return;
   }
   const epoch = favourites.epoch;
+  const returnFocus = holdControlFocus(`[data-favourite="${String(id)}"]`, "#player-favourite, #player-dislike");
   const update = {id: String(id), rating, message: "favourites.status.saving"};
   favourites.pending = update;
   favourites.busy = true; saving = true; updateChrome();
@@ -176,6 +193,7 @@ async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.
     favourites.busy = false; saving = false;
     updateChrome(); renderAlbumView(); renderTrackSearch(); renderFavourites();
     if (typeof renderBrowse === "function") renderBrowse();
+    returnFocus();
   }
 }
 
@@ -273,14 +291,13 @@ function updateRecentlyPlayedControls() {
 }
 
 async function loadRecentlyPlayed(refresh = false) {
-  const request = ++recentlyPlayed.request, details = state.details, session = state.connection.playback_session;
+  const request = ++recentlyPlayed.request, details = state.details;
   recentlyPlayed.details = details; recentlyPlayed.error = "";
   if (!live() || !playReporting.enabled || state.loading) {
     recentlyPlayed.rows = []; recentlyPlayed.total = 0; renderRecentlyPlayed(); return;
   }
   recentlyPlayed.loading = true; renderRecentlyPlayed();
-  const current = () => request === recentlyPlayed.request && details === state.details
-    && session === state.connection.playback_session && live() && playReporting.enabled;
+  const current = stillCurrent(recentlyPlayed, {when: () => playReporting.enabled});
   try {
     const data = await api(`/api/recently-played?q=${encodeURIComponent($("#recently-played-search").value.trim())}&offset=${recentlyPlayed.page * recentlyPlayed.pageSize}&limit=${recentlyPlayed.pageSize}${refresh ? "&refresh=1" : ""}`);
     if (!current()) return;

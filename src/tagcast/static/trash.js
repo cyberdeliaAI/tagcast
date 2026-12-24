@@ -32,17 +32,17 @@ async function reviewSelectedAlbumTrash() {
   const groups = albumShelf().filter(isSelected)
     .map(a => ({id: a.id, name: a.name, artist: a.artist, ids: itemIds(a)}));
   if (!groups.length) return;
-  const view = selectedAlbumsTrash, request = ++view.request, details = state.details;
+  const view = selectedAlbumsTrash, request = ++view.request, details = state.details, current = stillCurrent(view);
   view.details = details; view.groups = null; view.stop = false; view.combine = Boolean(state.connection.combine_sets);
-  $("#trash-content").innerHTML = `<div class="dialog-heading"><h2>${TagcastI18n.html("trash.selected.heading")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p role="status" class="operation-status" data-working="true">${TagcastI18n.html("trash.selected.loading")}</p>`;
+  $("#trash-content").innerHTML = `<div class="dialog-heading"><h2 id="trash-review-title">${TagcastI18n.html("trash.selected.heading")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p role="status" class="operation-status" data-working="true">${TagcastI18n.html("trash.selected.loading")}</p>`;
   $("#trash-review").showModal();
   try {
     const ids = groups.flatMap(g => g.ids);
     for (let i = 0; i < ids.length; i += 100) {
-      if (request !== view.request || details !== state.details || !live()) return;
+      if (!current()) return;
       await albumDetails(ids.slice(i, i + 100));
     }
-    if (request !== view.request || details !== state.details || !live()) return;
+    if (!current()) return;
     for (const group of groups) {
       group.discs = group.ids.map(id => state.details.get(String(id)));
       if (group.discs.some(d => !d || !d.tracks.length || d.artist !== group.artist)) throw trashFailure("errors.trash.selection_changed");
@@ -50,14 +50,14 @@ async function reviewSelectedAlbumTrash() {
     selectedAlbumTrashBatches(groups);
     view.groups = structuredClone(groups);
     const count = groups.reduce((n, g) => n + g.discs.reduce((sum, d) => sum + d.tracks.length, 0), 0);
-    $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.selected.eyebrow")}</div><h2>${TagcastI18n.html("common.count.albums", {count: groups.length})} · ${TagcastI18n.html("trash.selected.tracks", {count})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
+    $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.selected.eyebrow")}</div><h2 id="trash-review-title">${TagcastI18n.html("common.count.albums", {count: groups.length})} · ${TagcastI18n.html("trash.selected.tracks", {count})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
       <div class="warn-box">${TagcastI18n.html("trash.selected.warning")}</div>
       ${groups.map(g => `<details class="diff-group"><summary><strong>${escapeHtml(g.name)}</strong> · ${escapeHtml(g.artist)} · ${TagcastI18n.html("trash.selected.tracks", {count: g.discs.reduce((n, d) => n + d.tracks.length, 0)})}</summary>${g.discs.map(d => `<h3>${TagcastI18n.html("common.disc", {disc: d.disc || 1})}</h3>${d.tracks.map(t => `<p class="trash-row">${t.track || "–"}. ${escapeHtml(t.title)} <span class="muted">· ${escapeHtml(t.artist)} · ${trackDuration(t.length)}${t.format ? ` · ${escapeHtml(t.format)}` : ""}</span></p>`).join("")}`).join("")}</details>`).join("")}
       <p class="muted">${TagcastI18n.html("trash.selected.process")}</p>
       <p id="selected-trash-status" role="status"></p><div class="dialog-footer" id="selected-trash-footer"><button class="button" id="selected-trash-cancel" data-close="trash-review">${TagcastI18n.html("trash.selected.keep")}</button><button class="button danger primary" id="selected-trash-confirm">${TagcastI18n.html("trash.selected.move", {count: groups.length})}</button></div>`;
     $("#selected-trash-cancel").focus();
   } catch (error) {
-    if (request === view.request && details === state.details) $("#trash-content").innerHTML = `<div class="dialog-heading"><h2>${TagcastI18n.html("trash.selected.failed")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(error))}</p>`;
+    if (request === view.request && details === state.details) $("#trash-content").innerHTML = `<div class="dialog-heading"><h2 id="trash-review-title">${TagcastI18n.html("trash.selected.failed")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(error))}</p>`;
   }
 }
 
@@ -65,7 +65,7 @@ async function trashSelectedAlbums() {
   const view = selectedAlbumsTrash, request = view.request;
   if (!view.groups || view.busy || saving || checking || !live() || view.details !== state.details) return;
   const batches = selectedAlbumTrashBatches(view.groups);
-  const current = () => request === view.request && view.details === state.details && live();
+  const current = stillCurrent(view);
   view.busy = true; view.stop = false; saving = true;
   $("#selected-trash-footer").innerHTML = `<button class="button" id="selected-trash-stop">${TagcastI18n.html("cleanup.action.stop")}</button>`;
   $("#selected-trash-stop").focus();
@@ -86,15 +86,15 @@ async function trashSelectedAlbums() {
       try {
         result = await api("/api/trash/albums", {approved: true, combine_sets: view.combine, albums});
       } catch (error) {
-        if (!current()) break;
+        if (!current()) { settleUnfollowedEntry(entry); break; }
         entry.status = error.status === 409 ? "blocked" : "unverified"; entry.error = error.message;
         for (const change of entry.changes) change.status = entry.status;
         rememberHistory(); throw error;
       }
-      if (!current()) break;
+      if (!current()) { settleUnfollowedEntry(entry); break; }
       setActionStatus("#selected-trash-status", TagcastI18n.text("trash.selected.verifying", {batch: complete + 1, batches: batches.length}), true);
       const job = await followJob(result.job, entry, null, current);
-      if (!job || request !== view.request || !live()) break;
+      if (!job || request !== view.request || !live()) { settleUnfollowedEntry(entry); break; }
       view.details = state.details; // this batch's checked album index replaced the cache
       if (job.state !== "done" || entry.status !== "saved") throw trashFailure("errors.trash.not_confirmed");
       for (const group of groups) for (const id of group.ids) state.selected.delete(String(id));
@@ -137,11 +137,11 @@ function resetDuplicateCleanup(close = false) {
 }
 
 async function fetchDuplicateCleanup() {
-  const view = duplicateCleanupView, request = ++view.request, details = state.details;
+  const view = duplicateCleanupView, request = ++view.request, details = state.details, current = stillCurrent(view);
   clearTimeout(view.timer);
   try {
     const data = await api(`/api/duplicate-cleanup?offset=${view.offset}&limit=10`);
-    if (request !== view.request || details !== state.details || !live()) return;
+    if (!current()) return;
     if (data.id !== view.data?.id || data.state !== "preview") view.excluded = new Set(data.excluded || []);
     view.data = data; renderDuplicateCleanup();
     if (data.state === "running" && $("#duplicate-cleanup").open) view.timer = setTimeout(fetchDuplicateCleanup, 1500);
@@ -222,13 +222,13 @@ async function duplicateCleanupAction(action) {
   const view = duplicateCleanupView;
   if (view.busy || !live() || action === "start" && (!view.approved || !duplicateCleanupSelection().length)) return;
   if (action === "preview" && view.data?.id && !confirm(TagcastI18n.text("trash.duplicates.confirmReplace"))) return;
-  const details = state.details, request = ++view.request;
+  const details = state.details, request = ++view.request, current = stillCurrent(view);
   const body = action === "preview" ? {} : {id: view.data.id, excluded: [...view.excluded], approved: view.approved};
   view.busy = true; view.approved = false; clearTimeout(view.timer); renderDuplicateCleanup();
   setActionStatus("#duplicate-cleanup-status", TagcastI18n.text(action === "preview" ? "trash.duplicates.analysing" : action === "start" ? "trash.duplicates.starting" : "cleanup.progress.stop"), true);
   try {
     const data = await api(`/api/duplicate-cleanup/${action}`, body);
-    if (request !== view.request || details !== state.details || !live()) return;
+    if (!current()) return;
     view.data = data; view.excluded = new Set(data.excluded || []); view.offset = 0;
     setActionStatus("#duplicate-cleanup-status", "");
     if (data.state === "running" && $("#duplicate-cleanup").open) view.timer = setTimeout(fetchDuplicateCleanup, 1500);
@@ -266,14 +266,14 @@ $("#duplicate-cleanup").addEventListener("click", async event => {
   if (view.busy) return;
   if (event.target.closest("#duplicate-cleanup-refresh")) return loadLive();
   if (event.target.closest("#duplicate-cleanup-export")) {
-    const details = state.details, request = view.request;
+    const current = stillCurrent(view);
     try {
       const data = await api("/api/duplicate-cleanup/report");
-      if (details !== state.details || request !== view.request || data.id !== view.data?.id || !live()) return;
+      if (!current() || data.id !== view.data?.id) return;
       data.excluded = [...view.excluded];
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
       const link = document.createElement("a"); link.href = url; link.download = `tagcast-duplicate-cleanup-${data.id}.json`; link.click(); URL.revokeObjectURL(url);
-    } catch (error) { if (details === state.details && request === view.request) $("#duplicate-cleanup-status").textContent = TagcastI18n.errorText(error); }
+    } catch (error) { if (current()) $("#duplicate-cleanup-status").textContent = TagcastI18n.errorText(error); }
     return;
   }
   const page = event.target.closest("[data-duplicate-page]");
@@ -459,33 +459,41 @@ function extraCopies(discs) {
   return ids;
 }
 
-function chosenTracks() {
-  const chosen = albumView.trash || new Set();
+function chosenTracks(replacement = null) {
+  const chosen = replacement ? new Set(replacement.old) : albumView.trash || new Set();
   return albumDiscs().flatMap(d => d.tracks.filter(t => chosen.has(String(t.id))).map(t => ({disc: d, track: t})));
 }
 
-function showTrashReview() {
-  const discs = albumDiscs(), rows = chosenTracks();
-  if (!rows.length) return;
+function showTrashReview(replacement = null) {
+  const discs = albumDiscs(), rows = chosenTracks(replacement);
+  if (!rows.length || (replacement && rows.length !== replacement.old.length)) return;
   const whole = rows.length === discs.reduce((n, d) => n + d.tracks.length, 0), several = discs.length > 1;
   const album = discs[0].name, count = rows.length;
-  $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.review.eyebrow")}</div><h2>${whole ? TagcastI18n.html("trash.review.wholeAlbum", {album}) : TagcastI18n.html("trash.review.partOf", {count, album})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
+  $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.review.eyebrow")}</div><h2 id="trash-review-title">${whole ? TagcastI18n.html("trash.review.wholeAlbum", {album}) : TagcastI18n.html("trash.review.partOf", {count, album})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
     <div class="warn-box">${TagcastI18n.html("trash.review.warning")}${whole ? ` ${TagcastI18n.html("trash.review.albumGone")}` : ""}</div>
+    ${replacement ? `<p class="muted">${TagcastI18n.html("uploads.match.confirmOld")}</p>` : ""}
     <section class="diff-group"><h3>${TagcastI18n.html("common.count.tracks", {count})}</h3>${rows.map(({disc, track: t}) => `<p class="trash-row">${several ? `${TagcastI18n.html("common.disc", {disc: disc.disc || "?"})} · ` : ""}${t.track || "–"}. ${escapeHtml(t.title)} <span class="muted">· ${escapeHtml(t.artist)} · ${trackDuration(t.length)}${t.format ? ` · ${escapeHtml(t.format)}` : ""} · ${trashYearLabel(t)} · ${trashUploadLabel(trashUploadedAt(t))}</span></p>`).join("")}</section>
     <div class="dialog-footer"><span class="muted" id="trash-status"></span><button class="button" data-close="trash-review">${TagcastI18n.html("trash.review.keep")}</button><button class="button danger primary" id="trash-confirm">${trashIcon}${TagcastI18n.html("trash.review.move", {count})}</button></div>`;
+  // Keep the upload approval on this dialog's button. Cancelling leaves no
+  // selected tracks in the ordinary album trash workflow.
+  $("#trash-confirm").uploadReview = replacement;
   $("#trash-review").showModal();
 }
 
 async function moveToTrash() {
-  const rows = chosenTracks();
+  const replacement = $("#trash-confirm").uploadReview;
+  const rows = chosenTracks(replacement);
   if (!rows.length || saving) return;
+  if (replacement && (replacement.session !== state.connection.playback_session
+      || rows.length !== replacement.old.length || !musicUploadsReady())) return;
   const tracks = rows.map(({disc, track}) => ({id: String(track.id), album_id: String(disc.id), title: track.title}));
   const album = rows[0].disc, button = $("#trash-confirm");
   saving = true;  // one write at a time, like metadata saves
   button.disabled = true; button.textContent = TagcastI18n.text("trash.review.moving");
   setActionStatus("#trash-status", TagcastI18n.text("trash.review.checking"), true);
   try {
-    const result = await api("/api/trash", {tracks});
+    const approval = replacement ? {upload_review: replacement.token, session: replacement.session} : {};
+    const result = await api("/api/trash", {tracks, ...approval});
     const albumOf = new Map(tracks.map(t => [t.id, t.album_id]));
     const entry = {scope: "album", trash: true, selection: [{id: album.id, name: album.name, artist: album.artist}],
       created: new Date().toISOString(), status: "sent", source: "ibroadcast", error: "",
@@ -513,6 +521,8 @@ function startAlbumTrash() {
 
 document.addEventListener("click", event => {
   if (event.target.closest("[data-trash-start]")) { startAlbumTrash(); return; }
+  const go = event.target.closest("#trash-confirm");
+  if (go && !go.onclick && (albumView.trash || go.uploadReview)) return moveToTrash();
   if (!albumView.trash) return;
   if (event.target.closest("[data-trash-cancel]")) { albumView.trash = null; renderAlbumView(); return; }
   if (event.target.closest("[data-trash-all]")) {
@@ -529,12 +539,10 @@ document.addEventListener("click", event => {
     $("[data-trash-other-years]")?.focus(); return;
   }
   if (event.target.closest("[data-trash-review]")) { showTrashReview(); return; }
-  const go = event.target.closest("#trash-confirm");
-  if (go && !go.onclick) moveToTrash();
 });
 document.addEventListener("change", event => {
   if (!albumView.trash || !event.target.matches?.("[data-trash-track]")) return;
   if (event.target.checked) albumView.trash.add(event.target.dataset.trashTrack);
   else albumView.trash.delete(event.target.dataset.trashTrack);
-  renderAlbumView();
+  keepFocusWhile($("#album-page"), renderAlbumView);
 });

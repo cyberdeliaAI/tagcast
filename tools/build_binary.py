@@ -67,7 +67,9 @@ def prepare_assets(include_tk=True):
     if sys.platform == "darwin":
         image.save(assets / "tagcast.icns")
     licenses = assets / "licenses"
-    versions = {"Python": platform.python_version()}
+    versions = {"Python": platform.python_version(), "tinytag": "2.1.2"}
+    (licenses / "tinytag").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "src/tagcast/_vendor/tinytag-LICENSE.txt", licenses / "tinytag/LICENSE.txt")
     python_license = next((p for p in (Path(sysconfig.get_path("stdlib")) / "LICENSE.txt",
                                       Path(sys.base_prefix) / "LICENSE.txt") if p.is_file()), None)
     if python_license is None:

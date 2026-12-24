@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import requests
+from ibroadcast import oauth
 from test_album_merge import MergeStudio
 
 from tagcast import client
@@ -242,7 +243,7 @@ class TrashEmptyingTests(unittest.TestCase):
                 review = studio.trash_emptying.review({"session": "session"})
                 self.assertTrue(studio.trash_emptying.reviews)
                 if replace:
-                    studio._connect(client.oauth.TokenSet("next", "refresh", 9999999999), save=False)
+                    studio._connect(oauth.TokenSet("next", "refresh", 9999999999), save=False)
                 else:
                     studio._disconnect()
                 self.assertEqual(studio.trash_emptying.reviews, {})
@@ -270,7 +271,7 @@ class TrashEmptyingTests(unittest.TestCase):
                 for tid in body["tracks"]:
                     raw["library"]["tracks"].pop(str(tid))
                 raise requests.ReadTimeout()
-            with patch.object(client.requests, "post", side_effect=post) as send:
+            with patch.object(requests, "post", side_effect=post) as send:
                 studio.trash_emptying.save({"session": "session", "review": review["review"],
                                            "approved": True, "acknowledged": True})
             self.assertEqual(send.call_count, 1)

@@ -137,6 +137,38 @@ class DownloadsTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             self.downloads.start(self.body(id=review["id"]))
 
+    def test_a_slow_download_folder_never_blocks_the_queue_or_its_cancellation(self):
+        self.select()
+        review = self.prepare()
+        opening, release, failure = threading.Event(), threading.Event(), []
+        mkdir = Path.mkdir
+
+        def slow(path, *args, **kwargs):
+            if path.name == "music":
+                opening.set()
+                self.assertTrue(release.wait(5))
+            return mkdir(path, *args, **kwargs)
+
+        def start():
+            try:
+                self.downloads.start(self.body(id=review["id"]))
+            except ConflictError as error:
+                failure.append(str(error))
+        with patch.object(Path, "mkdir", slow):
+            worker = threading.Thread(target=start)
+            worker.start()
+            self.assertTrue(opening.wait(5))
+            free = threading.Thread(target=lambda: self.downloads.cancel(self.body()))
+            free.start()
+            free.join(2)
+            self.assertFalse(free.is_alive(), "Cancel waited for the download folder")
+            release.set()
+            worker.join(5)
+        self.assertEqual(failure, ["The download was stopped before it started."])
+        self.assertIsNone(self.downloads.transfer)
+        self.assertFalse(self.downloads.view("session-one")["preparing"])
+        self.studio.client.open_download.assert_not_called()
+
     def test_old_browser_cannot_read_queue_start_stop_or_pick_folder(self):
         self.select()
         for call in (lambda: self.downloads.view("old"),
@@ -205,7 +237,7 @@ class DownloadsTests(unittest.TestCase):
         self.assertEqual(review["tracks"], 2)
         self.studio.client.open_download.side_effect = StudioClient(access_token="fixture").open_download
         limited = response(b'{"bandwidth_limit":true,"message":"private detail"}', "application/json")
-        with patch("tagcast.client.requests.post", return_value=limited) as post:
+        with patch("requests.post", return_value=limited) as post:
             result = self.start(review)
         post.assert_called_once()
         self.assertEqual(post.call_args.kwargs["data"]["ids"], "1")
@@ -221,7 +253,7 @@ class DownloadsTests(unittest.TestCase):
         self.studio.client.open_download.side_effect = StudioClient(access_token="fixture").open_download
         answers = [response(json.dumps({"bandwidth_limit": flag}).encode(), "application/json")
                    for flag in [False, "true"]]
-        with patch("tagcast.client.requests.post", side_effect=answers):
+        with patch("requests.post", side_effect=answers):
             result = self.start(self.prepare(workers=1))
         self.assertEqual(result["ok"], 2)
         self.assertEqual(result["notes_count"], 2)
@@ -371,7 +403,7 @@ class DownloadTransportTests(unittest.TestCase):
         client._user_agent = "Tagcast-test"
         client._with_fresh_token = Mock(side_effect=lambda send: send("secret-token"))
         r = response(service_zip())
-        with patch("tagcast.client.requests.post", return_value=r) as post:
+        with patch("requests.post", return_value=r) as post:
             self.assertIs(client.open_download(55, "test-user"), r)
         client._with_fresh_token.assert_called_once()
         args = post.call_args.kwargs
@@ -390,7 +422,7 @@ class DownloadTransportTests(unittest.TestCase):
         client._token_snapshot = Mock(return_value=("new-token", 8))
         refused = response(b'{"authenticated": false, "message":"private"}', "application/json")
         accepted = response(service_zip())
-        with patch("tagcast.client.requests.post", side_effect=[refused, accepted]) as post:
+        with patch("requests.post", side_effect=[refused, accepted]) as post:
             self.assertIs(client.open_download(1, "test-user"), accepted)
         client._refresh_or_fail.assert_called_once_with(7)
         self.assertEqual([c.kwargs["data"]["_token"] for c in post.call_args_list], ["old-token", "new-token"])

@@ -181,6 +181,31 @@ class LyricsTests(unittest.TestCase):
         with closing(sqlite3.connect(self.studio.home / 'native-lyrics.sqlite3')) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM native_lyrics').fetchone()[0], 0)
 
+    def test_a_damaged_local_cache_does_not_block_reading_or_finding_lyrics(self):
+        (self.studio.home / 'native-lyrics.sqlite3').write_bytes(b'not a database' * 100)
+        (self.studio.home / 'lyrics.sqlite3').write_bytes(b'not a database' * 100)
+        with self.assertLogs('tagcast', level='WARNING'):
+            self.assertEqual(self.service.view(self.body)['status'], 'not_cached')
+            with patch('tagcast.lyrics.fetch_lrclib', return_value=self.public):
+                self.assertEqual(self.service.view({**self.body, 'lookup': True})['text'], self.public['text'])
+        self.rows.append({'type': 'lyrics', 'value': 'Stored words'})
+        with self.assertLogs('tagcast', level='WARNING'):
+            self.assertEqual(self.service.view({**self.body, 'refresh': True})['text'], 'Stored words')
+
+    def test_a_cache_that_breaks_before_saving_stops_the_save_with_a_clear_message(self):
+        review = self.prepare()
+        (self.studio.home / 'native-lyrics.sqlite3').write_bytes(b'not a database' * 100)
+        with self.assertRaisesRegex(LibraryError, 'no lyrics were sent'):
+            self.service.save({'id': review['id'], 'approved': True})
+        self.assertFalse(any(c.args[0] == 'update_track' for c in self.studio.client._jsonrequest.call_args_list))
+
+    def test_blank_lyrics_remove_the_field_instead_of_storing_spaces(self):
+        self.rows.append({'type': 'lyrics', 'value': 'Old words'})
+        review = self.prepare('  \n ')
+        self.assertEqual(review['after'], '')
+        self.assertEqual(self.service.save({'id': review['id'], 'approved': True})['status'], 'saved')
+        self.assertEqual([row['type'] for row in self.rows], ['custom'])
+
     def test_lookup_is_explicit_cached_across_restart_and_never_writes_ibroadcast(self):
         with patch('tagcast.lyrics.fetch_lrclib', return_value=self.public) as fetch:
             self.assertEqual(self.service.view(self.body)['status'], 'not_cached')

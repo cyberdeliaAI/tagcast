@@ -6,10 +6,12 @@ Credit payloads match the shared metadata editor's native update requests.
 
 import copy
 import logging
+import re
 import secrets
 import threading
 from collections import Counter
 
+from .artist_cleanup import JOINER, guest_from_title
 from .library import (
     MAX_GENRE_LENGTH,
     MAX_GENRES,
@@ -21,9 +23,19 @@ from .library import (
 )
 
 log = logging.getLogger("tagcast")
-CATEGORIES = {"genres", "track-artists", "album-artists", "composers", "genre-labels"}
+CATEGORIES = {"genres", "track-artists", "album-artists", "composers", "genre-labels", "featured"}
+GUEST_PHRASE = "feat."
 BATCH_TRACKS = 200
 BATCH_ALBUMS = 20
+MAX_LEFT = 100
+
+
+# Text after "feat." that may be more than one name, or a name with something behind it.
+UNCERTAIN_GUEST = re.compile(rf"{JOINER.pattern}|\s[-–—]\s", re.IGNORECASE)
+
+
+class LeftAlone(LibraryError):
+    """A title that names guests, but not clearly enough to change."""
 
 
 def split_labels(values):
@@ -49,12 +61,40 @@ def snapshot(library, track, category):
         return {"genre": text(track.get("genre")),
                 "genres_additional": list(track.get("genres_additional") or [])}
     return {"artist_id": number(track.get("artist_id")),
-            "artists_additional": credit_state(library, track, category)}
+            "artists_additional": credit_state(library, track, category),
+            **({"title": text(track.get("title"))} if category == "featured" else {})}
+
+
+def featured_candidate(library, track):
+    """Move a guest named at the end of a title, as in "Song (feat. Guest)", to an artist credit.
+
+    A name that is already an artist in the library is taken as it is. Any other name becomes a
+    new artist, unless it could be several names: those titles are left alone.
+    """
+    before = snapshot(library, track, "featured")
+    guest, title = guest_from_title(before["title"])
+    if not guest:
+        return None
+    artist_id = library.find_artist(guest)
+    if artist_id == 0 or (artist_id is None and (UNCERTAIN_GUEST.search(guest) or len(guest) > 200)):
+        raise LeftAlone(f"“{before['title']}” may name more than one artist.")
+    credits = [dict(entry) for entry in before["artists_additional"]]
+    performers = {before["artist_id"], *(e["artist_id"] for e in credits if e["type"] != "composer")}
+    credited = artist_id is not None and artist_id in performers
+    if not credited:
+        credits.append({**({"artist_id": artist_id} if artist_id else {"name": guest}), "type": "artist", "phrase": GUEST_PHRASE})
+    return {"before": before, "after": {"title": title, "primary": library.artist_name(before["artist_id"]),
+                                        "primary_id": before["artist_id"], "credits": credits},
+            "display_before": [before["title"]], "display_after": [title],
+            "guest": library.artist_name(artist_id) if artist_id else guest,
+            "guest_state": "credited" if credited else "known" if artist_id else "new"}
 
 
 def candidate(library, track_id, category, mapping=None):
     """Build a named draft, preserving unrelated credits and per-track values."""
     track = (library.albums if category == "album-artists" else library.tracks)[track_id]
+    if category == "featured":
+        return featured_candidate(library, track)
     before = snapshot(library, track, category)
     if category in ("genres", "genre-labels"):
         values = stored_genres(track)
@@ -111,6 +151,9 @@ def candidate(library, track_id, category, mapping=None):
         return None
     if any(not n or len(n) > 1000 for n in display_after):
         raise LibraryError("Artist names must contain 1–1,000 characters.")
+    if category != "album-artists" and any(
+            not e.get("artist_id") and library.find_artist(e["name"]) == 0 for e in after):
+        raise LibraryError("Various Artists cannot be a split artist credit.")
     if category == "album-artists":
         # Prefer an existing separate credit (including its ID, role and phrase)
         # over a new duplicate generated from the combined primary name.
@@ -163,6 +206,31 @@ def same_artists(left, right):
     return identity(left) == identity(right)
 
 
+def checked_mapping(category, label=None, replacements=None, remove=False):
+    """The checked choice for one exact genre label; empty for the other categories."""
+    if not isinstance(category, str) or category not in CATEGORIES:
+        raise LibraryError("Choose genres, album artists, track artists, composers, featured artists or review genre labels.")
+    if not isinstance(remove, bool) or (remove and category != "genre-labels"):
+        raise LibraryError("Label removal requires the review genre labels category.")
+    if category != "genre-labels":
+        return {}
+    if not isinstance(label, str) or not label.strip() or len(label) > 1000:
+        raise LibraryError("Choose an existing genre label.")
+    if remove and replacements != []:
+        raise LibraryError("Removing a label requires an empty replacement list.")
+    if not isinstance(replacements, list) or not (0 if remove else 1) <= len(replacements) <= MAX_GENRES \
+            or any(not isinstance(n, str) or not n.strip() or len(n.strip()) > MAX_GENRE_LENGTH
+                   for n in replacements):
+        raise LibraryError("Enter 1–20 replacement labels of at most 200 characters each.")
+    names, seen = [], set()
+    for name in replacements:
+        name = name.strip()
+        if name.casefold() not in seen:
+            names.append(name)
+            seen.add(name.casefold())
+    return {"label": label.strip(), "replacements": names, **({"remove": True} if remove else {})}
+
+
 class Cleanup:
     def __init__(self, studio):
         self.studio = studio
@@ -173,6 +241,31 @@ class Cleanup:
             self.task["state"] = "stopped"
             self.task["error"] = "Tagcast stopped. Resume will first check any outstanding writes."
         self.running = False
+        self.counted = (None, {})
+
+    def count(self, library, rule):
+        """How many tracks (album discs for album artists) a saved choice would change now."""
+        if rule["category"] == "genre-labels":
+            if rule.get("replacements") == [rule["label"]]:
+                return 0
+            return next((i["tracks"] for i in library.genre_labels() if i["label"] == rule["label"]), 0)
+        with self.lock:
+            if self.counted[0] is not library:
+                self.counted = (library, {})
+            counts = self.counted[1]
+        category = rule["category"]
+        if category not in counts:
+            total = 0
+            for album_id in library.album_ids():
+                for item_id in [album_id] if category == "album-artists" else library.active_track_ids(album_id):
+                    try:
+                        total += candidate(library, item_id, category) is not None
+                    except LeftAlone:
+                        pass
+                    except LibraryError:
+                        total += 1  # shown as blocked in the preview
+            counts[category] = total
+        return counts[category]
 
     def _persist(self):
         self.studio._write("cleanup.json", self.task)
@@ -199,29 +292,7 @@ class Cleanup:
                 "offset": offset, "limit": limit}
 
     def prepare(self, category, label=None, replacements=None, remove=False):
-        if not isinstance(category, str) or category not in CATEGORIES:
-            raise LibraryError("Choose genres, album artists, track artists, composers or review genre labels.")
-        if not isinstance(remove, bool) or (remove and category != "genre-labels"):
-            raise LibraryError("Label removal requires the review genre labels category.")
-        mapping = None
-        if category == "genre-labels":
-            if not isinstance(label, str) or not label.strip() or len(label) > 1000:
-                raise LibraryError("Choose an existing genre label.")
-            if remove and replacements != []:
-                raise LibraryError("Removing a label requires an empty replacement list.")
-            if not isinstance(replacements, list) or not (0 if remove else 1) <= len(replacements) <= MAX_GENRES \
-                    or any(not isinstance(n, str) or not n.strip() or len(n.strip()) > MAX_GENRE_LENGTH
-                           for n in replacements):
-                raise LibraryError("Enter 1–20 replacement labels of at most 200 characters each.")
-            names, seen = [], set()
-            for name in replacements:
-                name = name.strip()
-                if name.casefold() not in seen:
-                    names.append(name)
-                    seen.add(name.casefold())
-            mapping = {"label": label.strip(), "replacements": names}
-            if remove:
-                mapping["remove"] = True
+        mapping = checked_mapping(category, label, replacements, remove)
         client = self.studio._require_client()
         if not self.studio.save_lock.acquire(blocking=False):
             raise LibraryError("Another save is still running.")
@@ -233,7 +304,7 @@ class Cleanup:
             with self.lock:
                 if self.running:
                     raise LibraryError("Stop the running cleanup first.")
-                items = []
+                items, left = [], []
                 for album_id in library.album_ids():
                     album = library.albums[album_id]
                     album_artists = category == "album-artists"
@@ -243,6 +314,10 @@ class Cleanup:
                             draft = candidate(library, track_id, category, mapping)
                             if draft and album_artists and len(library.active_track_ids(album_id)) > BATCH_TRACKS:
                                 raise LibraryError(f"This album exceeds the {BATCH_TRACKS}-track cleanup batch limit. Edit its album artists individually.")
+                        except LeftAlone:
+                            left.append({"id": str(track_id), "album_id": str(album_id), "title": text(record.get("title")),
+                                         "album": text(album.get("name"))})
+                            continue
                         except LibraryError as error:
                             draft = {"before": snapshot(library, record, category),
                                      "after": None, "display_before": [str(error)],
@@ -265,6 +340,8 @@ class Cleanup:
                     self.task["combine_sets"] = bool(library.combine_sets)
                 if mapping:
                     self.task["mapping"] = mapping
+                if category == "featured":
+                    self.task["left"] = left
                 self._persist()
             return self.view()
         finally:
@@ -290,12 +367,12 @@ class Cleanup:
                 g = groups.setdefault(item["group"], {"id": item["group"], "album": item["album"],
                     "artist": item["album_artist"], "tracks": 0, "examples": []})
                 g["tracks"] += item.get("tracks", 1)
-                if task["category"] == "album-artists" or len(g["examples"]) < 2:
+                if task["category"] in ("album-artists", "featured") or len(g["examples"]) < 2:
                     g["examples"].append({"title": item["title"], "before": item["display_before"],
                                           "after": item["display_after"],
                                           **({"primary": item["after"]["primary"],
                                               "additional": item["display_after"][1:]} if task["category"] == "album-artists" and item["after"] else {}),
-                                          **({"blocked": item["blocked"]} if item.get("blocked") else {})})
+                                          **{key: item[key] for key in ("guest", "guest_state", "blocked") if item.get(key)}})
             result = {k: copy.deepcopy(task[k]) for k in ("id", "category", "state", "error", "excluded")}
             if "mapping" in task:
                 result["mapping"] = copy.deepcopy(task["mapping"])
@@ -306,6 +383,8 @@ class Cleanup:
                           selection=[{"id": g["id"], "tracks": g["tracks"]} for g in groups.values()])
             if task["category"] == "album-artists":
                 result["records"] = len(task["items"])
+            if "left" in task:
+                result.update(left=copy.deepcopy(task["left"] if report else task["left"][:MAX_LEFT]), left_total=len(task["left"]))
             if report:
                 result["items"] = copy.deepcopy(task["items"])
             return result
@@ -380,6 +459,8 @@ class Cleanup:
         primary_id = item["after"]["primary_id"]
         wire = {"artist_id": primary_id if primary_id is not None else resolve(item["after"]["primary"]),
                 "artists_additional": []}
+        if self.task["category"] == "featured":
+            wire["title"] = item["after"]["title"]
         for credit in item["after"]["credits"]:
             wire["artists_additional"].append({"artist_id": credit.get("artist_id") or resolve(credit["name"]),
                                                "phrase": credit.get("phrase"), "type": credit.get("type")})
@@ -416,7 +497,8 @@ class Cleanup:
         if album_id != item["album_id"] or number(library.tracks[item["id"]].get("album_id")) != item["original_album_id"]:
             return "conflict"
         now = snapshot(library, library.tracks[item["id"]], self.task["category"])
-        if item.get("wire") == now:
+        if item.get("wire") == now or (self.task["category"] == "featured" and item.get("wire")
+                                       and item["wire"]["title"] == now["title"] and same_artists(item["wire"], now)):
             return "confirmed"
         return "pending" if now == item["before"] else "conflict"
 

@@ -2,7 +2,7 @@
 
 Available in Tagcast 0.70.0, including desktop downloads.
 
-Open **Settings → Export library metadata**, choose the optional data to include,
+Open **Settings → Data & files → Export library metadata**, choose the optional data to include,
 then **Prepare JSON export** or **Prepare CSV ZIP**. When preparation finishes,
 choose **Download JSON** or **Download CSV ZIP**. Closing Settings pauses status
 polling; reopen it to find the prepared file. A preparation can be cancelled.
@@ -75,6 +75,15 @@ The manifest contains schema version `2`, Tagcast version, UTC preparation time,
 library revision, combine setting, table counts/columns and optional-data status:
 `included`, `not_loaded`, `not_requested` or `unavailable`. Status responses contain
 only this small summary, never the complete track catalogue or file contents.
+
+## Comparing exports
+
+**Settings → Data & files → Compare two exports** compares two JSON exports with schema 2, or one
+export with the library that is loaded now. Records are matched by their iBroadcast ID. The older
+export is always the starting point, whatever order the files are chosen in. The comparison covers
+albums, tracks, artists, playlists, playlist folders, tags and local favourites, including credits,
+genres, ratings, covers and track membership. Durations, file types and upload dates are not compared.
+CSV ZIP files cannot be compared. The files are read in the window and are not uploaded.
 
 ## CSV encoding
 

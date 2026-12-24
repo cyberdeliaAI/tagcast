@@ -51,6 +51,29 @@ class AuthTests(unittest.TestCase):
             with self.assertRaises(requests.Timeout):
                 auth.poll_for_token("test", "device", 1)
 
+    def test_a_short_network_failure_does_not_end_a_valid_sign_in(self):
+        unavailable = Mock(ok=False, status_code=503, json=lambda: {"error": "server_error"})
+        page = Mock(ok=False, status_code=502, json=Mock(side_effect=ValueError("not JSON")))
+        replies = [requests.ConnectionError(), unavailable, page, requests.Timeout(), response(TOKENS)]
+        with patch.object(auth.requests, "post", side_effect=replies) as post, \
+                patch.object(auth.time, "sleep") as sleep:
+            tokens = auth.poll_for_token("test", "device", 5, expires_in=600)
+        self.assertEqual(tokens.access_token, "test-access")
+        self.assertEqual(post.call_count, 5)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 10, 15, 20, 25])
+
+    def test_network_failures_end_the_sign_in_when_the_code_has_expired(self):
+        clock = iter(range(0, 10000, 200))
+        with patch.object(auth.requests, "post", side_effect=requests.Timeout) as post, \
+                patch.object(auth.time, "sleep"), patch.object(auth.time, "monotonic", lambda: next(clock)):
+            with self.assertRaises(requests.Timeout):
+                auth.poll_for_token("test", "device", 5, expires_in=600)
+        self.assertEqual(post.call_count, 3)
+        with patch.object(auth.requests, "post", side_effect=requests.exceptions.SSLError) as post, \
+                patch.object(auth.time, "sleep"), self.assertRaises(requests.exceptions.SSLError):
+            auth.poll_for_token("test", "device", 5, expires_in=600)
+        self.assertEqual(post.call_count, 1)
+
     def test_cancelled_poll_never_requests_or_returns_credentials(self):
         stop = threading.Event()
         stop.set()

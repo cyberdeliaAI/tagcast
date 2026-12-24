@@ -95,11 +95,10 @@ function renderAlbumInformation(restoreFocus = "", quiet = false) {
 }
 
 async function loadAlbumInformation(selection, key, entry) {
-  const details = state.details, revision = albumInformation.revision;
+  const revision = albumInformation.revision;
   entry.checkedAt = Date.now();
-  const current = () => live() && !state.loading && details === state.details
-    && selection.session === state.connection.playback_session && revision === albumInformation.revision
-    && albumInformation.enabled && albumInformation.entries.get(key) === entry;
+  const current = stillCurrent(null, {idle: true, when: () => revision === albumInformation.revision
+    && albumInformation.enabled && albumInformation.entries.get(key) === entry});
   const visible = () => current() && albumInformationSelection()
     && albumInformationKey(albumInformationSelection()) === key && albumBackgroundSource() === "theaudiodb";
   try {

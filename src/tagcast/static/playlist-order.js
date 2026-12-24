@@ -17,7 +17,7 @@ function resetPlaylistOrder(restoreFocus = false) {
 
 function playlistOrderCurrent(draft = playlistOrder.draft) {
   return draft && playlistOrder.draft === draft && draft.generation === playlistOrder.generation
-    && draft.details === state.details && draft.session === state.connection.playback_session
+    && ownerCurrent(draft)
     && live() && !state.loading && state.screen === "playlists"
     && collectionsView.playlist === draft.id && $("#playlist-order").open;
 }
@@ -34,7 +34,7 @@ function openPlaylistOrder() {
   playlistOrder.generation += 1; playlistOrder.focus = document.activeElement;
   const draft = {id: data.id, name: data.name, before_token: data.before_token,
     before: data.before.slice(), order: data.before.map((_, i) => i), rows: new Map(),
-    details: state.details, session: state.connection.playback_session, generation: playlistOrder.generation,
+    ...libraryOwner(), generation: playlistOrder.generation,
     offset: Math.min(collectionsView.offset, Math.floor((data.before.length - 1) / 100) * 100),
     query: "", matches: null, request: 0, loading: false, busy: false, sent: false, error: "", message: "", move: null};
   playlistOrder.draft = draft;
@@ -55,7 +55,7 @@ function renderPlaylistOrder() {
   const changes = d.order.filter((source, i) => source !== i).length;
   const moving = d.move === null ? null : d.rows.get(d.move);
   const moveForm = moving ? `<form id="playlist-order-move" class="playlist-order-move"><label class="field"><span>${TagcastI18n.html("playlistOrder.move.label", {title: moving.title})}</span><input name="position" type="number" min="1" max="${d.order.length}" step="1" required value="${d.order.indexOf(d.move) + 1}" aria-label="${TagcastI18n.html("playlistOrder.move.input")}"></label><button class="button small primary" ${disabled ? "disabled" : ""}>${TagcastI18n.html("playlistOrder.move.submit")}</button><button type="button" class="button small" data-order-move-cancel>${TagcastI18n.html("playlistOrder.move.cancel")}</button></form>` : "";
-  $("#playlist-order-content").innerHTML = `<p>${TagcastI18n.html("playlistOrder.summary.saved", {count: d.order.length})} · ${changes ? TagcastI18n.html("playlistOrder.summary.changed", {count: changes}) : TagcastI18n.html("playlistOrder.summary.original")}</p>${d.query.trim() && d.matches ? `<p role="status">${TagcastI18n.html("playlistOrder.search.matching", {count: sources.length})}</p>` : ""}${moveForm}${d.loading ? `<p class="operation-status muted" data-working="true">${TagcastI18n.html("playlistOrder.loading")}</p>` : d.error && !d.sent ? `<button type="button" class="button small" data-order-retry>${TagcastI18n.html("playlistOrder.retry")}</button>` : `<div class="playlist-order-table"><table class="album-tracks"><thead><tr><th aria-label="${TagcastI18n.html("playlistOrder.table.move")}"></th><th>#</th><th>${TagcastI18n.html("playlists.detail.titleArtist")}</th><th>${TagcastI18n.html("playlistOrder.table.actions")}</th></tr></thead><tbody>${positions.map(source => {
+  $("#playlist-order-content").innerHTML = `<p>${TagcastI18n.html("playlistOrder.summary.saved", {count: d.order.length})} · ${changes ? TagcastI18n.html("playlistOrder.summary.changed", {count: changes}) : TagcastI18n.html("playlistOrder.summary.original")}</p>${d.query.trim() && d.matches ? `<p role="status">${TagcastI18n.html("playlistOrder.search.matching", {count: sources.length})}</p>` : ""}${moveForm}${d.loading ? `<p class="operation-status muted" data-working="true">${TagcastI18n.html("playlistOrder.loading")}</p>` : d.error && !d.sent ? `<button type="button" class="button small" data-order-retry>${TagcastI18n.html("playlistOrder.retry")}</button>` : `<div class="playlist-order-table"><table class="album-tracks"><thead><tr><th><span class="visually-hidden">${TagcastI18n.html("playlistOrder.table.move")}</span></th><th>#</th><th>${TagcastI18n.html("playlists.detail.titleArtist")}</th><th>${TagcastI18n.html("playlistOrder.table.actions")}</th></tr></thead><tbody>${positions.map(source => {
     const track = d.rows.get(source);
     if (!track) return "";
     const position = d.order.indexOf(source);
@@ -262,3 +262,6 @@ document.addEventListener("drop", event => {
 document.addEventListener("dragend", () => { playlistOrder.drag = null; clearPlaylistOrderDrop(); });
 $("#playlist-order").addEventListener("cancel", event => { event.preventDefault(); closePlaylistOrder(); });
 $("#playlist-order").addEventListener("close", () => { if (!$("#playlist-order").open && playlistOrder.draft) resetPlaylistOrder(); });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {resetPlaylistOrder});

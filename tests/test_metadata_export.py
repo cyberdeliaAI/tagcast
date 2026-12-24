@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 import tempfile
 import threading
 import time
@@ -217,6 +218,16 @@ class MetadataExportTests(ExportTestCase):
             with self.subTest(id=invalid), self.assertRaises(LibraryError):
                 self.export.status(invalid, "test-session")
 
+    def test_half_an_emoji_in_one_title_does_not_block_the_whole_export(self):
+        data = fixture()
+        data["library"]["tracks"]["100"]["title"] = "Broken \ud83d title"
+        self.studio.library = Library(data)
+        exported = json.loads(self.contents(self.start()))
+        self.assertEqual(exported["tracks"][0]["title"], "Broken \ud83d title")
+        self.assertEqual(exported["artists"][1]["name"], "Björk")
+        with zipfile.ZipFile(io.BytesIO(self.contents(self.start("csv")))) as archive:
+            self.assertIn("Broken \\ud83d title", archive.read("tracks.csv").decode("utf-8-sig"))
+
     def test_cancellation_error_expiry_and_shutdown_close_private_files(self):
         job = self.start()
         self.ready(job)
@@ -232,7 +243,8 @@ class MetadataExportTests(ExportTestCase):
         handle = self.export.jobs[job["id"]]["file"]
         self.export._expire(job["id"])
         self.assertTrue(handle.closed)
-        with patch("tagcast.metadata_export.write_export", side_effect=OSError("NEVER-EXPORT")):
+        with patch("tagcast.metadata_export.write_export", side_effect=OSError("NEVER-EXPORT")), \
+                self.assertLogs("tagcast", level="ERROR"):
             broken = self.start()
             deadline = time.monotonic() + 5
             while self.export.status(broken["id"], "test-session")["state"] == "preparing" and time.monotonic() < deadline:
@@ -317,6 +329,16 @@ class MetadataExportTests(ExportTestCase):
         excluded = json.loads(self.contents(self.start(include_playlists=False)))
         for table in ("playlists", "playlist_tracks", "playlist_folders", "playlist_folder_items"):
             self.assertEqual(excluded[table], [])
+
+
+class ComparisonTests(ExportTestCase):
+    def test_the_comparison_reads_the_tables_and_columns_that_an_export_writes(self):
+        script = (app.STATIC / "worklets/library-compare.js").read_text(encoding="utf-8")
+        required = script.split("const REQUIRED = [", 1)[1].split("]", 1)[0]
+        self.assertEqual(set(re.findall(r'"(\w+)"', required)), set(COLUMNS))
+        columns = {name for names in COLUMNS.values() for name in names}
+        used = set(re.findall(r"\brow\.(\w+)", script)) | set(re.findall(r', "(\w+_id)"', script))
+        self.assertEqual(used - columns, set())
 
 
 class MetadataExportHTTPTests(ExportTestCase):

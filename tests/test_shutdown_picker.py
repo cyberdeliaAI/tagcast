@@ -53,3 +53,19 @@ class ShutdownPickerTests(unittest.TestCase):
                 else:
                     self.assertIsNone(result)
                     popen.assert_not_called()
+
+    def test_drive_and_file_system_roots_keep_their_separator(self):
+        for picked, expected in (("E:\\\r\n", "E:\\"), ("/\n", "/"), ("/Volumes/Muziek/\n", "/Volumes/Muziek"),
+                                 ("C:\\Müsic\\\r\n", "C:\\Müsic"), ("\n", "")):
+            with self.subTest(picked=picked), patch.object(download_engine.sys, "platform", "darwin"), \
+                    patch.object(download_engine.subprocess, "Popen") as popen:
+                popen.return_value.communicate.return_value = (picked, "")
+                popen.return_value.returncode = 0
+                self.assertEqual(download_engine.choose_folder("/tmp"), expected)
+                self.assertEqual(popen.call_args.kwargs["encoding"], "utf-8")
+
+    def test_an_unreadable_chooser_reply_leaves_the_path_field_usable(self):
+        with patch.object(download_engine.sys, "platform", "darwin"), \
+                patch.object(download_engine.subprocess, "Popen") as popen:
+            popen.return_value.communicate.side_effect = UnicodeDecodeError("utf-8", b"\xfc", 0, 1, "invalid")
+            self.assertIsNone(download_engine.choose_folder("/tmp"))

@@ -59,8 +59,8 @@ function creditsField(record, {album = false, bulk = false, mixed = false} = {})
   </div>`;
 }
 
-function readCredits(editor) {
-  const error = editor.querySelector("[data-credit-error]");
+function readCredits(editor, report = true) {
+  const error = report && editor.querySelector("[data-credit-error]");
   if (error) error.textContent = "";
   try { return [...editor.querySelectorAll("[data-credit-row]")].map(row => {
     const original = JSON.parse(row.dataset.original), name = row.querySelector("[data-credit-name]").value.trim();

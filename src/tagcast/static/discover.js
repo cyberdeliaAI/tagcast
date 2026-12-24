@@ -111,13 +111,12 @@ async function loadArtistDiscover() {
   const key = discoverEntryKey(selection), source = discoverSource(), settings = lookup.settingsRevision;
   if (artistDiscover.entries.get(key)?.loading) return;
   const entry = {loading: true, data: null, error: null};
-  const albums = state.albums, details = state.details, request = ++artistDiscover.request;
+  const albums = state.albums, request = ++artistDiscover.request;
   artistDiscover.entries.set(key, entry);
   while (artistDiscover.entries.size > 12) artistDiscover.entries.delete(artistDiscover.entries.keys().next().value);
-  const current = () => request === artistDiscover.request && albums === state.albums && details === state.details
-    && state.connection.playback_session === selection.session && state.screen === "albums"
-    && state.artist === selection.name && live() && !state.loading
-    && artistDiscover.entries.get(key) === entry && discoverSource() === source && lookup.settingsRevision === settings;
+  const current = stillCurrent(artistDiscover, {idle: true, when: () => albums === state.albums
+    && state.screen === "albums" && state.artist === selection.name && artistDiscover.entries.get(key) === entry
+    && discoverSource() === source && lookup.settingsRevision === settings});
   renderArtistDiscover();
   try {
     const data = await api("/api/discover", {...selection, source});
@@ -200,20 +199,18 @@ async function startArtistRadio() {
   if (!own.length || !related?.length || entry.preparingRadio) return;
   const seed = own[Math.floor(Math.random() * own.length)];
   const groups = [...new Set([String(seed.id), ...related.map(row => row.id)])].map(shelfIds);
-  const details = state.details, request = artistDiscover.request;
   cancelRandomPlay();
   const epoch = ++player.epoch;
-  const current = () => live() && !state.loading && localPlaybackAllowed() && player.epoch === epoch
-    && request === artistDiscover.request && details === state.details && state.connection.playback_session === selection.session
+  const current = stillCurrent(artistDiscover, {idle: true, when: () => localPlaybackAllowed() && player.epoch === epoch
     && artistPage.tab === "similar" && state.screen === "albums" && state.artist === selection.name
-    && artistDiscover.entries.get(key) === entry;
+    && artistDiscover.entries.get(key) === entry});
   entry.preparingRadio = true;
   renderArtistDiscover();
   try {
     const ids = [...new Set(groups.flat())], discs = await albumDetails(ids);
     if (!current()) return;
     if (discs.length !== ids.length) throw playbackFailure("errors.player.album_unavailable");
-    const albums = groups.map(group => joinDiscs(group.map(id => details.get(id))));
+    const albums = groups.map(group => joinDiscs(group.map(id => state.details.get(id))));
     const batches = artistRadioBatches(albums);
     const first = batches.next();
     if (first.done) throw playbackFailure("errors.player.album_empty");

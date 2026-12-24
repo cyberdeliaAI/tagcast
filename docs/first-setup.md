@@ -19,7 +19,7 @@ Lyrics explains native-only, native-first and Unison-first, including the existi
 consented LRCLIB fallback. Workspace exposes language, appearance, built-in palette,
 continuous browsing/pages and the expanded player mode. Optional services exposes
 play reporting and device control; existing reconnect/scope rules still apply.
-The final summary links to all settings.
+The final summary links to Settings → Optional features, which lists every opt-in feature.
 
 Every step applies only on Save and continue, using existing preference helpers and
 partial `/api/settings` bodies. Unchanged settings are not posted; source keys and

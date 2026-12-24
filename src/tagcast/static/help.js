@@ -13,6 +13,7 @@ const HELP_TOPICS = {
   ]},
   uploads: {title: "help.uploads.title", scope: "#uploads-page", steps: [
     ["help.uploads.prepare.title", "help.uploads.prepare.body", ["#music-upload-form"]],
+    ["uploads.check.action", "uploads.check.note", ["#music-upload-check", "#upload-check-report"]],
     ["help.uploads.review.title", "help.uploads.review.body", ["#music-upload-results"]],
     ["help.uploads.progress.title", "help.uploads.progress.body", ["#music-upload-phase"]],
   ]},
@@ -110,6 +111,7 @@ const HELP_TOPICS = {
   ]},
   settings: {title: "help.settings.title", scope: "#settings", steps: [
     ["help.settings.find.title", "help.settings.find.body", ["#settings-nav", "#settings-category-description"]],
+    ["optionalFeatures.heading", "optionalFeatures.intro", ["#optional-features"]],
     ["help.settings.nowPlayingView.title", "help.settings.nowPlayingView.body", ["#player-view-mode"]],
     ["help.settings.nowPlayingLyrics.title", "help.settings.nowPlayingLyrics.body", ["#playback-lyrics-mode"]],
     ["help.settings.spectrum.title", "help.settings.spectrum.body", ["#player-visualizer-mode"]],

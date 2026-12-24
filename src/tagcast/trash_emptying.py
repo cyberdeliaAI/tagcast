@@ -106,7 +106,7 @@ class TrashEmptying(AlbumMerge):
                                     code="trash_empty.changed")
             tracks = [int(row["id"]) for row in review["rows"]]
             # Runtime import avoids Studio -> feature -> Studio import cycles.
-            from .client import UncertainWrite
+            from .transport import UncertainWrite
             error = ""
             try:
                 response = client._jsonrequest("empty_trash", _retry=False, tracks=tracks)

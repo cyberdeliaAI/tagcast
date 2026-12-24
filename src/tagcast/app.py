@@ -7,6 +7,7 @@ import logging
 import logging.handlers
 import os
 import sys
+import threading
 import webbrowser
 from contextlib import nullcontext
 from functools import partial
@@ -22,14 +23,16 @@ from . import __version__
 from .album_info import AlbumInformationRetryError
 from .artist_bios import BiographyRetryError
 from .artwork import ArtworkError
-from .client import ApiError, NotConnected, Studio, UncertainWrite
+from .client import Studio
 from .content_security import BASE_POLICY, content_policy
 from .errors import error_payload
+from .history_check import check as check_history
 from .library import ConflictError, LibraryError
 from .mp3_playback import buffer_key, buffered_range, needs_buffer
-from .server_lifecycle import RequestDrain, ServerClosing, drain_server
+from .server_lifecycle import RequestDrain, ServerClosing, drain_browser_server, drain_server
 from .sources import SourceError
 from .track_comparison import view as track_comparison
+from .transport import ApiError, NotConnected, UncertainWrite
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 24 * 1024 * 1024  # an uploaded image arrives base64-encoded
@@ -113,7 +116,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(400, error_payload(error))
         except Exception:  # never leak a traceback to the page
             logging.exception("Request failed")
-            self._json(500, {"error": "Something went wrong in Tagcast. See the terminal."})
+            self._json(500, {"error": "Something went wrong in Tagcast. The Tagcast log has the details.",
+                             "code": "app.internal"})
 
     def end_headers(self):
         if self._frontend_asset():
@@ -261,7 +265,8 @@ class Handler(SimpleHTTPRequestHandler):
             ids = [i for i in (parse_qs(url.query).get("ids") or [""])[0].split(",") if i]
             self._run(lambda: {"albums": self.studio.album_details(ids)})
         elif url.path == "/api/tracks":
-            self._run(lambda: self.studio.search_tracks(query.get("q"), query.get("order")))
+            self._run(lambda: self.studio.search_tracks(query.get("q"), query.get("order"),
+                                                      query.get("offset"), query.get("limit")))
         elif url.path == "/api/queue-sync":
             self._run(self.studio.queue_sync.view)
         elif url.path == "/api/playlists":
@@ -304,6 +309,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._run(lambda: self.studio.duplicate_cleanup.view(query.get("offset", "0"), query.get("limit", "10")))
         elif url.path == "/api/duplicate-cleanup/report":
             self._run(lambda: self.studio.duplicate_cleanup.view(report=True))
+        elif url.path == "/api/cleanup/rules":
+            self._run(self.studio.cleanup_rules.view)
         elif url.path == "/api/cleanup/labels":
             self._run(lambda: self.studio.cleanup.labels(query.get("q"), query.get("offset", "0"),
                                                          query.get("limit", "50")))
@@ -311,6 +318,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._run(lambda: self.studio.browse(query.get("kind"), query.get("key"), query.get("q"),
                                                query.get("offset", "0"), query.get("limit", "50"),
                                                query.get("sort", "az")))
+        elif url.path == "/api/artist/appearances":
+            self._run(lambda: self.studio.artist_appearances(query.get("ids", "")))
         elif url.path == "/callback":
             self._callback(parse_qs(url.query))
         elif url.path.startswith("/api/"):
@@ -340,10 +349,17 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cleanup/preview": lambda b: self.studio.cleanup.prepare(
                 b.get("category"), b.get("label"), b.get("replacements"), b.get("remove", False)),
             "/api/cleanup/start": lambda b: self.studio.cleanup.start(b.get("id"), b.get("excluded")),
+            "/api/cleanup/rules/save": self.studio.cleanup_rules.save,
+            "/api/cleanup/rules/remove": self.studio.cleanup_rules.remove,
             "/api/cleanup/stop": lambda b: self.studio.cleanup.cancel(b.get("id")),
+            "/api/history/check": lambda b: check_history(self.studio, b),
             "/api/year-review/analyse": lambda b: self.studio.year_review.analyse(),
             "/api/year-review/choice": self.studio.year_review.choice,
+            "/api/uploads/check": self.studio.music_uploads.check,
+            "/api/uploads/cancel-check": self.studio.music_uploads.cancel_check,
             "/api/uploads/prepare": self.studio.music_uploads.prepare,
+            "/api/uploads/choose": self.studio.music_uploads.choose,
+            "/api/uploads/review-copies": self.studio.music_uploads.review_copies,
             "/api/uploads/start": self.studio.music_uploads.start,
             **{f"/api/uploads/{action}": lambda body, action=action: self.studio.music_uploads.control(action, body)
                for action in ("pause", "resume", "stop", "clear")},
@@ -388,6 +404,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/artist-rating": self.studio.collections.rate_artist,
             "/api/album-favourite": self.studio.collections.favourite_album,
             "/api/artist-favourite": self.studio.collections.favourite_artist,
+            "/api/worklist/later": self.studio.worklist.later,
+            "/api/worklist/skip": self.studio.worklist.skip,
             "/api/artist-biography": self.studio.artist_bios.view,
             "/api/discover": self.studio.discover.view,
             "/api/album-information": self.studio.album_info.view,
@@ -661,7 +679,9 @@ def main(argv=None):
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            pass
+            # Keep answering while accepted saves are checked; an open page still polls for them.
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            drain_browser_server(server)
     return 0
 
 

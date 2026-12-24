@@ -50,3 +50,30 @@ test("native dialog errors are sanitized", async () => {
   const f = fixture(async () => { throw new Error("private/path/token"); });
   const result = await f.choose(); assert.match(result.error, /Enter complete paths/); assert.doesNotMatch(result.error, /private/);
 });
+
+test("the preload resolves only trusted file drops inside the enabled Uploads target", () => {
+  const events = {}, exposed = {}, deliveries = [];
+  const window = {addEventListener: (type, listener) => { events[type] = listener; }};
+  window.top = window;
+  let resolved = 0, disabled = false, visible = true;
+  const webUtils = {getPathForFile(file) { resolved++; return file.path; }};
+  const contextBridge = {exposeInMainWorld(name, value) { exposed[name] = value; }};
+  const preload = require("node:fs").readFileSync(require.resolve("../player-preload.cjs"), "utf8");
+  require("node:vm").runInNewContext(preload, {window, require: () => ({contextBridge, webUtils})});
+  exposed.tagcastUploads.onDrop(data => deliveries.push(JSON.parse(JSON.stringify(data))));
+  const target = {closest: selector => selector === "#music-upload-drop" ? target : {disabled},
+    getClientRects: () => visible ? [{}] : []};
+  const event = {target, isTrusted: true, preventDefault() {}, dataTransfer: {files: [{path:"/one"}, {path:"/two"}]}};
+  events.drop({...event, isTrusted: false});
+  events.drop({...event, target: {closest: () => null}});
+  visible = false; events.drop(event); visible = true;
+  disabled = true; events.drop(event); disabled = false;
+  window.top = {}; events.drop(event); window.top = window;
+  assert.equal(resolved, 0);
+  assert.deepEqual(deliveries, []);
+  events.drop(event);
+  events.drop({...event, dataTransfer: {files: [{path:"/bad\npath"}]}});
+  events.drop({...event, dataTransfer: {files: Array(101).fill({path:"/too-many"})}});
+  assert.equal(resolved, 3);
+  assert.deepEqual(deliveries, [{paths: ["/one", "/two"]}, {code:"desktop.picker_limit"}, {code:"desktop.picker_limit"}]);
+});

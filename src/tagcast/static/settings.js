@@ -4,6 +4,7 @@
 // Each category lists the keys of its title and description.
 const SETTINGS_CATEGORIES = {
   account: ["overview.account.heading", "settings.account.note"],
+  optional: ["optionalFeatures.heading", "optionalFeatures.intro"],
   interface: ["settings.category.interface", "settings.category.interfaceNote"],
   appearance: ["settings.category.appearance", "settings.category.appearanceNote"],
   playback: ["settings.category.playback", "settings.category.playbackNote"],
@@ -56,6 +57,7 @@ function updateSettingsPage(mountEditor = true) {
   const back = document.querySelector("[data-settings-return]");
   if (back) back.hidden = !settingsView.editor;
   if (settingsView.category === "appearance" && mountEditor) mountThemeEditor();
+  renderOptionalFeatures();
   updateSettingsSaveState();
 }
 
@@ -157,6 +159,14 @@ function resumeSettingsEditor() {
     $("#editor").showModal();
     previous.focus?.focus?.({preventScroll: true});
   }
+}
+// A reload replaces the library copy an editor held behind Settings was made from.
+function releaseHeldEditor() {
+  if (!settingsView.editor) return true;
+  if (!confirmEditorLeave()) return false;
+  settingsView.editor = null;
+  if (settingsView.rendered && state.screen === "settings") updateSettingsPage(false);
+  return true;
 }
 function closeSettings() { goBack("artists"); }
 

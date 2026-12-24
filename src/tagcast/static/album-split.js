@@ -12,9 +12,7 @@ function resetAlbumSplit() {
 }
 
 function albumSplitCurrent(request) {
-  const view = albumSplitDraft;
-  return request === view.request && view.session === state.connection.playback_session
-    && view.details === state.details && live();
+  return request === albumSplitDraft.request && ownerCurrent(albumSplitDraft) && live();
 }
 
 function albumSplitStatus(message, working = false) {
@@ -32,7 +30,7 @@ async function openAlbumSplit(sourceId = albumView.id) {
   const album = state.details.get(String(sourceId));
   if (!album || !shelfIds(albumView.id).includes(String(sourceId))) return;
   const view = albumSplitDraft, request = ++view.request;
-  Object.assign(view, {session: state.connection.playback_session, details: state.details,
+  Object.assign(view, {...libraryOwner(),
     albumId: albumView.id, selection: null, review: null, chosen: new Set(), target: null, reading: false,
     focus: $("#album-split").open ? view.focus : document.activeElement, scroll: window.scrollY || 0});
   $("#album-split-content").innerHTML = "";
@@ -56,7 +54,7 @@ function albumSplitRows(tracks, selectable) {
 }
 
 function albumSplitTable(tracks, selectable) {
-  return `<div class="album-split-tracks"><table><thead><tr><th></th><th>#</th><th>${TagcastI18n.html("album.table.title")}</th><th>${TagcastI18n.html("albumSplit.year")}</th><th>${TagcastI18n.html("albumSplit.uploaded")}</th><th>${TagcastI18n.html("tracks.table.time")}</th></tr></thead><tbody>${albumSplitRows(tracks, selectable)}</tbody></table></div>`;
+  return `<div class="album-split-tracks"><table><thead><tr><td></td><th>#</th><th>${TagcastI18n.html("album.table.title")}</th><th>${TagcastI18n.html("albumSplit.year")}</th><th>${TagcastI18n.html("albumSplit.uploaded")}</th><th>${TagcastI18n.html("tracks.table.time")}</th></tr></thead><tbody>${albumSplitRows(tracks, selectable)}</tbody></table></div>`;
 }
 
 function renderAlbumSplitSelection() {
@@ -159,12 +157,7 @@ async function saveAlbumSplit() {
     rememberHistory();
     if (request === view.request && view.session === state.connection.playback_session && $("#album-split").open) albumSplitError(error, true);
   } finally {
-    // A library replacement can invalidate the UI while a request is in flight.
-    if (entry.status === "sent" && state.history.includes(entry)) {
-      entry.status = "unverified";
-      for (const row of entry.changes) if (row.status === "sent") row.status = "unverified";
-      rememberHistory();
-    }
+    settleUnfollowedEntry(entry);
     view.busy = false; saving = false; updateChrome();
   }
 }
@@ -200,3 +193,6 @@ $("#album-split").addEventListener("click", event => {
   const open = event.target.closest("#album-split-open");
   if (open) { $("#album-split").close(); openAlbum(open.dataset.target); }
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {resetAlbumSplit});

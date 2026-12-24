@@ -68,9 +68,8 @@ async function restoreAlbumLyrics() {
   const key = JSON.stringify([session, ids, request, revision]);
   if (ids.length > 20 || trackLyrics.cacheRead === key) return;
   trackLyrics.cacheRead = key;
-  const current = () => live() && details === state.details && revision === trackLyrics.revision
-    && session === state.connection.playback_session && id === albumView.id && request === albumView.request
-    && state.screen === "album";
+  const current = stillCurrent(albumView, {when: () => revision === trackLyrics.revision && id === albumView.id
+    && state.screen === "album"});
   const forgetRead = () => { if (trackLyrics.cacheRead === key) trackLyrics.cacheRead = null; };
   try {
     const response = await api(`/api/lyrics/cache?${new URLSearchParams({album_ids: ids.join(","), session})}`);
@@ -121,12 +120,11 @@ async function checkAlbumLyrics() {
   // Keep the complete checked album within the existing bounded in-memory cache.
   if (tracks.length > 100) { toast(TagcastI18n.text("lyrics.check.tooMany")); return; }
   lyricsEntry(lyricsSelection(tracks[0]));
-  const job = {id: albumView.id, details: state.details, session: state.connection.playback_session,
+  const job = {id: albumView.id, ...libraryOwner(),
     revision: trackLyrics.revision, request: albumView.request, total: tracks.length, checked: 0, found: 0, running: true, summary: null};
   albumLyricsCheck = job; renderAlbumLyricsCheck();
   const current = () => {
-    const valid = albumLyricsCheck === job && job.running && live() && !state.loading
-      && job.details === state.details && job.session === state.connection.playback_session
+    const valid = albumLyricsCheck === job && job.running && live() && !state.loading && ownerCurrent(job)
       && job.revision === trackLyrics.revision && state.screen === "album"
       && job.id === albumView.id && job.request === albumView.request;
     if (!valid && albumLyricsCheck === job && job.running) { cancelAlbumLyricsCheck(); renderAlbumLyricsCheck(); }
@@ -264,10 +262,9 @@ function loadTrackLyrics(selection, entry, lookup = false, refresh = false) {
 }
 
 async function readTrackLyrics(selection, entry, lookup, refresh) {
-  const details = state.details, revision = trackLyrics.revision;
-  const current = () => details === state.details && revision === trackLyrics.revision
-    && selection.session === state.connection.playback_session && live()
-    && trackLyrics.entries.get(lyricsKey(selection)) === entry;
+  const revision = trackLyrics.revision;
+  const current = stillCurrent(null, {when: () => revision === trackLyrics.revision
+    && trackLyrics.entries.get(lyricsKey(selection)) === entry});
   entry.loading = true; entry.error = "";
   try {
     const data = lookup ? await api("/api/lyrics", {...selection, lookup: true})
@@ -290,12 +287,12 @@ async function readTrackLyrics(selection, entry, lookup, refresh) {
 async function reviewTrackLyrics(selection, entry) {
   if (trackLyrics.busy || entry.loading || !canEditTrackLyrics(entry)) return;
   const details = state.details, revision = trackLyrics.revision;
+  const current = stillCurrent(null, {when: () => revision === trackLyrics.revision});
   if (entry.data.persisted) {
     const before = entry.data.native_text;
     entry.draft ??= before;
     await loadTrackLyrics(selection, entry, false, true);
-    if (details !== state.details || revision !== trackLyrics.revision
-        || selection.session !== state.connection.playback_session || entry.error) return;
+    if (!current() || entry.error) return;
     if (entry.data.native_text !== before) {
       entry.error = playbackFailure("errors.lyrics.changed_since_cache");
       renderLyrics(selection); return;
@@ -305,8 +302,7 @@ async function reviewTrackLyrics(selection, entry) {
   try {
     const data = await api("/api/lyrics/review", {...selection,
       before_token: entry.data.before_token, lyrics: entry.draft ?? entry.data.native_text});
-    if (details !== state.details || revision !== trackLyrics.revision
-        || selection.session !== state.connection.playback_session || !$("#editor").open
+    if (!current() || !$("#editor").open
         || lyricsKey(visibleLyricsSelection()) !== lyricsKey(selection)) return;
     trackLyrics.review = {data, entry, selection, details, revision};
     const none = TagcastI18n.html("lyrics.review.none");

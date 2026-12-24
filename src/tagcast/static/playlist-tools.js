@@ -33,7 +33,7 @@ function playlistBrowseItems(rows, folder = false) {
   const remove = p => `<button class="text-action" data-folder-remove="${escapeHtml(p.id)}" aria-label="${TagcastI18n.html("playlistTools.folderItem.removeLabel", {name: p.name})}">${TagcastI18n.html("playlistTools.folderItem.remove")}</button>`;
   const folderLabel = `<small>${TagcastI18n.html("playlistTools.kind.folder")}</small>`, unavailableLabel = `<small>${TagcastI18n.html("playlistTools.kind.unavailable")}</small>`;
   if (collectionsView.view !== "list") return `<div class="playlist-cards">${rows.map(p => folder ? `<div class="playlist-folder-item">${playlistBrowseCard(p)}${remove(p)}</div>` : playlistBrowseCard(p)).join("")}</div>`;
-  return `<div class="playlist-list-wrap"><table class="playlist-list"><thead><tr><th>${TagcastI18n.html("playlistTools.list.playlist")}</th><th>${TagcastI18n.html("playlistTools.list.items")}</th><th>${TagcastI18n.html("playlistTools.list.totalTime")}</th>${folder ? `<th aria-label="${TagcastI18n.html("playlistTools.list.folderActions")}"></th>` : ""}</tr></thead><tbody>${rows.map(p => `<tr><td><button type="button" class="playlist-list-open" data-playlist-open="${escapeHtml(p.id)}" ${p.kind === "unavailable" ? "disabled" : ""}>${playlistCoverImage(p, true)}<span><strong>${escapeHtml(p.name)}</strong>${p.kind === "folder" ? folderLabel : p.kind === "unavailable" ? unavailableLabel : p.unavailable_count ? `<small>${TagcastI18n.html("playlistTools.list.unavailableTracks", {count: p.unavailable_count})}</small>` : ""}</span></button></td><td class="playlist-list-number">${p.kind === "folder" ? TagcastI18n.html("playlistTools.list.references", {count: p.count}) : p.kind === "unavailable" ? "–" : p.active_count ?? p.count}</td><td class="playlist-list-time">${p.kind === "folder" || p.kind === "unavailable" ? "–" : playlistDuration(p).replace(/^ · /, "") || "–"}</td>${folder ? `<td>${remove(p)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="playlist-list-wrap"><table class="playlist-list"><thead><tr><th>${TagcastI18n.html("playlistTools.list.playlist")}</th><th>${TagcastI18n.html("playlistTools.list.items")}</th><th>${TagcastI18n.html("playlistTools.list.totalTime")}</th>${folder ? `<th><span class="visually-hidden">${TagcastI18n.html("playlistTools.list.folderActions")}</span></th>` : ""}</tr></thead><tbody>${rows.map(p => `<tr><td><button type="button" class="playlist-list-open" data-playlist-open="${escapeHtml(p.id)}" ${p.kind === "unavailable" ? "disabled" : ""}>${playlistCoverImage(p, true)}<span><strong>${escapeHtml(p.name)}</strong>${p.kind === "folder" ? folderLabel : p.kind === "unavailable" ? unavailableLabel : p.unavailable_count ? `<small>${TagcastI18n.html("playlistTools.list.unavailableTracks", {count: p.unavailable_count})}</small>` : ""}</span></button></td><td class="playlist-list-number">${p.kind === "folder" ? TagcastI18n.html("playlistTools.list.references", {count: p.count}) : p.kind === "unavailable" ? "–" : p.active_count ?? p.count}</td><td class="playlist-list-time">${p.kind === "folder" || p.kind === "unavailable" ? "–" : playlistDuration(p).replace(/^ · /, "") || "–"}</td>${folder ? `<td>${remove(p)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 // "Paused imports" shows only when there are some: a chip with their count. The count is read
@@ -74,15 +74,14 @@ function playlistFolderPage(data) {
 function invalidatePlaylistFolder() { folderDraft.request += 1; folderDraft.body = null; }
 
 function folderDraftCurrent(request = folderDraft.request) {
-  return request === folderDraft.request && folderDraft.details === state.details
-    && folderDraft.session === state.connection.playback_session && live();
+  return request === folderDraft.request && ownerCurrent(folderDraft) && live();
 }
 
 async function openPlaylistFolder(action, memberId = null) {
   if (!live() || collectionsView.busy || saving || checking) return;
   const request = ++folderDraft.request, data = collectionsView.data;
   playlistDraft.request += 1;
-  Object.assign(folderDraft, {details: state.details, session: state.connection.playback_session,
+  Object.assign(folderDraft, {...libraryOwner(),
     body: null, data: null, action, query: "", offset: 0, selected: new Map()});
   $("#playlist-dialog-title").textContent = TagcastI18n.text(action === "create" ? "playlistTools.folderDialog.createTitle" : "playlistTools.folderDialog.title");
   $("#playlist-dialog-content").innerHTML = `<p role="status" class="operation-status" data-working="true">${TagcastI18n.html("playlistTools.folderDialog.preparing")}</p>`;
@@ -171,12 +170,11 @@ function openPlaylistCover() {
   const data = collectionsView.data;
   if (!data || data.is_folder || !live() || collectionsView.busy || document.querySelector("dialog[open]")) return;
   openArtwork({target: "playlist", id: data.id, label: data.name, current: data.artwork,
-    before_token: data.before_token, details: state.details, session: state.connection.playback_session});
+    before_token: data.before_token, ...libraryOwner()});
 }
 
 async function savePlaylistCover(target, option) {
-  const current = () => target === art.target && target.details === state.details
-    && target.session === state.connection.playback_session && live();
+  const current = () => target === art.target && ownerCurrent(target) && live();
   if (!current() || collectionsView.busy || art.submitted) return;
   const status = $("#art-status");
   art.submitted = true; collectionsView.busy = true;

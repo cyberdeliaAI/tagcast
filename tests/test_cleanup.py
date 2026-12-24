@@ -276,6 +276,18 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(finished(studio)["counts"], {"confirmed": 1})
         self.assertEqual(studio.creations, ["SBB"])
 
+    def test_various_artists_is_never_offered_as_an_additional_track_or_composer_credit(self):
+        for category in ("track-artists", "composers"):
+            with self.subTest(category=category):
+                raw = data()
+                raw["library"]["artists"]["1"]["name"] = "SBB;Various Artists"
+                raw["library"]["tracks"]["101"].update(artist_id=1, artists_additional=[
+                    {"artist_id": 1, "type": "composer", "phrase": None}])
+                with self.assertRaisesRegex(LibraryError, "Various Artists"):
+                    candidate(Library(raw), 101, category)
+                raw["library"]["artists"]["1"]["name"] = "SBB;Somebody"
+                self.assertIsNotNone(candidate(Library(raw), 101, category))
+
     def test_album_invalid_names_credit_limit_and_oversized_discs_are_visible_and_blocked(self):
         for name in [";;;", "A;" + "x" * 1001, "A;Various Artists", ";".join(f"Name {i}" for i in range(102))]:
             with self.subTest(name=name):

@@ -10,12 +10,13 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
+from ibroadcast import oauth
 
-from tagcast import client
+from tagcast import auth, client
 
 
 def tokens(access="old-access", refresh="old-refresh", expired=False):
-    return client.oauth.TokenSet(access, refresh, 0 if expired else time.time() + 3600)
+    return oauth.TokenSet(access, refresh, 0 if expired else time.time() + 3600)
 
 
 def response(data=None, status=200):
@@ -60,8 +61,8 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertEqual(kwargs["headers"]["Authorization"], "Bearer old-access")
             return response({"result": True})
 
-        with patch.object(client.requests, "post", side_effect=post), \
-                patch.object(client.auth, "refresh_access_token") as refresh:
+        with patch.object(requests, "post", side_effect=post), \
+                patch.object(auth, "refresh_access_token") as refresh:
             workers = [start(lambda: transport._jsonrequest("status")) for _ in range(3)]
             self.assertEqual(self.finish(workers), [{"result": True}] * 3)
             refresh.assert_not_called()
@@ -85,9 +86,9 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertEqual(kwargs["headers"]["Range"], "bytes=10-19")
             return response(status=206)
 
-        with patch.object(client.auth, "refresh_access_token", side_effect=refresh) as refresh_call, \
-                patch.object(client.requests, "post", side_effect=post), \
-                patch.object(client.requests, "get", side_effect=get):
+        with patch.object(auth, "refresh_access_token", side_effect=refresh) as refresh_call, \
+                patch.object(requests, "post", side_effect=post), \
+                patch.object(requests, "get", side_effect=get):
             workers = [start(lambda: transport._jsonrequest("status")),
                        start(lambda: transport.upload_artwork(b"test", "cover.png", "image/png", "7")),
                        start(lambda: transport.open_stream("/audio", 9, "7", 123, "bytes=10-19"))]
@@ -116,8 +117,8 @@ class TokenRefreshTests(unittest.TestCase):
                 return response({"authenticated": False}, status=401)
             return response({"result": True})
 
-        with patch.object(client.requests, "post", side_effect=post), \
-                patch.object(client.auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
+        with patch.object(requests, "post", side_effect=post), \
+                patch.object(auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
             workers = [start(lambda: transport._jsonrequest("status")) for _ in range(4)]
             self.assertEqual(self.finish(workers), [{"result": True}] * 4)
             refresh.assert_called_once_with("test-client", "old-refresh")
@@ -139,8 +140,8 @@ class TokenRefreshTests(unittest.TestCase):
                         return response({"authenticated": False})
                     return response({"result": True})
 
-                with patch.object(client.requests, "post", side_effect=post), \
-                        patch.object(client.auth, "refresh_access_token", return_value=tokens(access, "new-refresh")) as refresh:
+                with patch.object(requests, "post", side_effect=post), \
+                        patch.object(auth, "refresh_access_token", return_value=tokens(access, "new-refresh")) as refresh:
                     worker = start(lambda: transport._jsonrequest("create_artist", name="New artist"))
                     try:
                         self.assertTrue(entered.wait(5))
@@ -169,8 +170,8 @@ class TokenRefreshTests(unittest.TestCase):
 
                 operation = (lambda: transport.open_stream("/audio", 9, "7", 123, "bytes=10-19")) if kind == "stream" \
                     else (lambda: transport.upload_artwork(b"test", "cover.png", "image/png", "7"))
-                with patch.object(client.requests, "get" if kind == "stream" else "post", side_effect=send), \
-                        patch.object(client.auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
+                with patch.object(requests, "get" if kind == "stream" else "post", side_effect=send), \
+                        patch.object(auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
                     worker = start(operation)
                     try:
                         self.assertTrue(entered.wait(5))
@@ -186,8 +187,8 @@ class TokenRefreshTests(unittest.TestCase):
 
     def test_rejected_new_token_is_not_refreshed_or_retried_in_a_loop(self):
         transport = self.transport()
-        with patch.object(client.requests, "post", return_value=response({"authenticated": False}, 401)) as post, \
-                patch.object(client.auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
+        with patch.object(requests, "post", return_value=response({"authenticated": False}, 401)) as post, \
+                patch.object(auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as refresh:
             with self.assertRaises(client.NotConnected):
                 transport._jsonrequest("create_artist", name="Example")
             self.assertEqual(post.call_count, 2)
@@ -195,13 +196,13 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertEqual([json.loads(c.kwargs["data"])["name"] for c in post.call_args_list], ["Example", "Example"])
 
     def test_failed_refresh_keeps_existing_credentials_and_releases_the_gate(self):
-        for error in [client.oauth.OAuthError("Rejected"), requests.Timeout("Timed out"), KeyError("access_token"), ValueError("Bad response")]:
+        for error in [oauth.OAuthError("Rejected"), requests.Timeout("Timed out"), KeyError("access_token"), ValueError("Bad response")]:
             with self.subTest(error=error):
                 saved = []
                 transport = self.transport(expired=True, callback=saved.append)
                 previous = transport.token_set
-                with patch.object(client.auth, "refresh_access_token", side_effect=[error, tokens("new-access", "new-refresh")]) as refresh, \
-                        patch.object(client.requests, "post", return_value=response({"result": True})) as post:
+                with patch.object(auth, "refresh_access_token", side_effect=[error, tokens("new-access", "new-refresh")]) as refresh, \
+                        patch.object(requests, "post", return_value=response({"result": True})) as post:
                     with self.assertRaisesRegex(client.ConnectionUnavailable, "sign-in is retained"):
                         transport._jsonrequest("status")
                     post.assert_not_called()
@@ -221,8 +222,8 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertTrue(release.wait(5))
             raise requests.Timeout("Private OAuth details must not reach the caller")
 
-        with patch.object(client.auth, "refresh_access_token", side_effect=fail) as refresh, \
-                patch.object(client.requests, "post") as post:
+        with patch.object(auth, "refresh_access_token", side_effect=fail) as refresh, \
+                patch.object(requests, "post") as post:
             workers = [start(lambda: transport._jsonrequest("status"))]
             try:
                 self.assertTrue(entered.wait(5))
@@ -266,8 +267,8 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertEqual(refresh_token, "old-refresh")
             return tokens(f"access-{client_id}", f"refresh-{client_id}")
 
-        with patch.object(client.auth, "refresh_access_token", side_effect=refresh) as renew, \
-                patch.object(client.requests, "post", return_value=response({"result": True})):
+        with patch.object(auth, "refresh_access_token", side_effect=refresh) as renew, \
+                patch.object(requests, "post", return_value=response({"result": True})):
             workers = [start(lambda: first._jsonrequest("status")), start(lambda: second._jsonrequest("status"))]
             self.assertEqual(self.finish(workers), [{"result": True}] * 2)
             self.assertEqual(renew.call_count, 2)
@@ -289,9 +290,9 @@ class TokenRefreshTests(unittest.TestCase):
             self.assertEqual(access, "new-access")
             return response({"result": True, "artwork_id": 83})
 
-        with patch.object(client.auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as renew, \
-                patch.object(client.requests, "post", side_effect=send), \
-                patch.object(client.requests, "get", side_effect=send):
+        with patch.object(auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as renew, \
+                patch.object(requests, "post", side_effect=send), \
+                patch.object(requests, "get", side_effect=send):
             workers = [start(lambda: transport._jsonrequest("status")),
                        start(lambda: transport.upload_artwork(b"test", "cover.png", "image/png", "7")),
                        start(lambda: transport.open_stream("/audio", 9, "7", 123))]
@@ -313,9 +314,9 @@ class TokenRefreshTests(unittest.TestCase):
                 return response({"authenticated": False}, 401)
             return response({"result": True})
 
-        with patch.object(client.requests, "post", side_effect=post), \
-                patch.object(client.auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as renew, \
-                patch.object(client.time, "sleep"):
+        with patch.object(requests, "post", side_effect=post), \
+                patch.object(auth, "refresh_access_token", return_value=tokens("new-access", "new-refresh")) as renew, \
+                patch.object(time, "sleep"):
             self.assertEqual(transport._jsonrequest("status"), {"result": True})
             renew.assert_called_once_with("test-client", "old-refresh")
         self.assertEqual(seen, ["Bearer old-access", "Bearer old-access", "Bearer new-access"])
@@ -325,8 +326,8 @@ class TokenRefreshTests(unittest.TestCase):
             with self.subTest(field=field):
                 transport = self.transport(expired=True)
                 setattr(transport, field, None)
-                with patch.object(client.auth, "refresh_access_token") as renew, \
-                        patch.object(client.requests, "post", return_value=response({"authenticated": False}, 401)) as post:
+                with patch.object(auth, "refresh_access_token") as renew, \
+                        patch.object(requests, "post", return_value=response({"authenticated": False}, 401)) as post:
                     with self.assertRaises(client.NotConnected):
                         transport._jsonrequest("status")
                     renew.assert_not_called()
@@ -350,8 +351,8 @@ class TokenRefreshTests(unittest.TestCase):
                     session_locked.set()
                     return transport._jsonrequest("status")
 
-            with patch.object(client.auth, "refresh_access_token", side_effect=refresh) as refresh_call, \
-                    patch.object(client.requests, "post", return_value=response({"result": True})):
+            with patch.object(auth, "refresh_access_token", side_effect=refresh) as refresh_call, \
+                    patch.object(requests, "post", return_value=response({"result": True})):
                 first = start(lambda: transport._jsonrequest("status"))
                 workers = [first]
                 try:
@@ -363,6 +364,22 @@ class TokenRefreshTests(unittest.TestCase):
                 self.assertEqual(self.finish(workers), [{"result": True}] * 2)
                 refresh_call.assert_called_once()
             self.assertEqual(studio._read("tokens.json")["token_set"], renewed.to_dict())
+
+    def test_an_unwritable_settings_folder_does_not_undo_a_sign_in_or_refresh(self):
+        with tempfile.TemporaryDirectory() as home:
+            studio = client.Studio(home)
+            stop = threading.Event()
+            studio.device, studio._device_gen, renewed = {"state": "pending"}, 3, tokens("access-1", "refresh-1")
+            with patch.object(studio, "_write", side_effect=OSError(28, "No space left on device")), \
+                    patch.object(auth, "poll_for_token", return_value=tokens()), \
+                    patch.object(auth, "refresh_access_token", return_value=renewed), \
+                    self.assertLogs("tagcast", level="WARNING") as logs:
+                studio._poll(3, "client", "device", 1, stop)
+                self.assertEqual(studio.device, {"state": "done"})
+                studio.client._refresh()
+                self.assertIs(studio.client.token_set, renewed)
+            self.assertEqual(len(logs.output), 2)
+            self.assertNotIn("access-1", "".join(logs.output))
 
     def test_late_persistence_callback_cannot_overwrite_a_newer_refresh(self):
         with tempfile.TemporaryDirectory() as home:
@@ -379,7 +396,7 @@ class TokenRefreshTests(unittest.TestCase):
                 studio._save_tokens(value, transport)
 
             transport._token_refreshed_callback = save
-            with patch.object(client.auth, "refresh_access_token", side_effect=[first, newest]) as refresh:
+            with patch.object(auth, "refresh_access_token", side_effect=[first, newest]) as refresh:
                 worker = start(transport._refresh)
                 try:
                     self.assertTrue(entered.wait(5))
@@ -394,27 +411,27 @@ class TokenRefreshTests(unittest.TestCase):
     def test_temporary_refresh_failure_preserves_studio_session_and_saved_tokens(self):
         failures = [requests.Timeout('private'), requests.ConnectionError('private'),
                     requests.exceptions.SSLError('private'), ValueError('bad JSON'),
-                    client.oauth.OAuthError('HTTP 503')]
+                    oauth.OAuthError('HTTP 503')]
         for failure in failures:
             with self.subTest(failure=type(failure).__name__), tempfile.TemporaryDirectory() as home:
                 studio = client.Studio(home)
                 studio._connect(tokens(expired=True))
                 original, session = studio.client, studio.playback_session
                 saved = Path(home, 'tokens.json').read_bytes()
-                with patch.object(client.auth, 'refresh_access_token', side_effect=failure):
+                with patch.object(auth, 'refresh_access_token', side_effect=failure):
                     self.assertTrue(studio.status()['connected'])
                 self.assertIs(studio.client, original)
                 self.assertEqual(studio.playback_session, session)
                 self.assertEqual(Path(home, 'tokens.json').read_bytes(), saved)
-                with patch.object(client.auth, 'refresh_access_token', return_value=tokens('new', 'new-r')), \
-                        patch.object(client.requests, 'post', return_value=response({'user': {'username': 'Recovered'}})):
+                with patch.object(auth, 'refresh_access_token', return_value=tokens('new', 'new-r')), \
+                        patch.object(requests, 'post', return_value=response({'user': {'username': 'Recovered'}})):
                     self.assertEqual(studio.status()['account'], 'Recovered')
 
     def test_explicit_invalid_grant_disconnects_and_reports_disconnected(self):
         with tempfile.TemporaryDirectory() as home:
             studio = client.Studio(home)
             studio._connect(tokens(expired=True))
-            with patch.object(client.auth, '_token_request', return_value=response({'error': 'invalid_grant'}, 400)):
+            with patch.object(auth, '_token_request', return_value=response({'error': 'invalid_grant'}, 400)):
                 self.assertFalse(studio.status()['connected'])
             self.assertIsNone(studio.client)
             self.assertFalse(Path(home, 'tokens.json').exists())

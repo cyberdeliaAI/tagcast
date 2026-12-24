@@ -7,7 +7,7 @@ const cleanupView = {data: null, offset: 0, excluded: new Set(), request: 0, tim
   labels: null, labelRequest: 0, labelsBusy: false, draftChanged: false};
 // Category ids are sent and stored; the keys only label them.
 const cleanupLabels = {genres: "cleanup.category.genres", "album-artists": "cleanup.category.albumArtists", "track-artists": "cleanup.category.trackArtists",
-  composers: "cleanup.category.composers", "genre-labels": "cleanup.category.genreLabels", years: "cleanup.category.years"};
+  composers: "cleanup.category.composers", "genre-labels": "cleanup.category.genreLabels", featured: "cleanup.category.featured", years: "cleanup.category.years"};
 // Job states are server codes; an unknown state is shown as sent.
 const cleanupStates = {running: "cleanup.state.running", done: "cleanup.state.done", stopped: "cleanup.state.stopped", error: "cleanup.state.error"};
 
@@ -29,6 +29,7 @@ function resetCleanup(close = false) {
   cleanupView.removeLabel = false;
   cleanupView.labels = null; cleanupView.labelQuery = ""; cleanupView.labelOffset = 0;
   cleanupView.labelRequest += 1; cleanupView.labelsBusy = false; cleanupView.draftChanged = false;
+  resetCleanupRules();
   setActionStatus("#cleanup-status", "");
   $("#cleanup-content").innerHTML = `<p class="muted">${TagcastI18n.html("cleanup.reset.reloaded")}</p>`;
   if (close && $("#cleanup").open) $("#cleanup").close();
@@ -39,14 +40,15 @@ async function openCleanup() {
   $("#cleanup").showModal();
   await fetchCleanup();
   if (cleanupView.category === "genre-labels" && !cleanupView.labels) await fetchGenreLabels();
+  await fetchCleanupRules();
 }
 
 async function fetchCleanup() {
-  const request = ++cleanupView.request, details = state.details;
+  const request = ++cleanupView.request, details = state.details, current = stillCurrent(cleanupView);
   clearTimeout(cleanupView.timer);
   try {
     const data = await api(`/api/cleanup?offset=${cleanupView.offset}&limit=25`);
-    if (request !== cleanupView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     const changed = data.id !== cleanupView.data?.id;
     cleanupView.data = data;
     if (!cleanupView.category) cleanupView.category = data.category || "genres";
@@ -81,22 +83,24 @@ function renderCleanup() {
   const data = cleanupView.data || {state: "empty"}, preview = data.state === "preview", running = data.state === "running";
   const scroll = $("#cleanup").scrollTop;
   const category = cleanupView.category || data.category || "genres";
-  const picker = cleanupCategoryControl(running || cleanupView.busy) + `<button class="button" id="cleanup-preview" ${running || cleanupView.busy ? "disabled" : ""}>${TagcastI18n.html("cleanup.action.preview")}</button>`;
+  const picker = cleanupCategoryControl(running || cleanupView.busy) + `<button class="button" id="cleanup-preview" ${running || cleanupView.busy ? "disabled" : ""}>${TagcastI18n.html("cleanup.action.preview")}</button>${cleanupRuleButton(running || cleanupView.busy)}`;
   const counts = data.counts || {};
   const albumArtists = data.category === "album-artists";
   const explanation = category === "album-artists"
     ? TagcastI18n.html("cleanup.intro.albumArtists")
+    : category === "featured" ? TagcastI18n.html("cleanup.intro.featured")
     : `${TagcastI18n.html(category === "genre-labels" ? "cleanup.intro.genreLabels" : "cleanup.intro.split")} ${TagcastI18n.html("cleanup.intro.unchanged")}`;
   const status = [`<strong>${cleanupStateLabel(data.state)}</strong>`, ...(albumArtists ? [TagcastI18n.html("cleanup.status.discRecords")] : []), cleanupCounts(counts)].join(" · ");
   const summary = data.id ? TagcastI18n.html("cleanup.summary.affected", {category: cleanupCategoryLabel(data.category),
     albums: TagcastI18n.text("cleanup.count.albums", {count: data.albums}), tracks: TagcastI18n.text("cleanup.summary.affectedTracks", {count: data.tracks})}) : "";
-  $("#cleanup-content").innerHTML = `<p class="muted">${explanation} <strong>${TagcastI18n.html("cleanup.intro.saved")}</strong></p><div class="cleanup-controls">${picker}</div>
+  $("#cleanup-content").innerHTML = `${cleanupRulesPanel(running || cleanupView.busy)}<p class="muted">${explanation} <strong>${TagcastI18n.html("cleanup.intro.saved")}</strong></p><div class="cleanup-controls">${picker}</div>
     ${category === "genre-labels" ? genreLabelControls(running || cleanupView.busy) : ""}
     ${data.id ? `<div class="notice">${summary} ${TagcastI18n.html("cleanup.summary.batches", {tracks: data.batch_tracks, albums: data.batch_albums})}</div>
     ${data.mapping ? `<p class="cleanup-rule-summary"><strong>${TagcastI18n.html("cleanup.rule.reviewed")}</strong> ${escapeHtml(data.mapping.label)} → ${data.mapping.remove ? TagcastI18n.html("cleanup.rule.removeLabel") : escapeHtml(data.mapping.replacements.join(" · "))}</p>` : ""}
     ${preview && data.tracks ? `<p>${TagcastI18n.html(albumArtists ? "cleanup.preview.reviewDiscs" : "cleanup.preview.reviewExamples")} ${TagcastI18n.html("cleanup.preview.uncheck")}</p><div class="cleanup-controls"><button class="text-action" id="cleanup-select-all">${TagcastI18n.html("cleanup.preview.selectAll")}</button><button class="text-action" id="cleanup-select-none">${TagcastI18n.html("cleanup.preview.excludeAll")}</button><span id="cleanup-selected" role="status"></span></div>` : !preview ? `<p role="status" class="operation-status" data-working="${running}">${status}</p>` : ""}
     ${data.error ? `<p class="warn-box" role="status">${escapeHtml(data.error)}</p>` : ""}
     <div class="cleanup-albums">${data.groups.map(g => `<section class="cleanup-album"><h3>${preview ? `<label><input type="checkbox" data-cleanup-album="${escapeHtml(g.id)}" ${cleanupView.excluded.has(g.id) ? "" : "checked"}> ` : ""}${escapeHtml(g.album)}${preview ? "</label>" : ""}</h3><p class="muted">${escapeHtml(g.artist)} · ${TagcastI18n.html("cleanup.group.affectedTracks", {count: g.tracks})}</p>${g.examples.map(cleanupExample).join("")}</section>`).join("") || `<p class="muted">${TagcastI18n.html("cleanup.preview.empty")}</p>`}</div>
+    ${data.left_total ? `<details class="cleanup-left"><summary>${TagcastI18n.html("cleanup.featured.left", {count: data.left_total})}</summary><p class="muted">${TagcastI18n.html("cleanup.featured.leftNote")}</p><ul>${data.left.map(row => `<li>${escapeHtml(row.title)} <span class="muted">${escapeHtml(row.album)}</span></li>`).join("")}</ul></details>` : ""}
     ${data.albums > 25 ? `<div class="pagination"><button class="button small" data-cleanup-page="-25" ${cleanupView.offset <= 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${data.albums ? Math.floor(cleanupView.offset / 25) + 1 : 0} / ${Math.ceil(data.albums / 25)}</span><button class="button small" data-cleanup-page="25" ${cleanupView.offset + 25 >= data.albums ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button></div>` : ""}
     <p class="muted">${TagcastI18n.html("cleanup.report.saved")}</p>
     ${preview && data.tracks ? `<label class="checkline"><input id="cleanup-approved" type="checkbox"> ${TagcastI18n.html("cleanup.approve")}</label>` : ""}
@@ -114,6 +118,8 @@ function cleanupCategoryControl(disabled = false) {
 function cleanupExample(example) {
   return `<div class="cleanup-example${example.primary !== undefined ? " cleanup-album-artists" : ""}"><strong>${escapeHtml(example.title)}</strong><div><span>${TagcastI18n.html("cleanup.example.before")}</span><span>${escapeHtml(example.before.join(" · "))}</span></div>${example.blocked
     ? `<p class="error-text">${TagcastI18n.html("cleanup.example.blocked", {reason: example.blocked})}</p>`
+    : example.guest !== undefined
+      ? `<div><span>${TagcastI18n.html("cleanup.example.after")}</span><span>${escapeHtml(example.after.join(" · "))}</span></div><div><span>${TagcastI18n.html("cleanup.example.guest")}</span><span>${escapeHtml(example.guest)}${example.guest_state === "known" ? "" : ` <em class="muted">${TagcastI18n.html(example.guest_state === "new" ? "cleanup.featured.new" : "cleanup.featured.credited")}</em>`}</span></div>`
     : example.primary !== undefined
       ? `<div><span>${TagcastI18n.html("cleanup.example.primary")}</span><span>${escapeHtml(example.primary)}</span></div><div><span>${TagcastI18n.html("cleanup.example.additional")}</span><span>${escapeHtml(example.additional.join(" · ")) || TagcastI18n.html("cleanup.example.none")}</span></div>`
       : `<div><span>${TagcastI18n.html("cleanup.example.after")}</span><span>${example.after.length ? escapeHtml(example.after.join(" · ")) : TagcastI18n.html("cleanup.example.noGenres")}</span></div>`}</div>`;
@@ -149,20 +155,23 @@ function genreLabelControls(disabled) {
     <p class="muted">${TagcastI18n.html("cleanup.labels.note")}</p></section>`;
 }
 
+const repaintCleanup = () => keepFocusWhile($("#cleanup"), renderCleanup);
+
 async function fetchGenreLabels() {
   if (!live() || cleanupView.category !== "genre-labels") return;
   const request = ++cleanupView.labelRequest, details = state.details;
+  const current = stillCurrent(null, {when: () => request === cleanupView.labelRequest && cleanupView.category === "genre-labels"});
   cleanupView.labelsBusy = true;
-  renderCleanup();
+  repaintCleanup();
   try {
     const data = await api(`/api/cleanup/labels?q=${encodeURIComponent(cleanupView.labelQuery)}&offset=${cleanupView.labelOffset}&limit=50`);
-    if (request !== cleanupView.labelRequest || details !== state.details || cleanupView.category !== "genre-labels" || !live()) return;
+    if (!current()) return;
     cleanupView.labels = data;
   } catch (error) {
     if (request === cleanupView.labelRequest) $("#cleanup-status").textContent = TagcastI18n.errorText(error);
   } finally {
     if (request === cleanupView.labelRequest && details === state.details) {
-      cleanupView.labelsBusy = false; renderCleanup();
+      cleanupView.labelsBusy = false; repaintCleanup();
     }
   }
 }
@@ -181,12 +190,12 @@ async function cleanupAction(action) {
   if (action === "start" && cleanupView.draftChanged) return;
   cleanupView.busy = true;
   renderCleanup();
-  const details = state.details, request = ++cleanupView.request;
+  const details = state.details, request = ++cleanupView.request, current = stillCurrent(cleanupView);
   setActionStatus("#cleanup-status", TagcastI18n.text(action === "preview" ? "cleanup.progress.preview" : action === "start" ? "cleanup.progress.start" : "cleanup.progress.stop"), true);
   clearTimeout(cleanupView.timer);
   try {
     const data = await api(`/api/cleanup/${action}`, action === "preview" ? {category, ...rule} : {id: cleanupView.data.id, excluded: [...cleanupView.excluded]});
-    if (request !== cleanupView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     cleanupView.data = data;
     cleanupView.offset = 0;
     if (action === "preview") { cleanupView.excluded.clear(); cleanupView.draftChanged = false; }
@@ -227,21 +236,21 @@ document.addEventListener("click", async event => {
   if (event.target.closest("#cleanup-export")) return exportCleanupReport();
   if (event.target.closest("#cleanup-refresh")) {
     if (cleanupView.data?.state === "running") return fetchCleanup();
-    await loadLive(); await fetchCleanup(); return;
+    await loadLive(); await fetchCleanup(); await fetchCleanupRules(); return;
   }
   const page = event.target.closest("[data-cleanup-page]");
   if (page) { cleanupView.offset = Math.max(0, cleanupView.offset + Number(page.dataset.cleanupPage)); return fetchCleanup(); }
   const select = event.target.closest("#cleanup-select-all, #cleanup-select-none");
   if (select) {
     cleanupView.excluded = new Set(select.id === "cleanup-select-none" ? (cleanupView.data.selection || []).map(g => g.id) : []);
-    renderCleanup();
+    repaintCleanup();
   }
 });
 $("#cleanup").addEventListener("change", event => {
   if (event.target.id === "cleanup-category") {
     cleanupView.category = event.target.value; cleanupView.draftChanged = true;
     cleanupView.labelRequest += 1; cleanupView.labelsBusy = false;
-    renderCleanup();
+    repaintCleanup();
     if (cleanupView.category === "genre-labels") fetchGenreLabels();
     return;
   }
@@ -249,12 +258,12 @@ $("#cleanup").addEventListener("change", event => {
     cleanupView.ruleLabel = event.target.value; cleanupView.ruleText = event.target.value;
     cleanupView.removeLabel = false;
     setActionStatus("#cleanup-status", "");
-    cleanupView.draftChanged = true; renderCleanup(); return;
+    cleanupView.draftChanged = true; repaintCleanup(); return;
   }
   if (event.target.id === "cleanup-label-remove") {
     cleanupView.removeLabel = event.target.checked;
     cleanupView.draftChanged = true; setActionStatus("#cleanup-status", "");
-    renderCleanup(); return;
+    repaintCleanup(); return;
   }
   if (event.target.dataset.cleanupAlbum) {
     const id = event.target.dataset.cleanupAlbum;
@@ -267,7 +276,11 @@ $("#cleanup").addEventListener("input", event => {
     cleanupView.ruleText = event.target.value; cleanupView.draftChanged = true;
     setActionStatus("#cleanup-status", "");
     const approval = $("#cleanup-approved"); if (approval) approval.checked = false;
-    updateCleanupSelection();
+    updateCleanupSelection(); updateCleanupRuleButton();
   } else if (event.target.id === "cleanup-label-search") cleanupView.labelQuery = event.target.value;
 });
 $("#cleanup").addEventListener("close", () => { clearTimeout(cleanupView.timer); });
+
+// What other page scripts and the tests use; every other name stays private to this module.
+Object.assign(globalThis, {cleanupView, cleanupCategoryLabel, resetCleanup, openCleanup, fetchCleanup, renderCleanup, cleanupCategoryControl,
+  updateCleanupSelection, genreLabelControls, fetchGenreLabels, cleanupAction});

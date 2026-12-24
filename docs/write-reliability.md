@@ -57,7 +57,7 @@ replaying the mutation. Playlist/folder/import creation without a confirmed new
 ID refreshes the catalogue but remains unknown; matching a name or even the whole
 definition does not identify a lost creation receipt. The UI consumes the review
 and warns against creating another copy. Failed reads and replaced accounts or
-sessions never produce a confirmed result. See the [remediation record](audits/data-integrity-remediation-2026-11-10.md)
+sessions never produce a confirmed result. See the [remediation record](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/data-integrity-remediation-2026-11-10.md)
 for the complete call-site inventory, regressions and unresolved append contract.
 
 ## Reviewed iBroadcast trash emptying (development)
@@ -93,7 +93,8 @@ without replaying the request; refusals, partial results and failed read-backs
 remain distinct. History/export retain an aggregate result and review digest,
 without review tokens, metadata Undo or a resend action. Account/library changes
 invalidate the browser review; accepted work remains part of normal shutdown
-draining.
+draining. The desktop launcher and Ctrl+C in a terminal wait for accepted writes and
+their read-back in the same way before they stop the server they started.
 
 Emptying Trash is not permanent deletion. Per iBroadcast, these files appear as
 Unavailable Files in the Track Dashboard and can still count toward storage.

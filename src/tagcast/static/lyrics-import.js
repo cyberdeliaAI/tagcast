@@ -52,7 +52,7 @@ function lyricsImportScope() {
 }
 
 function lyricsImportCurrent(job) {
-  return albumLyricsImport === job && job.details === state.details && job.session === state.connection.playback_session
+  return albumLyricsImport === job && ownerCurrent(job)
     && live() && !state.loading && state.screen === "album" && job.album === albumView.id
     && job.request === albumView.request && state.connection.premium !== false;
 }
@@ -85,7 +85,7 @@ function openAlbumLyricsImport() {
   }
   if (trackLyrics.details !== state.details) { resetTrackLyrics(); trackLyrics.details = state.details; }
   cancelAlbumLyricsCheck(); renderAlbumLyricsCheck();
-  albumLyricsImport = {details: state.details, session: state.connection.playback_session, album: albumView.id,
+  albumLyricsImport = {...libraryOwner(), album: albumView.id,
     request: albumView.request, scope: lyricsImportScope(), tracks, files: [], pairs: new Map(), manual: new Set(),
     stage: "match", rows: [], busy: false, stop: false, selectedTrack: tracks[0].id, selectedFile: null,
     focus: document.activeElement, fileRead: 0, nextFile: 0};
@@ -311,3 +311,6 @@ window.addEventListener("beforeunload", event => {
     event.preventDefault(); event.returnValue = "";
   }
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {openAlbumLyricsImport, resetAlbumLyricsImport});

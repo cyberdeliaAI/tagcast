@@ -56,6 +56,11 @@ FORMAT_NAMES = {"mp3": "MP3", "flac": "FLAC", "m4a": "M4A", "aac": "AAC", "ogg":
                 "wv": "WV", "dsf": "DSF"}
 
 
+# The destination cannot take any track until the user frees space or restores access.
+UNWRITABLE_ERRORS = {getattr(errno, name) for name in ("ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM")
+                     if hasattr(errno, name)}
+
+
 class Fail(Exception):
     """A problem to report to the user without a traceback."""
 
@@ -167,52 +172,8 @@ class ServiceError(Exception):
         self.retry = retry
 
 
-class Table:
-    """An iBroadcast library table. Rows stay compact lists, read through the field map."""
-
-    def __init__(self, raw):
-        raw = raw if isinstance(raw, dict) else {}
-        mapping = raw.get("map") if isinstance(raw.get("map"), dict) else {}
-        self.fields = {k: v for k, v in mapping.items() if type(v) is int and v >= 0}
-        self.rows = {int(k): v for k, v in raw.items()
-                     if str(k).isdigit() and isinstance(v, (list, dict))}
-
-    def get(self, row_id, field, default=None):
-        row = self.rows.get(row_id)
-        if row is None:
-            return default
-        if isinstance(row, dict):
-            return row.get(field, default)
-        index = self.fields.get(field)
-        if index is None or index >= len(row):
-            return default
-        return row[index]
-
-    def __contains__(self, row_id):
-        return row_id in self.rows
-
-    def __iter__(self):
-        return iter(self.rows)
-
-
 class Library:
-    def __init__(self, response, user_id, premium):
-        raw = response.get("library", response)
-        if not isinstance(raw, dict) or not all(k in raw for k in ("tracks", "albums", "artists")):
-            raise Fail("iBroadcast didn't return a complete library. Try again with --refresh.")
-        self.artists = Table(raw["artists"])
-        self.albums = Table(raw["albums"])
-        self.tracks = Table(raw["tracks"])
-        self.playlists = Table(raw.get("playlists"))
-        self.tags = Table(raw.get("tags"))
-        self.expires = text(raw.get("expires"))
-        self.user_id = user_id
-        self.premium = premium
-        self.username = ""
-        self._discs = None
-        self.plan_lock = threading.Lock()
-        self._album_members = self._default_directories = None
-        self._path_plans = {}
+    """Path planning over a loaded library. DownloadLibrary supplies its tables and state."""
 
     def artist_name(self, artist_id):
         return text(self.artists.get(number(artist_id), "name"))
@@ -267,18 +228,6 @@ class Library:
         return not self.albums.get(album_id, "trashed")
 
 
-def sort_groups(lib, picked):
-    """[(album_id, [track_id, ...]), ...] by artist, album and disc, tracks in album order."""
-    def album_key(album_id):
-        return (fold(lib.album_artist(album_id)), fold(lib.album_title(album_id)),
-                lib.album_year(album_id), lib.disc(album_id), album_id)
-
-    def track_key(track_id):
-        return (number(lib.tracks.get(track_id, "track")) or 9999, fold(lib.tracks.get(track_id, "title")), track_id)
-
-    return [(a, sorted(set(picked[a]), key=track_key)) for a in sorted(picked, key=album_key)]
-
-
 class Layout:
     FIELDS = ("albumartist", "album", "year", "disc", "track", "disctrack", "title", "artist", "genre", "format")
 
@@ -286,8 +235,8 @@ class Layout:
         template = template.replace("\\", "/").strip("/")
         try:
             template.format(**{f: "" for f in self.FIELDS})
-        except (KeyError, IndexError, ValueError) as error:
-            raise Fail(f"Unknown field in --layout: {error}. Use: {', '.join('{' + f + '}' for f in self.FIELDS)}") from None
+        except (KeyError, IndexError, ValueError, AttributeError, TypeError) as error:
+            raise Fail(f"Unknown field in the folder layout: {error}. Use: {', '.join('{' + f + '}' for f in self.FIELDS)}") from None
         self.template = template
 
     def relpath(self, lib, album_id, track_id, ext):
@@ -582,7 +531,7 @@ def check_lock_enforcement(directory):
                             raise
                     else:
                         raise Fail(f"File locks are not enforced in {directory}. "
-                                   "Keep ibfetch's settings folder on a local disk.")
+                                   "Keep Tagcast's settings folder on a local disk.")
                     finally:
                         fcntl.flock(first, fcntl.LOCK_UN)
             finally:
@@ -777,7 +726,7 @@ def check_work_folder(work, out):
 
 
 def fetch_track(session, lib, out, rel, path, track_id, stop, on_progress=None, quality="orig",
-                verify=False, adopt_existing=False, locks=None, work=None, source="stream"):
+                verify=False, locks=None, work=None, source="stream"):
     """source: "download" for iBroadcast's download service, "stream" for the streaming server."""
     if source not in SOURCES or (source == "download" and quality != "orig"):
         raise ValueError("the download service only provides original files")
@@ -785,9 +734,9 @@ def fetch_track(session, lib, out, rel, path, track_id, stop, on_progress=None, 
         with target_lock(out, rel, stop, locks):
             if work:
                 return _fetch_via_work(session, lib, out, rel, path, track_id, stop, on_progress,
-                                       quality, verify, adopt_existing, Path(work), locks, source)
+                                       quality, verify, Path(work), locks, source)
             return _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress,
-                                quality, verify, adopt_existing, locks, source)
+                                quality, verify, locks, source)
     except TargetBusy as error:
         if stop.is_set():
             return "stopped", 0, ""
@@ -800,14 +749,19 @@ def _same_track(record, lib, track_id, quality):
             and recorded.get("track_id") == track_id and recorded.get("quality") == quality)
 
 
+UNKNOWN_SIZE = ("Check: iBroadcast did not report the size of this file, so Tagcast could not "
+                "confirm that it is complete.")
+SAVED_NOTES = ("Fallback:", "Check:")
+
+
 def record_note(record):
-    """Only our saved fallback notice is a success note; other text never authorizes a move."""
+    """Only our own saved notices are success notes; other text never authorizes a move."""
     note = record.get("note")
-    return note if isinstance(note, str) and note.startswith("Fallback:") else ""
+    return note if isinstance(note, str) and note.startswith(SAVED_NOTES) else ""
 
 
 def _fetch_via_work(session, lib, out, rel, path, track_id, stop, on_progress, quality,
-                    verify, adopt_existing, work, locks, source="stream"):
+                    verify, work, locks, source="stream"):
     """Download into a local work folder, then move each complete, hashed file to out."""
     target = out / rel
     local_out = work_root(work, out)
@@ -818,14 +772,14 @@ def _fetch_via_work(session, lib, out, rel, path, track_id, stop, on_progress, q
         if recovered:
             return recovered
         result = _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress,
-                              quality, verify, adopt_existing, locks, source)
-        if result[0] == "skip" and (not result[2] or result[2].startswith("Fallback:")):
+                              quality, verify, locks, source)
+        if result[0] == "skip" and (not result[2] or result[2].startswith(SAVED_NOTES)):
             note = _discard_moved_copy(target, local, local_record, local_out)
             return "skip", 0, " ".join(n for n in (result[2], note) if n)
         return result
     state, nbytes, note = _fetch_track(session, lib, local_out, rel, path, track_id, stop,
                                        on_progress, quality, verify=verify, locks=locks, source=source)
-    if state == "skip" and note and not note.startswith(("Recovered:", "Fallback:")):
+    if state == "skip" and note and not note.startswith(("Recovered:", *SAVED_NOTES)):
         return "fail", 0, f"the copy in the work folder can't be moved: {note}"
     if state not in ("ok", "skip"):
         return state, nbytes, note
@@ -841,9 +795,29 @@ def _fetch_via_work(session, lib, out, rel, path, track_id, stop, on_progress, q
     except Fail as error:
         return "fail", 0, str(error)
     except OSError as error:
-        return "fail", 0, ("downloaded to the work folder, but moving it failed "
-                           f"({error.strerror or error}); it stays there and moves on the next run")
+        note = ("downloaded to the work folder, but moving it failed "
+                f"({error.strerror or error}); it stays there and moves on the next run")
+        if error.errno in UNWRITABLE_ERRORS:  # the next track would only fill the work folder
+            raise TerminalTransferError(note) from error
+        return "fail", 0, note
     return "ok", moved, saved_note or (note if state == "ok" else "")
+
+
+def publish(source, target):
+    """Give a finished file its name without ever replacing a file that appeared meanwhile."""
+    if os.name == "nt":
+        os.rename(source, target)  # refuses an existing target
+        return
+    try:
+        os.link(source, target)
+    except FileExistsError:
+        raise
+    except OSError:  # no hard links here, such as exFAT and some network shares
+        if os.path.lexists(target):
+            raise FileExistsError(errno.EEXIST, "another file appeared at the target") from None
+        os.replace(source, target)
+        return
+    os.unlink(source)
 
 
 def _move_to_output(local, local_record, target, local_out):
@@ -853,13 +827,20 @@ def _move_to_output(local, local_record, target, local_out):
         raise Fail("the copy in the work folder changed before it could be moved; it is kept there")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".ibfetch-move")
-    shutil.copyfile(str(local), str(temporary))
-    if temporary.stat().st_size != info.st_size:
-        raise OSError(errno.EIO, "the copied file has the wrong size")
-    if target.exists():
-        temporary.unlink()
-        raise Fail("another file appeared at the target during the move; both are kept")
-    os.replace(temporary, target)
+    try:
+        shutil.copyfile(str(local), str(temporary))
+        if temporary.stat().st_size != info.st_size:
+            raise OSError(errno.EIO, "the copied file has the wrong size")
+        try:
+            publish(temporary, target)
+        except FileExistsError:
+            raise Fail("another file appeared at the target during the move; both are kept") from None
+    except (OSError, Fail):
+        try:
+            temporary.unlink(missing_ok=True)  # only our own partial copy; the work folder keeps the track
+        except OSError:
+            pass
+        raise
     moved = target.stat()
     if moved.st_size != info.st_size:
         raise OSError(errno.EIO, "the moved file has the wrong size")
@@ -948,7 +929,7 @@ def _remove_local_copy(local, local_record, local_out):
 
 
 def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, quality,
-                 verify=False, adopt_existing=False, locks=None, source="stream"):
+                 verify=False, locks=None, source="stream"):
     """Download one file to out/rel, from the download service or by streaming.
 
     Returns (state, bytes, note) with state ok, skip, fail or stopped.
@@ -990,6 +971,8 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
             part_record.unlink()
 
     if final.exists():
+        if part.exists() and os.path.samefile(part, final):
+            part.unlink()  # interrupted while the finished file received its name
         record = read_object(record_path)
         recorded = record.get("identity")
         matching = matches(record)
@@ -1015,13 +998,8 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
             part_record.unlink()
             return "skip", 0, "Recovered: completed download receipt restored after interruption." + (
                 " " + record_note(pending) if record_note(pending) else "")
-        if adopt_existing and not unchanged:
-            if not save_record(file_digest(final), adopted=True, expected=info,
-                               note=record_note(record), provenance=recorded if matching else None):
-                return "skip", 0, "Modified: file changed during adoption; baseline left unchanged."
-            return "skip", 0, "Adopted: existing file accepted as a local baseline, not remotely verified."
         if not matching:
-            return "skip", 0, "Unverified: existing file preserved; use explicit adoption only if you trust it."
+            return "skip", 0, "Unverified: existing file was not downloaded by Tagcast; preserved."
         if verify:
             if record.get("sha256") != file_digest(final):
                 return "skip", 0, "Modified: checksum differs from the saved baseline; preserved."
@@ -1034,7 +1012,7 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
             cleanup_pending(record)
             return "skip", 0, record_note(record)
         if "mtime_ns" not in record:
-            return "skip", 0, "Unverified: older record needs full verification or explicit adoption; preserved."
+            return "skip", 0, "Unverified: older record needs full verification; preserved."
         return "skip", 0, "Modified: local size or modification time changed; preserved."
     final.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1070,7 +1048,10 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
         digest = checksum_for(length).hexdigest()
         write_private(part_record, json.dumps({"identity": identity, "completed": True,
                       "size": length, "sha256": digest, **({"note": note} if note else {})}).encode())
-        os.replace(part, final)
+        try:
+            publish(part, final)
+        except FileExistsError:
+            return "fail", 0, "another file appeared at the target during the download; both are kept"
         # Network shares may give the renamed file their own timestamp. The content was
         # hashed as it was written under this target's lock, so size and the final stat
         # are the baseline; reading the whole file again would only double the traffic.
@@ -1144,6 +1125,20 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
             if previous.get(key) and previous[key] != headers.get(header):
                 return "remote file identity changed or is unavailable; partial preserved, choose another folder to restart"
         return ""
+
+    def confirmed_size(length):
+        """Ask for the bytes after the ones received: a complete file has none left.
+
+        True or False when iBroadcast states the full size, None when it does not.
+        """
+        try:
+            with session.stream(path, track_id, lib.user_id, lib.expires, length) as response:
+                known = re.fullmatch(r"bytes (?:\*|\d+-\d+)/(\d+)", response.headers.get("Content-Range") or "")
+                return int(known.group(1)) == length if known and status_of(response) in (206, 416) else None
+        except NETWORK_ERRORS as error:
+            if isinstance(error, OSError) and error.errno is not None:
+                raise
+            return None
 
     for attempt in range(4):
         if stop.is_set():
@@ -1235,6 +1230,16 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
         if total and offset + received < total:
             note = "server returned only part of the remaining file"
             continue
+        if not total and response.headers.get("Transfer-Encoding", "").strip().lower() != "chunked":
+            # Without a length or chunks, a dropped connection looks like a complete file.
+            confirmed = confirmed_size(received) if received else None
+            if confirmed is False:
+                discard_part()
+                hashing["state"], hashing["length"] = None, 0
+                note = f"incomplete ({size(received)} received)"
+                continue
+            if confirmed is None:
+                return finish(" ".join(n for n in (fallback, UNKNOWN_SIZE) if n))
         return finish(fallback)
     if fallback:
         return "fail", 0, f"{service_note}; streaming also failed: {note}"
@@ -1244,18 +1249,19 @@ def _fetch_track(session, lib, out, rel, path, track_id, stop, on_progress, qual
 class Transfer:
     """Downloads a list of jobs with a few workers. snapshot() is safe to call from any thread."""
 
-    def __init__(self, session, lib, jobs, out, workers, on_item=None, quality="orig",
-                 verify=False, adopt_existing=False, prepare=None, total=None, valid=None,
+    def __init__(self, session, lib, jobs, out, workers, quality="orig",
+                 verify=False, valid=None,
                  locks=None, work=None, source="stream"):
         self.session, self.lib, self.jobs, self.out = session, lib, jobs, out
-        self.workers, self.on_item = workers, on_item
+        self.out_text = str(out.resolve())  # once: a sleeping network share must not delay snapshot()
+        self.workers = workers
         self.quality, self.source = quality, source
         self.locks, self.work = locks, work
-        self.verify, self.adopt_existing = verify, adopt_existing
-        self.prepare, self.valid = prepare, valid
+        self.verify = verify
+        self.valid = valid
         self.stop = threading.Event()
         self.lock = threading.Lock()
-        self.total, self.done = len(jobs) if total is None else total, 0
+        self.total, self.done = len(jobs), 0
         self.counts = {"ok": 0, "skip": 0, "fail": 0}
         self.bytes = 0        # size of the files finished this run
         self.moved = 0        # bytes received this run, for the speed
@@ -1281,7 +1287,7 @@ class Transfer:
             self.live[rel] = [0, 0]
         try:
             return fetch_track(self.session, self.lib, self.out, rel, path, track_id, self.stop,
-                               progress, self.quality, self.verify, self.adopt_existing,
+                               progress, self.quality, self.verify,
                                self.locks, self.work, self.source)
         except TransferStopped:
             return "stopped", 0, ""
@@ -1315,15 +1321,10 @@ class Transfer:
             if state == "ok" and note:
                 self.notes.append({"name": str(rel), "note": note})
             self.recent.appendleft({"name": str(rel), "state": state, "bytes": nbytes, "note": note})
-            done = self.done
-        if self.on_item:
-            self.on_item(done, self.total, state, rel, nbytes, note)
 
     def run(self):
         self.state, self.started = "planning", time.time()
         try:
-            if self.prepare:
-                self.jobs = self.prepare(self.stop)
             if self.valid and not self.valid():
                 self.stop.set()
             if self.stop.is_set():
@@ -1372,12 +1373,19 @@ class Transfer:
             return {
                 "state": self.state, "total": self.total, "done": self.done, **self.counts,
                 "bytes": self.bytes + sum(r for r, _ in self.live.values()), "speed": speed,
-                "elapsed": elapsed, "eta": eta, "out": str(self.out.resolve()),
+                "elapsed": elapsed, "eta": eta, "out": self.out_text,
                 "active": [{"name": str(k), "received": v[0], "expected": v[1]} for k, v in self.live.items()],
                 "recent": list(self.recent)[:12], "failures": self.failures[-200:],
                 "existing": self.existing[-200:], "existing_count": len(self.existing),
                 "notes": self.notes[-200:], "notes_count": len(self.notes), "source": self.source,
             }
+
+
+def _picked_folder(value):
+    """Pickers may end a folder with a separator; only a drive or file-system root needs it."""
+    value = value.strip()
+    folder = value.rstrip("/\\")
+    return folder if folder and not folder.endswith(":") else value
 
 
 def choose_folder(start, cancel=None):
@@ -1387,7 +1395,9 @@ def choose_folder(start, cancel=None):
         script = f'POSIX path of (choose folder with prompt "{prompt}")'
         command = ["osascript", "-e", script]
     elif os.name == "nt":
-        ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+        # Windows PowerShell otherwise writes the path in the old console code page.
+        ps = ("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {};"
+              "Add-Type -AssemblyName System.Windows.Forms;"
               "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
               f"$d.Description = '{prompt}'; $d.SelectedPath = $env:IBFETCH_START;"
               "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }")
@@ -1400,7 +1410,7 @@ def choose_folder(start, cancel=None):
         return None
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   env={**os.environ, "IBFETCH_START": start})
+                                   encoding="utf-8", env={**os.environ, "IBFETCH_START": start})
         deadline = time.monotonic() + 900
         while True:
             if (cancel is not None and cancel.is_set()) or time.monotonic() >= deadline:
@@ -1413,8 +1423,8 @@ def choose_folder(start, cancel=None):
                 return ""
             try:
                 stdout, _ = process.communicate(timeout=.1)
-                return stdout.strip().rstrip("/\\") if process.returncode == 0 else ""
+                return _picked_folder(stdout) if process.returncode == 0 else ""
             except subprocess.TimeoutExpired:
                 continue
-    except (OSError, subprocess.SubprocessError):
-        return None
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return None  # the folder can still be typed

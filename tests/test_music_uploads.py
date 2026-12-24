@@ -75,6 +75,205 @@ class MusicUploadsTests(unittest.TestCase):
         self.uploads.start(self.body(review=view["review"]))
         self.wait(lambda: self.uploads.job.state not in {"ready", "running", "paused"})
 
+    def match_library(self, *, new=False, old=True, revision="v1", other=None):
+        tracks = {}
+        row = dict(title="Opening", artist_id=10, album_id=21, year=2020, length=201,
+                   track=1, type="audio/mpeg", uploaded_on="2020-05-04", trashed=False)
+        if old:
+            tracks[100] = row
+        if new:
+            tracks[1] = dict(row, type="audio/flac", uploaded_on="2025-11-02")
+        if other:
+            tracks[101] = dict(row, **other)
+        self.studio.library = Library({"library": {
+            "tracks": tracks, "artists": {10: {"name": "Rosa"}},
+            "albums": {21: {"name": "Tides", "artist_id": 10, "disc": 1, "tracks": list(tracks)}}},
+            "status": {"lastmodified": revision}, "combine_sets": False})
+        return self.studio.library
+
+    def prepare_match(self, **changes):
+        local = dict(title="Opening", artist="Rosa", album="Tides", albumartist="Rosa",
+                     track=1, disc=1, year="2020", duration=201, format="FLAC")
+        local.update(changes)
+        with patch("tagcast.upload_check.review_tags", return_value=local):
+            return self.prepare()
+
+    def choose(self, view, choice="replace", **extra):
+        return self.uploads.choose(self.body(review=view["review"], choice=choice,
+                                              **{"page": 0, "indices": [0], **extra}))
+
+    def test_compare_skips_match_by_default_and_rotates_bound_choices(self):
+        self.match_library()
+        view = self.prepare_match()
+        self.assertEqual(view["summary"]["counts"], {"kept": 1})
+        self.assertEqual(view["summary"]["bytes_to_send"], 0)
+        self.assertEqual(view["items"][0]["comparison"]["advice"], "upgrade")
+        self.assertEqual(view["items"][0]["comparison"]["candidates"][0]["format"], "MP3")
+        with self.assertRaises(LibraryError):
+            self.uploads.start(self.body(review=view["review"]))
+        for invalid in ({"indices": [0, 0]}, {"page": 1}, {"indices": [True]}, {"indices": [-1]}):
+            with self.assertRaises(LibraryError):
+                self.choose(view, **invalid)
+        chosen = self.choose(view)
+        self.assertNotEqual(view["review"], chosen["review"])
+        self.assertEqual(chosen["summary"]["counts"], {"new": 1})
+        self.assertGreater(chosen["summary"]["bytes_to_send"], 0)
+        self.assertEqual(chosen["replacements"], 1)
+        with self.assertRaises(ConflictError):
+            self.uploads.start(self.body(review=view["review"]))
+        kept = self.choose(chosen, "keep")
+        self.assertEqual(kept["items"][0]["status"], "kept")
+        self.assertEqual(self.sent, [])
+        self.match_library()
+        with self.assertRaises(ConflictError):
+            self.choose(kept)
+
+    def test_manual_comparisons_and_downgrade_do_not_receive_upgrade_advice(self):
+        for changes, reason in (({"duration": 204}, "duration"), ({"year": "2021"}, "different"),
+                                ({"disc": 2}, "disc"), ({"duration": None}, "incomplete"),
+                                ({"format": "WAV"}, "format"), ({"title": "Opening (Live)"}, "different")):
+            self.match_library()
+            view = self.prepare_match(**changes)
+            match = view["items"][0]["comparison"]
+            self.assertEqual((match["advice"], match["reason"]), ("manual", reason))
+            with self.assertRaises(LibraryError):
+                self.choose(view)
+            self.assertEqual(self.choose(view, "send")["summary"]["counts"], {"new": 1})
+        self.match_library(other={"title": "Opening"})
+        self.assertEqual(self.prepare_match()["items"][0]["comparison"]["reason"], "multiple")
+        self.match_library(new=True, old=False)
+        self.assertEqual(self.prepare_match(format="MP3")["items"][0]["comparison"]["advice"], "downgrade")
+        self.assertEqual(self.prepare_match()["items"][0]["comparison"]["advice"], "same")
+        self.assertEqual(self.prepare_match(disc=2, title="Another")["comparisons"], 0)
+        self.assertEqual(self.prepare_match(album="Tides (Deluxe)")["comparisons"], 0)
+        self.assertEqual(self.sent, [])
+
+    def test_exact_hash_precedes_matches_and_changed_remote_revision_prevents_send(self):
+        self.match_library()
+        chosen = self.file()
+        self.service.remote_md5s.return_value = frozenset([engine.file_md5(chosen)])
+        view = self.prepare_match()
+        self.assertEqual(view["summary"]["counts"], {"uploaded": 1})
+        self.assertNotIn("comparison", view["items"][0])
+        with self.assertRaises(LibraryError):
+            self.choose(view)
+        self.service.remote_md5s.return_value = frozenset()
+        self.studio._remote_state.side_effect = None
+        self.studio._remote_state.return_value = ("changed", "test-user")
+        self.upload_review(self.choose(self.prepare_match()))
+        self.assertEqual(self.uploads.job.state, "failed")
+        self.assertEqual(self.sent, [])
+        self.assertIsNone(self.uploads.review)
+
+    def test_preparation_does_not_use_known_stale_library_for_no_match(self):
+        self.match_library()
+        self.studio.client._jsonrequest.return_value["status"] = {"lastmodified": "newer"}
+        self.uploads.prepare(self.body(paths=[str(self.file())]))
+        self.wait(lambda: not self.uploads.preparing)
+        self.assertIn("Reload the library", self.uploads.error)
+        self.assertEqual(self.uploads.view("upload-session")["error_code"], "uploads.stale")
+        self.assertIsNone(self.uploads.review)
+        self.service.remote_md5s.assert_not_called()
+
+    def test_combined_discs_and_different_local_versions_are_not_confused(self):
+        library = self.match_library(other={"title": "Second", "track": 201})
+        library.tracks.rows[100]["track"] = 101
+        library.combine_sets = True
+        view = self.prepare_match(disc=2, title="Second", duration=199)
+        match = view["items"][0]["comparison"]
+        self.assertEqual(match["advice"], "upgrade")
+        self.assertEqual(match["candidates"][0]["id"], "101")
+        self.assertEqual(match["candidates"][0]["disc"], 2)
+        with patch("tagcast.upload_check.review_tags", side_effect=lambda *args: dict(match["local"])):
+            view = self.prepare([self.file(), self.file("two.flac", b"second version")])
+        self.assertEqual([r["comparison"]["reason"] for r in view["items"]], ["multiple", "multiple"])
+        self.assertEqual(view["summary"]["counts"], {"kept": 2})
+        with self.assertRaises(LibraryError):
+            self.choose(view, "send", indices=[0, 1])
+
+    def test_album_check_and_prepare_share_real_flac_tags_without_early_network_calls(self):
+        from test_upload_check import flac
+
+        self.match_library()
+        tags = dict(title="Opening", artist="Rosa", album="Tides", albumartist="Rosa",
+                    tracknumber=1, discnumber=1, date="2020", genre="Jazz")
+        chosen = self.file(data=flac(tags, []))
+        report = self.uploads.check(self.body(paths=[str(chosen)], check="test"))
+        match = report["albums"][0]["discs"][0]["tracks"][0]["comparison"]
+        self.assertEqual(match["reason"], "incomplete")  # no duration in this tag-only fixture
+        self.assertEqual(match["candidates"][0]["format"], "MP3")
+        self.studio.client._jsonrequest.assert_not_called()
+        self.service.remote_md5s.assert_not_called()
+        view = self.prepare([chosen])
+        self.assertEqual(view["items"][0]["comparison"], dict(match, choice="keep", index=0))
+        self.assertNotIn(str(self.root), json.dumps(view))
+
+    def send_upgrade(self):
+        self.match_library()
+        chosen = self.choose(self.prepare_match())
+        self.studio._remote_state.side_effect = None
+        self.studio._remote_state.return_value = ("v1", "test-user")
+        self.service.remote_md5s.side_effect = [frozenset(), frozenset([self.uploads.items[0].md5])]
+        self.upload_review(chosen)
+        self.assertEqual(self.sent, ["music/one.flac"])
+        self.assertEqual(self.uploads.job.state, "done")
+        self.assertTrue(self.uploads.items[0].verified)
+
+    def test_receipt_requires_verified_new_id_and_no_automatic_trash(self):
+        self.send_upgrade()
+
+        def outcome():
+            return self.uploads.view("upload-session")["items"][0]["comparison"]["outcome"]
+
+        self.assertEqual(outcome(), "waiting")
+        self.match_library(new=True, revision="v2")
+        self.assertEqual(outcome(), "both")
+        self.uploads.items[0].verified = False
+        self.assertEqual(outcome(), "unconfirmed")
+        with self.assertRaises(ConflictError):
+            self.uploads.review_copies(self.body(album="21", track="100"))
+        self.uploads.items[0].verified = True
+        self.match_library(new=True, old=False, revision="v3")
+        self.assertEqual(outcome(), "replaced")
+        self.uploads.items[0].track_id = ""
+        self.assertEqual(outcome(), "unconfirmed")
+        self.assertFalse(any(c.args[0] == "trash" for c in self.studio.client._jsonrequest.call_args_list))
+
+    def test_old_copy_trash_rechecks_both_rows_and_consumes_review_once(self):
+        self.send_upgrade()
+        self.match_library(new=True, revision="v2")
+        calls = self.studio.client._jsonrequest
+        calls.reset_mock()
+
+        def approval():
+            review = self.uploads.review_copies(self.body(album="21", track="100"))
+            self.assertEqual(review["old"], ["100"])
+            self.assertEqual(review["new"], ["1"])
+            return self.body(upload_review=review["token"],
+                             tracks=[{"id": "100", "album_id": "21", "title": "Opening"}])
+
+        body = approval()
+        with self.assertRaises(ConflictError):
+            self.studio.trash_tracks({**body, "tracks": [{"id": "1", "album_id": "21", "title": "Opening"}]})
+        self.studio._current.side_effect = lambda client, refresh: (self.match_library(), "download")
+        with self.assertRaises(ConflictError):
+            self.studio.trash_tracks(body)
+        calls.assert_not_called()
+        self.match_library(new=True)
+        self.studio._current.side_effect = lambda client, refresh: (self.match_library(new=True), "download")
+        with self.assertRaises(ConflictError):
+            self.studio.trash_tracks(body)
+        body = approval()
+        with patch.object(self.studio, "_check_later", return_value="job") as readback:
+            self.studio.trash_tracks(body)
+            check = readback.call_args.args[2]
+            self.assertEqual(check(self.match_library(new=True, old=False))[0]["status"], "saved")
+            self.assertEqual(check(self.match_library(new=False, old=False))[0]["status"], "unverified")
+        self.studio._current.assert_called_with(self.studio.client, refresh=True)
+        calls.assert_called_once_with("trash", tracks=[100])
+        with self.assertRaises(ConflictError):
+            self.studio.trash_tracks(body)
+
     def test_accepted_but_unlisted_upload_is_not_new_in_a_later_review(self):
         chosen = self.file()
         self.upload_review(self.prepare([chosen]))
@@ -326,6 +525,8 @@ class MusicUploadsTests(unittest.TestCase):
             self.studio.client.token_set.scope = scope
             with self.assertRaises(LibraryError):
                 self.uploads.prepare({"paths": [str(self.file())], "session": session})
+            with self.assertRaises(LibraryError):
+                self.uploads.check({"paths": [str(self.file())], "session": session, "check": "a"})
         self.studio.client._jsonrequest.assert_not_called()
         self.service.remote_md5s.assert_not_called()
 
@@ -335,6 +536,75 @@ class MusicUploadsTests(unittest.TestCase):
         self.studio.client._jsonrequest.assert_not_called()
         self.service.remote_md5s.assert_not_called()
         self.assertEqual(self.sent, [])
+
+    def test_optional_check_sends_nothing_cannot_start_and_does_not_affect_preparation(self):
+        chosen = self.file()
+        body = self.body(paths=[str(chosen)], check="current")
+        self.uploads.view("upload-session")
+        self.uploads.recent["existing"] = engine.UNCERTAIN
+        report = self.uploads.check(body)
+        self.assertEqual(report["files"], 1)
+        self.assertNotIn(str(self.root), json.dumps(report))
+        self.assertEqual(self.uploads.recent, {"existing": engine.UNCERTAIN})
+        self.assertEqual(self.uploads.view("upload-session")["items"], [])
+        self.assertFalse((self.studio.home / engine.HASH_FILE).exists())
+        self.assertEqual(chosen.read_bytes(), b"synthetic-audio")
+        with self.assertRaises(ConflictError):
+            self.uploads.start(self.body(review="current"))
+        self.studio.client._jsonrequest.assert_not_called()
+        self.service.remote_md5s.assert_not_called()
+        self.service.upload.assert_not_called()
+        view = self.prepare([chosen])
+        with self.assertRaises(ConflictError):
+            self.uploads.check(body)
+        self.assertEqual(self.uploads.view("upload-session")["review"], view["review"])
+
+    def test_check_rejects_late_reports_on_stop_library_change_and_disconnect(self):
+        body = self.body(paths=[str(self.file())], check="current")
+        for action in ("cancel", "reload", "disconnect"):
+            entered, release = threading.Event(), threading.Event()
+            def blocked(paths, stop, current, limit):
+                entered.set()
+                release.wait(3)
+                return {"albums": ["late"]}
+
+            outcomes = []
+            def run():
+                try:
+                    outcomes.append(self.uploads.check(body))
+                except ConflictError:
+                    outcomes.append("stopped")
+
+            with patch("tagcast.music_uploads.upload_check.inspect", side_effect=blocked):
+                thread = threading.Thread(target=run)
+                thread.start()
+                try:
+                    self.assertTrue(entered.wait(2))
+                    self.assertTrue(self.studio.lock.acquire(timeout=1))
+                    self.studio.lock.release()
+                    self.uploads.cancel_check(self.body(check="previous"))
+                    self.assertFalse(self.uploads.checking[1].is_set())
+                    with self.assertRaises(ConflictError):
+                        self.uploads.prepare(body)
+                    if action == "cancel":
+                        self.uploads.cancel_check(body)
+                        self.assertTrue(self.uploads.checking[1].is_set())
+                    elif action == "reload":
+                        self.studio.library = object()
+                    else:
+                        self.uploads.close()
+                finally:
+                    release.set()
+                    thread.join(3)
+            self.assertEqual(outcomes, ["stopped"])
+            self.assertIsNone(self.uploads.checking)
+        self.studio.client._jsonrequest.assert_not_called()
+
+    def test_invalid_check_paths_are_rejected_without_leaking_absolute_paths(self):
+        for paths in ([], ["relative"], [str(self.root / "absent")], [str(self.root)] * 101):
+            with self.assertRaises(LibraryError) as raised:
+                self.uploads.check(self.body(paths=paths, check="a"))
+            self.assertNotIn(str(self.root), str(raised.exception))
 
     def test_prepare_reads_only_chosen_files_and_never_uploads(self):
         chosen = self.file()
@@ -525,13 +795,20 @@ class MusicUploadsTests(unittest.TestCase):
         worker.start()
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
         try:
-            body = json.dumps(self.body(paths=[str(self.file())]))
+            body = json.dumps(self.body(paths=[str(self.file())], check="test"))
             for headers in ({}, {"X-Tagcast": "1", "Host": "foreign.example"}):
-                connection.request("POST", "/api/uploads/prepare", body,
-                                   {"Content-Type": "application/json", **headers})
-                response = connection.getresponse()
-                self.assertEqual(response.status, 403)
-                response.read()
+                for action in ("check", "cancel-check", "prepare"):
+                    connection.request("POST", f"/api/uploads/{action}", body,
+                                       {"Content-Type": "application/json", **headers})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 403)
+                    response.read()
+            connection.request("POST", "/api/uploads/check", body,
+                               {"Content-Type": "application/json", "X-Tagcast": "1"})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["files"], 1)
+            self.studio.client._jsonrequest.assert_not_called()
             self.service.remote_md5s.assert_not_called()
             connection.request("GET", "/api/uploads?session=upload-session&page=0",
                                headers={"Sec-Fetch-Site": "cross-site"})

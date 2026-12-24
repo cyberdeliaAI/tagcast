@@ -58,7 +58,7 @@ are listed below, followed by the library operation and history parameter.
 | Library server (`library`) | Supported | Tracks, albums, artists, tags and selected playlist fields; caching and compact browser summaries. |
 | `history` request parameter | Partial, opt-in | Reports a play after more than ten seconds of actual listening. Does not report skips or send Last.fm scrobbles. |
 
-Code: [client.py](../src/tagcast/client.py),
+Code: [client.py](../src/tagcast/client.py), [transport.py](../src/tagcast/transport.py),
 [collections.py](../src/tagcast/collections.py), [tags.py](../src/tagcast/tags.py),
 [library.py](../src/tagcast/library.py).
 
@@ -158,7 +158,7 @@ data, but these are not complete publicly specified API contracts.
 Sources: [Editing your library](https://help.ibroadcast.com/editing-library),
 the [official library editor](https://media.ibroadcast.com/js/iBroadcastLibraryEditor.js)
 and [official UI](https://media.ibroadcast.com/js/iBroadcastUI.js).
-Code: [library.py](../src/tagcast/library.py), [client.py](../src/tagcast/client.py),
+Code: [library.py](../src/tagcast/library.py), [client.py](../src/tagcast/client.py), [transport.py](../src/tagcast/transport.py),
 [cleanup.py](../src/tagcast/cleanup.py), [artwork.py](../src/tagcast/artwork.py).
 
 ### Other observed official-client requests that Tagcast does not implement
@@ -328,7 +328,7 @@ Before changing this contract, separately authorized disposable-account checks
 must compare the receipt with a fresh library download for incoming overlap,
 existing repeated positions (with and without overlap), repeated incoming new IDs
 and an empty append. The exact cases and remaining risk are in the
-[data-integrity remediation record](audits/data-integrity-remediation-2026-11-10.md#f2-02--unresolved-contract-production-semantics-unchanged).
+[data-integrity remediation record](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/data-integrity-remediation-2026-11-10.md#f2-02--unresolved-contract-production-semantics-unchanged).
 No real-account writes were performed for this audit remediation.
 
 ## Development follow-up: emptying Trash (2026-11-17)

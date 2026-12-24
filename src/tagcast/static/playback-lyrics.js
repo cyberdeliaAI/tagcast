@@ -186,7 +186,6 @@ function syncListeningLyricsFollow() {
   box.checked = playbackLyricsView.following;
   box.disabled = !playbackLyricsView.data?.timed;
   $(".listening-follow").hidden = box.disabled || !playbackLyricsVisible();
-  $("#visual-lyrics-follow").hidden = true;
 }
 
 function renderPlaybackLyrics() {
@@ -210,7 +209,7 @@ function renderPlaybackLyrics() {
   view.lineNodes = []; view.wordNodes = []; view.highlighted.clear(); view.hasWords = false;
   $("#visual-lyrics-lines").innerHTML = "";
   $("#visual-lyrics-source").textContent = "";
-  $("#visual-lyrics-follow").hidden = true; $("#visual-lyrics-retry").hidden = true;
+  $("#visual-lyrics-retry").hidden = true;
   setPlaybackLyricsNotice({checking: true});
   syncListeningLyricsFollow();
   void loadPlaybackLyrics(selection, entry, view.request, state.details);
@@ -319,9 +318,6 @@ $("#visual-player-lyrics-toggle").addEventListener("click", () => {
   playbackLyricsView.open = !playbackLyricsView.open;
   if (!playbackLyricsView.open) suspendPlaybackLyrics();
   renderPlaybackLyrics();
-});
-$("#visual-lyrics-follow").addEventListener("click", () => {
-  playbackLyricsView.following = true; syncListeningLyricsFollow(); syncPlaybackLyrics(true);
 });
 $("#listening-lyrics-follow").addEventListener("change", () => {
   if (!playbackLyricsView.data?.timed) { syncListeningLyricsFollow(); return; }

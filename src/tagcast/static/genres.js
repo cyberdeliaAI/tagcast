@@ -80,6 +80,12 @@ function commitTyped(el) {
   input.value = "";
 }
 
+// A preview includes text still being typed without replacing it with chips.
+function draftGenres(el, commit) {
+  if (commit) { commitTyped(el); return getGenres(el); }
+  return addGenres(getGenres(el), el.querySelector("input").value, el.dataset.noun === "composer" ? 1000 : 200);
+}
+
 function genreValidation(el, message) {
   const error = el.querySelector("[data-genre-error]"), input = el.querySelector("input");
   if (error) error.textContent = message;

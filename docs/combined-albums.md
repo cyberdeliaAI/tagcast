@@ -54,7 +54,7 @@ for full album editing. It uses the existing library/status response and makes n
 account requests. Dismissal is local to the browser/profile and the existing opaque account
 namespace. Observing the setting off with a separate library resets that dismissal. Demo,
 disconnected and loading states do not show the advice. Hiding either banner does not hide
-save-time warnings or bypass write guards. Settings → Interface also keeps a short,
+save-time warnings or bypass write guards. Settings → Library & editing also keeps a short,
 read-only explanation of the recommendation, Tagcast's separate-disc grouping and the
 remaining iBroadcast editing restriction, even after the banner is dismissed. It directs
 users to change the preference in iBroadcast and reload Tagcast; there is no local switch

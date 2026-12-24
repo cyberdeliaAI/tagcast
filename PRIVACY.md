@@ -58,13 +58,19 @@ Three additional features are **off by default**:
   after enabling and approving the additional OAuth permissions, explicitly
   connecting through Devices exchanges queue and playback state with iBroadcast's
   queue service. Disable and save to stop using this feature.
-- **Settings → Data & exports → Music uploads:** after enabling, saving and
-  approving the additional `user.upload` permission, preparation reads only your
-  chosen local paths and checks supported formats and your account's uploaded-file
-  MD5 list. Preparation sends no audio. **Start uploads** sends the reviewed audio
+- **Settings → Data & files → Music uploads:** after enabling, saving and
+  approving the additional `user.upload` permission, you can optionally use
+  **Check albums**. It reads tags and images from your selection on this computer.
+  The local report stays in memory and makes no requests to iBroadcast.
+  **Prepare & review** reads your chosen paths, compares tags with your loaded
+  library and checks supported formats and your account's uploaded-file MD5 list.
+  Matches and choices stay in memory. Preparation sends no audio.
+  **Start uploads** sends the reviewed audio
   files and relative folder/filename labels to iBroadcast's upload service. A local
   hash index stores paths and file identities in the private Tagcast settings
-  directory. Disable and save to stop the task. No folder watching, local file
+  directory. iBroadcast's duplicate settings can make earlier copies unavailable
+  after upload. Tagcast only moves an old copy to the trash after a separate
+  review and confirmation. Disable and save to stop the task. No folder watching, local file
   changes or automatic library deletions are performed. See
   [Music uploads](docs/music-uploads.md) for stopping and uncertain outcomes.
 

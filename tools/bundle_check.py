@@ -65,7 +65,7 @@ def run(args):
                              "tagcast-mark.svg", "tagcast-icon.png", "ibroadcast-dark-compact-powered.svg",
                              "ibroadcast-light-compact-powered.svg", "1001-albums.json",
                              "1001-album-notes.json", "1001-album-notes-LICENSE.txt",
-                             "worklets/sound-worklet.js"]:
+                             "worklets/sound-worklet.js", "worklets/library-compare.js"]:
                     data, mime = get("/" + name)
                     if not data or (name.endswith(".js") and mime != "text/javascript"):
                         raise RuntimeError(f"The bundled static file is not served correctly: {name}")

@@ -16,12 +16,17 @@ in both iBroadcast and Tagcast. This does not establish every error/recovery beh
    does not upload music or reset preferences. After approval the button is hidden
    and Settings confirms that permission is approved.
 3. Open **Uploads** in the sidebar. In Electron, choose files or a folder with the
-   native picker; **File and folder paths** can also be expanded for manual entry.
+   native picker or drop files or multiple album folders onto the drop area.
+   **File and folder paths** can also be expanded for manual entry.
    In browser mode, enter complete paths on the computer running Tagcast, one per
    line. A folder includes its non-hidden subfolders.
+   Optionally choose **Check albums** to inspect tags, artwork and disc numbering
+   locally. Close the report to keep the selection or run the check again after
+   correcting files in your own tag editor.
 4. Choose **Prepare & review**. Tagcast reads only your selection, gets the supported
-   formats and current remote MD5 list, and shows new, already uploaded, duplicate
-   or unreadable files. This does not send audio. Up to 100 chosen paths and 1,000
+   formats and current remote MD5 list, and compares eligible tracks against the
+   loaded library. Review the [matches and replacement choices](#comparing-copies)
+   before starting. This does not send audio. Up to 100 chosen paths and 1,000
    discovered files are accepted per review, with at most 1.5 GB per file.
 5. Review the filenames and choose **Start uploads**. Only files marked **Ready to
    upload** are sent, one at a time. The reviewed selection stays locked until you
@@ -64,9 +69,84 @@ files are **Not sent**. Freeing storage never resumes the job automatically;
 prepare and review a new selection explicitly. Ordinary file refusals still affect
 only their own file.
 
-Uploaded copies use the original local files and embedded metadata. Tagcast does
-not retag, move, delete or adopt your local music. Byte-identical files are skipped;
-changing tags changes the MD5, so this is not audio-level duplicate detection.
+Uploaded copies use the original local files and embedded metadata. Local music files
+stay untouched. Changing tags changes the MD5, even if the recording sounds identical.
+
+### Comparing copies
+
+**Check albums** shows possible matches from the library already in memory. Open
+a track to compare the two versions. **Prepare & review** checks again, even if
+you skipped album inspection. Identical files, repeats in the selection and previous
+uncertain outcomes keep their existing upload safeguards.
+
+- **Keep existing** is the default for possible matches. It skips that local file.
+- **Replace with local FLAC** includes the file in the reviewed upload. FLAC is a
+  good upgrade from MP3 when the source was lossless. Converting an MP3 to FLAC
+  cannot restore lost detail. Tagcast does not listen to or compare audio samples.
+- **Select suggested FLAC upgrades on this page** selects only the unambiguous
+  MP3-to-FLAC suggestions on the visible page. Adjust any track or choose **Keep
+  all matches on this page**. Other pages keep their choices.
+- **Upload anyway** is available for uncertain matches. Compare versions first.
+  This choice carries the same risk of automatic replacement and offers no
+  assisted removal of the earlier copy.
+
+Tagcast compares active tracks using the album and track titles, artist, album
+artist, track number, disc and duration. It keeps version labels and uses the
+library's disc decoding for combined sets. Conflicting years, a duration difference
+over two seconds, missing key details, ambiguous matches and incomparable formats
+require manual comparison. Different spellings, missing tags or edits in iBroadcast
+can hide a match. The local comparison cannot predict every provider decision.
+
+**Replace** is an upload followed by verification. The account's
+[iBroadcast Duplicate Checks](https://play.ibroadcast.com/) can move an earlier
+copy to Unavailable Files during processing. See also the
+[iBroadcast upload guide](https://help.ibroadcast.com/uploading-music).
+Tagcast leaves those settings alone. A new copy may have a different track ID.
+Do not assume playlists, ratings, play counts or edits will transfer.
+
+After processing, choose **Reload library**. If the confirmed upload is present
+and the old track is gone, the result shows that replacement was verified. If
+both are still active, **Review old copies on this album** opens the normal
+album trash confirmation for the verified old copies you chose to replace.
+Cancel to leave them in place. Check the results before choosing **New upload**,
+which clears the in-memory comparison. Restarting Tagcast also clears it.
+No automatic trash operation or permanent deletion is performed by Tagcast.
+
+### Optional album check
+
+Selecting files or dropping folders only updates the path list. **Check albums**
+reads the selection once. Choose an album, expand a track to inspect the tags and
+relative filename, or use the image selector and click the cover to enlarge it.
+The image number in a track's details refers to that selector. Separate images in
+selected folders, including common artwork subfolders, are labelled separately.
+Choosing individual audio files does not grant access to neighbouring artwork.
+
+The check groups albums by folder, keeping separate editions apart. It recognises
+disc folders such as `CD1` and `Disc 02`. A folder number is a display hint when a
+disc tag is missing. A conflicting embedded disc number takes precedence. Track
+numbering starts independently on each disc. Missing positions can also indicate
+a partial selection. Matching artist, title, album and track number on different
+discs is a reason to compare the versions, never a reason to omit either file.
+Tracks with different artists are normal on a compilation.
+
+The report is advisory. It never writes tags, starts the upload review timer,
+creates a hash index, calls a provider, changes the selection or approves a file.
+Changing the selection, closing the report, leaving Uploads or preparing a review
+discards it. **Prepare & review** always checks the current files, supported types
+and remote MD5 membership independently.
+
+The local reader supports FLAC, MP3, M4A, Ogg, Opus, WAV, AIFF and WMA among
+other formats. Its format list is independent of iBroadcast. A file the reader
+cannot inspect can still be prepared. The check accepts 1,000 audio files and
+1,000 images. Reads are bounded per file. JPEG, PNG, GIF and WebP previews are
+limited to 15 MiB per image and 24 MiB of distinct image data per report.
+Embedded images are compared byte for byte, so two encodings can look identical.
+
+The Python reader in `src/tagcast/_vendor/tinytag.py` comes from TinyTag 2.1.2
+(`tinytag-2.1.2-py3-none-any.whl`, SHA-256
+`1a6b7b19c59ac4846b2446ec7a85cfaa17fbee6970592eaa5926702c261bad69`).
+Only a Ruff directive was added. The MIT notice is included alongside the reader
+and in the native build licenses. No extra installation step is required.
 
 ### Privacy and lifetime
 
@@ -215,6 +295,21 @@ and no second upload. See [urllib3's independent report](https://github.com/urll
   late preparation cannot publish into another session. Review also captures the
   loaded library identity and a monotonic expiry. Start consumes its server-side
   random review token before the worker can send audio.
+- Local inspection uses `POST /api/uploads/check` with paths, session and a check
+  ID. `POST /api/uploads/cancel-check` only stops the matching check. The bounded
+  report is returned once and never included in status polling.
+- `upload_comparison.py` compares local tags with the loaded snapshot. The
+  account's normal status response can reject a known stale snapshot. A reviewed
+  match defaults to `kept`. Only `POST /api/uploads/choose` can include one in
+  the plan. Choices are indexed on the current page and rotate the review token
+  without extending its deadline. Before sending any selected match, the job
+  checks the library revision, owner and combine setting after its MD5 check.
+- `POST /api/uploads/review-copies` prepares a single-use review for up to 500
+  old tracks on one album. A new track ID from a successful upload, verified
+  MD5 membership, a reloaded library and matching old and new metadata are required.
+  The existing `/api/trash` action consumes this approval, downloads a fresh
+  library and rechecks both copies before sending. Read-back verifies that the
+  new copy remains and the reviewed old copy is no longer active.
 - API: `GET /api/uploads?session=…&page=…`; explicit POST actions `prepare` (paths),
   `start` (review token), `pause`, `resume`, `stop`, `clear` (all session-bound).
   The existing Host, GET Fetch Metadata and POST `X-Tagcast` guards remain intact.
@@ -230,7 +325,7 @@ and no second upload. See [urllib3's independent report](https://github.com/urll
 - `electron/upload-picker.cjs` accepts only `files` or `folder` from the trusted
   main frame. It does not expose arbitrary dialog options, file reads or general
   IPC. Cancellation, reload, remote frames and stale picker results are rejected.
-- Tests: `tests/test_uploads.py` (reviewed engine), `tests/test_music_uploads.py`
+- Tests: `tests/test_upload_check.py` (album inspection), `tests/test_uploads.py` (reviewed engine), `tests/test_music_uploads.py`
   (integration and API guards), frontend regression cases in `frontend.test.cjs`,
   and `electron/tests/upload-picker.test.cjs`. Real browser checks use a separate
   synthetic service that cannot contact iBroadcast.

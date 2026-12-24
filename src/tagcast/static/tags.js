@@ -14,8 +14,7 @@ function resetTags() {
 }
 
 function tagCurrent(request) {
-  return request === tagDraft.request && tagDraft.details === state.details
-    && tagDraft.session === state.connection.playback_session && live();
+  return request === tagDraft.request && ownerCurrent(tagDraft) && live();
 }
 
 function tagLinks(tags) {
@@ -29,7 +28,7 @@ function albumTagChips(album) {
     const row = tags.get(tag.id) || {...tag, count: 0}; row.count += 1; tags.set(tag.id, row);
   }
   return [...tags.values()].map(tag => `<span class="album-tag-chip">${tagLinks([tag])}${tag.count < album.tracks.length ? `<small class="muted" title="${TagcastI18n.html("tags.album.assignedTitle", {assigned: tag.count, count: album.tracks.length})}">${TagcastI18n.html("tags.album.assigned", {assigned: tag.count, count: album.tracks.length})}</small>` : ""}</span>`).join("")
-    + `<button type="button" class="album-tag-add" data-album-tags="${escapeHtml(album.id)}" aria-label="${TagcastI18n.html("tags.album.manage")}" ${album.tags_loaded === false ? `title="${TagcastI18n.html("tags.album.load")}"` : ""}>${TagcastI18n.html("tags.album.add")}</button>`;
+    + `<button type="button" class="album-tag-add" data-album-tags="${escapeHtml(album.id)}" title="${TagcastI18n.html(album.tags_loaded === false ? "tags.album.load" : "tags.album.manage")}">${TagcastI18n.html("tags.album.add")}</button>`;
 }
 
 function trackTagControls(album, track) {
@@ -40,7 +39,7 @@ function trackTagControls(album, track) {
 function beginTagDialog(action, origin = null) {
   const view = tagDraft;
   view.request += 1; view.listRequest += 1; clearTimeout(tagSearchTimer);
-  Object.assign(view, {details: state.details, session: state.connection.playback_session, action,
+  Object.assign(view, {...libraryOwner(), action,
     target: null, selection: null, origin, tag: null, body: null, rows: [], changes: new Map(), query: "", offset: 0, total: 0, restore: true});
   if (!$("#tag-dialog").open) {
     view.focus = document.activeElement; view.scroll = window.scrollY || 0;
@@ -242,7 +241,7 @@ document.addEventListener("change", event => {
   const tag = tagDraft.rows.find(t => t.id === id) || tagDraft.selection?.tags.find(t => t.id === id);
   if (!tag) return;
   if (action) tagDraft.changes.set(id, {tag, action}); else tagDraft.changes.delete(id);
-  renderTagChoices();
+  keepFocusWhile($("#tag-choices"), renderTagChoices);
 });
 document.addEventListener("input", event => {
   if (event.target.id !== "tag-search") return;

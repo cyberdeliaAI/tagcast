@@ -35,10 +35,14 @@ function compareLibraryNames(a, b, ignoreThe = false) {
   return collator.compare(librarySortName(a, ignoreThe), librarySortName(b, ignoreThe))
     || collator.compare(String(a ?? ""), String(b ?? ""));
 }
-// The jump index letter for a name: A–Z, or # for digits and other scripts.
+// The jump index letter for a name: A–Z, or # for digits and other scripts. Latin letters without
+// an A–Z base, such as Æ, Ł and Ø, belong to the letter they are sorted with.
 function librarySortLetter(value, ignoreThe = false) {
   const first = librarySortName(value, ignoreThe).normalize("NFKD").replace(/\p{M}/gu, "").charAt(0).toLocaleUpperCase("en");
-  return /^[A-Z]$/.test(first) ? first : "#";
+  if (/^[A-Z]$/.test(first)) return first;
+  if (!/^\p{Script=Latin}$/u.test(first)) return "#";
+  const collator = librarySortCollator();
+  return [..."ZYXWVUTSRQPONMLKJIHGFEDCBA"].find(letter => collator.compare(letter, first) <= 0) || "#";
 }
 
 // Up to two initials from the words that contain a letter or digit, so "Jack" Haney gives JH

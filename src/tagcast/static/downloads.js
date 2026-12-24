@@ -177,7 +177,13 @@ function renderAudioDownloads() {
     const status = $("#audio-download-phase");
     if (status.textContent !== phase) status.textContent = phase;
     setActionStatus("#audio-download-phase", undefined, active);
-    $("#audio-download-results").innerHTML = t ? audioDownloadResultsMarkup(t) : "";
+    // A running transfer repaints every two seconds; keep the lists the user opened or closed.
+    const results = $("#audio-download-results");
+    const open = new Map([...results.querySelectorAll("details")].map(node => [node.dataset.downloadResults, node.open]));
+    keepFocusWhile(results, () => {
+      results.innerHTML = t ? audioDownloadResultsMarkup(t) : "";
+      for (const node of results.querySelectorAll("details")) if (open.has(node.dataset.downloadResults)) node.open = open.get(node.dataset.downloadResults);
+    });
   }
 }
 
@@ -197,7 +203,7 @@ function audioDownloadResultsMarkup(transfer) {
       `<li>${escapeHtml(file.name)} · ${file.expected ? `${bytes(file.received)} / ${bytes(file.expected)}` : TagcastI18n.html("downloads.progress.receiving")}</li>`
     ).join("")}</ul>` : ""}
     ${groups.filter(([, items]) => items.length).map(([label, items, open]) =>
-      `<details${open ? " open" : ""}><summary>${TagcastI18n.html(label)} · ${items.length}</summary>
+      `<details data-download-results="${label}"${open ? " open" : ""}><summary data-download-results-toggle="${label}">${TagcastI18n.html(label)} · ${items.length}</summary>
         <ul class="downloads-examples">${items.map(file => `<li><strong>${escapeHtml(file.name)}</strong><br>${escapeHtml(file.note)}</li>`).join("")}</ul></details>`
     ).join("")}`;
 }

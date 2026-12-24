@@ -8,9 +8,6 @@ const trackSearch = {query: "", results: [], total: 0, page: 0, request: 0, load
   error: "", details: null, pageSize: storedPageSize("tagcast-tracks-per-page") || 50};
 let trackSearchTimer;
 
-// As on the server: case, accents and spacing don't count ("bjork" finds "Björk").
-const foldText = value => String(value || "").normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().split(/\s+/).filter(Boolean).join(" ");
-
 // Preserve library order within equal relevance or upload-date groups.
 function localTracks(query, order = "") {
   const phrase = foldText(query), words = phrase.split(" "), found = [];
@@ -82,7 +79,7 @@ function foundTrackRow(t, options = {}) {
 
 // The result table shared by Tracks, Favourites and Recently played.
 function trackResultsTable(rows) {
-  return `<table class="album-tracks track-results"><thead><tr><th class="track-number"></th><th>${TagcastI18n.html("tracks.table.titleArtist")}</th><th>${TagcastI18n.html("tracks.table.album")}</th><th class="track-year">${TagcastI18n.html("tracks.table.year")}</th><th class="track-time">${TagcastI18n.html("tracks.table.time")}</th><th class="track-heart" aria-label="${TagcastI18n.html("tracks.table.favourite")}"></th></tr></thead><tbody>${rows.map(foundTrackRow).join("")}</tbody></table>`;
+  return `<table class="album-tracks track-results"><thead><tr><td class="track-number"></td><th>${TagcastI18n.html("tracks.table.titleArtist")}</th><th>${TagcastI18n.html("tracks.table.album")}</th><th class="track-year">${TagcastI18n.html("tracks.table.year")}</th><th class="track-time">${TagcastI18n.html("tracks.table.time")}</th><th class="track-heart"><span class="visually-hidden">${TagcastI18n.html("tracks.table.favourite")}</span></th></tr></thead><tbody>${rows.map(foundTrackRow).join("")}</tbody></table>`;
 }
 
 function updateTrackSearchScrollFocus() {
@@ -135,11 +132,11 @@ function renderTrackResultActions() {
 async function playTrackResults(shuffle) {
   if (!trackResultsReady()) return;
   if (!localPlaybackAllowed()) return toast(TagcastI18n.text("player.queue.useDevices"));
-  const results = trackSearch.results, session = state.connection.playback_session;
+  const results = trackSearch.results;
   cancelRandomPlay();
   const epoch = ++player.epoch;
-  const current = () => epoch === player.epoch && session === state.connection.playback_session
-    && results === trackSearch.results && trackResultsReady() && localPlaybackAllowed();
+  const current = stillCurrent(null, {when: () => epoch === player.epoch && results === trackSearch.results
+    && trackResultsReady() && localPlaybackAllowed()});
   try {
     const entries = await selectedQueueTracks(results.map(t => t.id), current);
     if (!current()) return;
@@ -165,10 +162,10 @@ function showTracks(page = trackSearch.page) {
 async function playFoundTrack(trackId, albumId) {
   if (!live()) return;
   if (player.queue[player.index]?.id === trackId) { if (audioRecoveryPaused()) playSystemPlayback(); else pauseSystemPlayback(); return; }
-  const details = state.details, epoch = player.epoch;
+  const epoch = player.epoch, current = stillCurrent(null, {when: () => epoch === player.epoch});
   try {
     await albumDetails(shelfIds(albumId));
-    if (details !== state.details || epoch !== player.epoch || !live()) return;
+    if (!current()) return;
     const album = playableAlbum(albumId);
     if (!album?.tracks.some(t => String(t.id) === trackId)) throw viewFailure("errors.album.track_moved");
     playTracks(album, trackId);

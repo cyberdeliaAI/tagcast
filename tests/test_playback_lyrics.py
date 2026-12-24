@@ -51,6 +51,13 @@ class TimedLyricsTests(unittest.TestCase):
         self.assertEqual(parse_lrc('[offset:2000]\n[00:01]<00:01>Early<00:03>', 10)['lines'][0],
                          {'start': 0, 'end': 10, 'text': 'Early', 'words': [{'start': 0, 'end': 1, 'text': 'Early'}]})
 
+    def test_last_line_may_start_in_the_margin_after_a_rounded_duration(self):
+        result = parse_lrc("[00:01.00]First\n[00:11.50]Last", 10)
+        self.assertTrue(result["timed"])
+        self.assertEqual([(line["start"], line["end"]) for line in result["lines"]], [(1, 11.5), (11.5, 11.5)])
+        with self.assertRaises(SourceError):
+            parse_lrc("[00:01.00]First\n[00:12.50]Other recording", 10)
+
     def test_modern_unison_ttml_uses_containment_not_namespace_spelling(self):
         for namespace in ('http://music.apple.com/lyric-ttml-internal',
                           'https://composer.betterlyrics.org/ttml', 'urn:synthetic'):

@@ -203,13 +203,19 @@ document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open]")) return;
   event.preventDefault();
   if ($("#sidebar").hidden && typeof navigationCollapsed !== "undefined") { navigationCollapsed = false; syncNavigationToggle(); }
+  if (globalThis.matchMedia?.("(max-width: 760px)").matches) setSidebarMenu(true);
   $("#global-search").focus(); $("#global-search").select?.();
 });
 $("#global-search-form").addEventListener("submit", event => {
   event.preventDefault();
   const query = $("#global-search").value.trim();
   if (!query) return;
-  if (typeof showGlobalSearch === "function") showGlobalSearch(query);
+  const fromMenu = $("#sidebar").classList.contains("menu-open") && globalThis.matchMedia?.("(max-width: 760px)").matches;
+  if (fromMenu) setSidebarMenu(false);
+  if (typeof showGlobalSearch === "function") {
+    showGlobalSearch(query);
+    if (fromMenu) $("#search-heading").focus();
+  }
   else { $("#tracks-search").value = query; showTracks(); }
 });
 
@@ -229,7 +235,7 @@ function parseRoute(hash) {
   try { value = decodeURIComponent(rest.join("/")); } catch { return null; }
   if (kind === "settings") return {screen: "settings", category: Object.hasOwn(SETTINGS_CATEGORIES, value) ? value : "interface"};
   if (kind === "decades" && !value) return {screen: "browse", kind: "years", key: null};
-  if (kind === "latest-uploads" && rest.length) return null;
+  if (["latest-uploads", "compilations"].includes(kind) && rest.length) return null;
   if (Object.hasOwn(browseKinds, kind)) return {screen: "browse", kind, key: rest.length ? value : null};
   if (["now-playing", "uploads", "downloads", "artists", "albums", "tracks", "favourites", "playlists", "album-favourites", "artist-favourites", "recently-played", "overview", "album-guide", "health"].includes(kind)) return {screen: kind};
   if (kind === "playlist" && /^\d+$/.test(value)) return {screen: "playlists", playlist: value};
@@ -268,7 +274,10 @@ function viewState(index, from, fromHash = "") {
   return {index, from, fromHash, scrollY: nav.scroll?.hash === `#/${currentRoute()}` ? nav.scroll.top : Math.max(0, window.scrollY || 0),
     label: state.screen === "browse" && browseView.key !== null ? browseView.label : state.screen === "playlists" && collectionsView.playlist ? collectionsView.data?.name || TagcastI18n.text("nav.route.playlist") : routeLabel(`#/${currentRoute()}`, {}),
     albumOrigin: state.screen === "album" ? history.state?.albumOrigin || [] : [], search: $("#search").value, filter: $("#filter").value, sort: $("#sort").value, page: state.page,
+    searchView: state.screen === "search" ? {tab: globalSearch.tab, artistLimit: globalSearch.artistLimit, albumLimit: globalSearch.albumLimit,
+      trackLimit: globalSearch.trackLimit, snapshot: globalSearch.snapshot, scope: nav.scope} : null,
     artistTab: state.artist && state.screen === "albums" ? artistPage.tab : null,
+    artistAppearancesPage: state.artist && state.screen === "albums" ? artistPage.appearancesPage : 0,
     albumsContinuousCount: albumContinuous.count, artistsContinuousCount: artistContinuous.count,
     albumsRandomIds: $("#sort").value === "random" ? albumOrder.ids : [], albumsLibrary: albumOrder.library,
     artistsSearch: $("#artists-search").value, artistsSort: $("#artists-sort").value, artistsFilter: $("#artists-filter").value, artistsPage: artistBrowse.page,
@@ -320,7 +329,9 @@ function restoreNavigationScroll() {
   setTimeout(() => {
     if (nav.scroll !== pending || pending.hash !== location.hash || pending.scope !== nav.scope) return;
     const loading = state.loading || (state.screen === "album" && albumView.loading)
+      || (state.screen === "albums" && state.artist && artistPage.tab === "albums" && artistAppearances?.loading)
       || (state.screen === "browse" && (browseView.loading || !browseView.loaded && !browseView.error))
+      || (state.screen === "search" && globalSearch.loading)
       || (state.screen === "tracks" && trackSearch.loading) || (state.screen === "favourites" && favourites.loading)
       || (state.screen === "recently-played" && recentlyPlayed.loading)
       || (state.screen === "album-guide" && albumGuide.loading) || (state.screen === "playlists" && collectionsView.loading);
@@ -488,7 +499,8 @@ function showRoute(route, saved = {}) {
   } else if (route.screen === "health") {
     showHealth();
   } else if (route.screen === "search") {
-    showGlobalSearch(route.query);
+    const view = saved.searchView?.scope === nav.scope ? saved.searchView : {};
+    showGlobalSearch(route.query, view.tab, view);
   } else if (route.screen === "album" && state.albums.some(a => String(a.id) === route.album)) {
     openAlbum(route.album);
   } else {
@@ -503,10 +515,12 @@ function showRoute(route, saved = {}) {
     }
     albumContinuous.restore(saved.albumsContinuousCount);
     state.page = saved.page || 0;
+    artistPage.appearancesPage = saved.artistAppearancesPage || 0;
     showScreen("albums"); render();
     if (artist && (saved.artistTab === "about" || saved.artistTab === "similar" && !$("#artist-discover-results").hidden)) {
       artistPage.tab = saved.artistTab;
       syncArtistTabs();
+      renderArtistAppearances();
     }
   }
 }
@@ -527,6 +541,10 @@ window.addEventListener("popstate", event => {
   nav.scroll = {hash: location.hash, top: event.state?.scrollY || 0, scope: nav.scope};
   nav.restoring = true;
   try { showRoute(route, event.state || {}); } finally { nav.restoring = false; }
+  // This entry's artist or album can be gone after an edit. Replace the entry by the page shown
+  // instead; adding that page as a new entry would send every next Back here again.
+  const shown = `#/${currentRoute()}`;
+  if (shown !== location.hash) history.replaceState(viewState(event.state?.index || 0, event.state?.from || "", event.state?.fromHash || ""), "", shown);
   syncHistory();
 });
 

@@ -140,7 +140,7 @@ answer, cleanup, uploads/downloads, folder selection, History after restart, and
 recovery after an idle backend crash. Fixture writes never reach the real service.
 The native folder chooser can be unavailable on a headless Linux host; its result
 is recorded explicitly. Reports are retained in `build/reports/electron-shutdown.json`.
-See [shutdown validation](audits/reliable-shutdown-2026-11-10.md) for the safety
+See [shutdown validation](https://github.com/cyberdeliaAI/tagcast/blob/v2.1.0/docs/audits/reliable-shutdown-2026-11-10.md) for the safety
 model, original reproduction and platform limitations.
 
 ## Earlier downloads

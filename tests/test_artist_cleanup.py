@@ -66,7 +66,7 @@ class ArtistCleanupTests(unittest.TestCase):
                 studio.playback_session = "new-session"
                 return {}
 
-            with patch("tagcast.client.guest_credit_page", side_effect=replace_library), self.assertRaises(ConflictError):
+            with patch("tagcast.library_reads.guest_credit_page", side_effect=replace_library), self.assertRaises(ConflictError):
                 studio.artist_cleanup()
 
     @staticmethod

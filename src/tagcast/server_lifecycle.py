@@ -213,6 +213,23 @@ class RequestDrain:
                 "reads": sum(phase in ("read", "stream") for phase in phases)}
 
 
+def drain_browser_server(server):
+    """Drain while an open page can still poll, so its History shows the checked result."""
+    import queue
+
+    commands, checked = queue.Queue(), False
+
+    def progress(state):
+        nonlocal checked
+        checked = checked or state["checks"] > 0
+        if state["phase"] == "ready":
+            # The page polls every two seconds; let it collect a result that just finished.
+            finish = threading.Timer(2.2 if checked else 0, commands.put, ("finish",))
+            finish.daemon = True
+            finish.start()
+    return drain_server(server, progress, commands)
+
+
 def drain_server(server, progress=lambda _state: None, commands=None):
     """Drain accepted work, or resume serving on an explicit parent request.
 

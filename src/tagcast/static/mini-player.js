@@ -59,7 +59,8 @@ function miniApplyCommand(command) {
     case "pause": pauseSystemPlayback(); break;
     case "play":
       if (typeof setQueueSyncPlaybackIntent === "function" && setQueueSyncPlaybackIntent(true)) break;
-      if (audioRecoveryCurrent()) { playSystemPlayback(); break; }
+      // A queue restored after a restart has no audio source until its first Play.
+      if (audioRecoveryCurrent() || player.resumePending) { playSystemPlayback(); break; }
       if (g?.ready === false) { g.autoPlay = true; break; }
       if (!audio.getAttribute("src") || audio.error) return false;
       if (audio.ended) { if (g) seekSystemPlayback(0); else audio.currentTime = 0; }

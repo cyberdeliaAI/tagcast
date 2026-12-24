@@ -6,7 +6,7 @@ const trackComparison = {request: 0, details: null, session: "", albumId: "", tr
 const trackComparisonEnabled = () => lookup.sources.find(s => s.name === "musicbrainz")?.enabled !== false;
 function trackComparisonCurrent(request = trackComparison.request) {
   return request === trackComparison.request && $("#track-comparison").open && live()
-    && trackComparison.details === state.details && trackComparison.session === state.connection.playback_session
+    && ownerCurrent(trackComparison)
     && state.screen === "album" && trackComparison.albumId === albumView.id && trackComparisonEnabled();
 }
 function resetTrackComparison() {
@@ -22,7 +22,7 @@ function openTrackComparison() {
   if (!live() || !albumViewReady() || document.querySelector("dialog[open]")) return;
   resetTrackComparison();
   const discs = shelfIds(albumView.id).map(id => state.details.get(id)), album = joinDiscs(discs), view = trackComparison;
-  Object.assign(view, {details: state.details, session: state.connection.playback_session, albumId: albumView.id,
+  Object.assign(view, {...libraryOwner(), albumId: albumView.id,
     focus: document.activeElement, scroll: window.scrollY || 0,
     total: album.tracks.length,
     tracks: album.tracks.length > 1000 ? [] : discs.flatMap(d => d.tracks.map(t => ({id: String(t.id), title: t.title || "", artist: t.artist || d.artist || "",

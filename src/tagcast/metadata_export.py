@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import logging
 import math
 import secrets
 import tempfile
@@ -55,7 +56,8 @@ apostrophe or control character, or resembling a spreadsheet formula after leadi
 whitespace, has one apostrophe prepended. Remove exactly that first apostrophe
 when decoding such text. This prevents formulas from executing in spreadsheets
 and distinguishes literal \\N from null. Booleans are true/false. JSON preserves
-native scalar values directly. No metadata is truncated.
+native scalar values directly. No metadata is truncated. Half of a damaged emoji
+(an unpaired surrogate) is written as its \\uXXXX escape.
 
 Optional tag/playlist memberships preserve stored IDs, order and repeated playlist
 positions, including unavailable tracks (in_export=false). Playlist folders are
@@ -218,7 +220,10 @@ def write_export(snapshot, output, kind, check):
             yield row
 
     def encode(value):
-        return json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        try:
+            return json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except UnicodeEncodeError:  # half of a broken emoji: valid JSON only as a \u escape
+            return json.dumps(value, allow_nan=False).encode("ascii")
     if kind == "json":
         output.write(b"{\n")
         for table in COLUMNS:
@@ -235,7 +240,7 @@ def write_export(snapshot, output, kind, check):
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as archive:
             for table, columns in COLUMNS.items():
                 with archive.open(f"{table}.csv", "w", force_zip64=True) as member:
-                    with io.TextIOWrapper(member, encoding="utf-8-sig", newline="") as stream:
+                    with io.TextIOWrapper(member, encoding="utf-8-sig", errors="backslashreplace", newline="") as stream:
                         writer = csv.writer(stream)
                         writer.writerow(columns)
                         for row in rows(table):
@@ -357,6 +362,8 @@ class MetadataExport:
                            filename=f"tagcast-metadata-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.{'json' if job['format'] == 'json' else 'zip'}")
                 output = None
         except Exception as error:
+            if not isinstance(error, LibraryError):
+                logging.getLogger("tagcast").exception("Could not prepare the metadata export")
             with self.lock:
                 job.update(state="error", error=str(error) if isinstance(error, LibraryError) else "Could not prepare the metadata file. Try again.")
         finally:
