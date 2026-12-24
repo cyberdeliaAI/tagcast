@@ -4,12 +4,15 @@ Date: 2026-12-24. Version: 2.1.0, branch `codex/compilations-artist-credits`, co
 plus the uncommitted work that was already in the checkout.
 
 This review looked at the code, tests, documentation, Git history, plans and earlier audits.
-Confirmed bugs were fixed with regression tests. Architecture changes and new features are
-proposals only. Nothing was committed, and no existing uncommitted work was reverted.
+Confirmed bugs were fixed with regression tests. After reading the first version, you asked for all
+its recommendations to be carried out. That is done, and this version describes the result. The two
+exceptions are finding 6, which could not be reproduced, and the parts under
+[not verified](#not-verified).
 
 Contents: [verdict](#verdict) · [what was fixed](#what-was-fixed) ·
-[remaining findings](#remaining-findings) · [architecture](#architecture-proposals) ·
-[product ideas](#product-ideas) · [verification](#verification) ·
+[second round](#second-round-of-findings) · [architecture](#architecture) ·
+[new features](#new-features) · [repository cleanup](#repository-cleanup) ·
+[verification](#verification) · [still open](#still-open) ·
 [not verified](#not-verified)
 
 ## Verdict
@@ -26,7 +29,7 @@ large iBroadcast library themselves.
   POST header, a content security policy, and tokens that never reach the page.
 - The test suite is large and fast. All translations are complete and checked by a tool.
 
-**Weak points**
+**Weak points found, and since addressed**
 
 - Most bugs found were not in the write path. They were in state that survives an `await`: a
   dialog, queue or history entry that had changed by the time a reply arrived. The shared global
@@ -41,8 +44,8 @@ Severity below means: **High** wrong data or lost work, **Medium** a feature fai
 
 ## What was fixed
 
-Almost all of these bugs were in code that is already committed, not in the current
-uncommitted work. Behaviour fixes have regression tests. The exceptions are keyboard focus, the
+Almost all of these bugs were in code that was already committed, not in the uncommitted work
+of that moment. Behaviour fixes have regression tests. The exceptions are keyboard focus, the
 Downloads result lists and contrast: the test harness has no real page, so those were checked in
 Chromium.
 
@@ -92,100 +95,105 @@ Chromium.
   lyrics after the track's stated end is shown, and a crashed desktop window can be closed without
   a dialog that nobody can answer.
 
-## Remaining findings
+## Second round of findings
 
-Not fixed, because they need a decision, more evidence or a larger change.
+The first version listed these as remaining. All are now handled.
 
-| # | Severity | Impact | Effort | Finding and recommendation |
-| --- | --- | --- | --- | --- |
-| 1 | Medium | Incomplete downloads | Medium | A stream without `Content-Length` that ends early counts as complete (TC-11). First check which headers iBroadcast really sends. |
-| 2 | Medium | Slow pages | Medium | An open queue of 10,000 tracks takes about half a second to redraw. Update only the changed rows. |
-| 3 | Medium | Slow, heavy page | Small | The Artists tab of the new search shows every match at once. "the" gave 8,000 artists in a synthetic library of 20,000 albums. Use the 200-row window that Albums and Songs already have. |
-| 4 | Medium | Stalls | Medium | Queue synchronisation can hold the main server lock during network requests (TC-17), and a slow or offline network folder can do so for downloads (R-11). |
-| 5 | Low | Confusing upload flow | Small | When preparation reports that the library changed, the text says to reload but the page's own Reload button stays hidden. This is in the uncommitted upload work. |
-| 6 | Low | Two very short tracks | Medium | Experimental gapless playback stalls between two consecutive FLAC tracks of about 2 seconds. After 8 seconds it falls back, but stays paused. Tracks of 3, 5 and 9.5 seconds passed. The oldest version tested behaves the same in current Chromium. |
-| 7 | Low | A test tool that cannot pass | Small | `tools/check_browser_csp.cjs` sets the quality in a way the player no longer uses, and its sample is 2 seconds long (see 6). Everything before that step passes. |
-| 8 | Low | Sign-in | Small | One failed poll ends a device sign-in attempt (R-01). Retry within the existing time limit. |
-| 9 | Low | Accessibility | Small to medium | Jump letters and track links are smaller than 24 px, some labels differ from the visible text, two pages skip a heading level, and links in the light Amber theme have low contrast (2.96–3.65). |
-| 10 | Low | Translation | Small | Some update and service-status errors have no code, so they stay in English. |
-| 11 | Low | Wording | Small | "See the terminal" is shown in the desktop app, which has none. "Downloaded 1,252 albums" sits next to a sidebar that counts disc sets as 1,200. |
-| 12 | Low | Unlikely race | Medium | A file created by another program at the exact target during a download can be overwritten (TC-12). A delayed cache read can replace a newer library copy (TC-18). |
-| 13 | Low | Security hardening | Medium | The artwork guard checks an address before connecting, so a hostile DNS server could still change its answer in between. The request would need to connect to the checked address. |
-| 14 | Low | Discovery | Small | An artist with more than 25 MusicBrainz matches always falls back to local genres. |
-| 15 | Low | Memory | Small | Lyrics and paused import screens can keep an old library copy in memory after a reload. It is bounded, at roughly 190 MB for 240,000 tracks. |
-| 16 | Low | Leftover code | Small | Unused: `Library.albums_view`, the old queue-remove path with its CSS, the hidden `#visual-lyrics-follow` switch and parts of the adapted download engine. |
+| # | Severity | Finding | Result |
+| --- | --- | --- | --- |
+| 1 | Medium | A stream without a stated size that ends early counted as complete. | The download stays, with a "Check:" note that its size could not be confirmed. |
+| 2 | Medium | An open queue of 10,000 tracks was slow to redraw. | Only changed rows are updated. Removing a track went from about 720–840 ms to 150–180 ms, adding one from about 700–800 ms to 55–60 ms. |
+| 3 | Medium | The Artists tab of the search showed every match at once. | It uses the same 200-row window as Albums and Songs. |
+| 4 | Medium | Queue synchronisation and a slow downloads folder could hold the main server lock. | Queue synchronisation has its own locks, and the folder is checked outside the lock. |
+| 5 | Low | The upload page asked for a reload but hid its Reload button. | The button is shown. |
+| 6 | Low | Gapless playback stalled between two very short FLAC tracks. | **Not reproduced:** 71 transitions in Chromium without a stall. The code was not changed, because a fix without a failing case would be a guess. |
+| 7 | Low | `tools/check_browser_csp.cjs` could not pass. | Repaired; it passes in Chromium. |
+| 8 | Low | One failed poll ended a device sign-in. | It retries within the existing time limit. |
+| 9 | Low | Small touch targets, labels that differ from the visible text, skipped headings, low contrast in Amber. | Fixed. |
+| 10, 11 | Low | Untranslated errors, "see the terminal" in the desktop app, unclear album counts. | Error codes with translations and corrected wording. |
+| 12 | Low | A download could overwrite a file created at the same moment; an old cache read could replace a newer library. | Files are published without overwriting, and the newest library copy wins. |
+| 13 | Low | The artwork guard checked an address before connecting. | The address that is really connected to is checked as well. |
+| 14 | Low | Artists with more than 25 MusicBrainz matches always used local genres. | The limit is 100. |
+| 15 | Low | Some screens kept an old library copy in memory. | It is released when the library is replaced. |
+| 16 | Low | Leftover code. | Removed. |
 
-Possible but unproven: empty tag or playlist lists from iBroadcast may be treated as "not loaded",
-and one invalid stored playlist member would make the Playlists page fail. Both need a real
-response to confirm.
+An empty tag or playlist list from iBroadcast now also counts as loaded.
 
-## Architecture proposals
+## Architecture
 
-None of these are implemented.
+1. **One check for "is this still current?"** `still-current.js` captures the account, library and
+   request before a wait and is asked afterwards. The page scripts use it instead of their own checks.
+2. **A short `AGENTS.md`.** From 1,397 to about 140 lines. The rules per feature are in
+   `docs/rules/`, unchanged in meaning.
+3. **JavaScript modules, gradually.** 23 of the 89 page scripts are modules with private names. The
+   others still share one scope; they can follow when someone works on them.
+   `tools/check_scripts.cjs` checks that every shared name exists.
+4. **`client.py` and `app.js` are split.** `client.py` went from 1,913 to 361 lines and `app.js` from
+   2,332 to 345. Connection, library cache, reading, saving and streaming have their own files.
+5. **Faster tests.** `tests/test_client.py` went from over 110 seconds to about 4, and no longer
+   depends on test order.
 
-1. **One helper for "is this still current?"** (high value, medium effort). Many scripts write
-   their own check on account, library, dialog and request. Nearly every state bug above was a
-   missing or incomplete check. A small shared object, captured before an `await` and asked
-   afterwards, would prevent the whole group. It can be introduced per feature.
-2. **Shorten `AGENTS.md`** (medium value, small effort). It has almost 1,400 lines and mixes hard
-   rules, feature history and design detail. Keep about 150 lines of rules and move the rest to
-   one document per feature. People and tools will follow a short list more reliably.
-3. **JavaScript modules, gradually** (medium value, large effort). Browsers support them without a
-   build step, so this fits the project's principles. Start with files that have few links to
-   others. The test harness loads scripts into one scope and must change first.
-4. **Split `client.py` and `app.js`** (medium value, medium effort). Both combine several unrelated
-   jobs in about 2,000 to 2,500 lines. Connection state, library cache and saving are natural
-   boundaries.
-5. **Faster and more independent tests** (low value, small effort). `tests/test_client.py` takes
-   over 110 seconds, mostly real waiting time, and reloads a module in a way that makes other tests
-   depend on their order. A replaceable clock would solve both.
+I would still not adopt a frontend framework, a database or background synchronisation.
 
-I would not adopt a frontend framework, a database or background synchronisation. They would cost
-much and weaken what makes Tagcast predictable.
+## New features
 
-## Product ideas
+All work in six languages, use the existing review before anything is written, and were tried in a
+real browser at desktop and phone width.
 
-These are proposals, in the order I would consider them.
+1. **Fix later.** A flag in the player puts the current track on a local list with an optional note.
+   The list is on the Health page and opens the normal editor.
+2. **Check again** in Change history reads the current values of an uncertain save and settles its
+   status. It never sends anything.
+3. **Work through a Health check.** Opens the affected albums one by one in the editor, with progress
+   and a "Leave as is" button. Albums you leave as they are are remembered and not offered again.
+4. **Compare exports** in Settings → Data & files shows what changed between two metadata exports, or
+   between an export and the loaded library. The files stay on the computer.
+5. **Saved cleanup rules**, and a new cleanup category that moves a guest such as "(feat. X)" from
+   the title to the artist credits. Titles that may name several artists are left alone and listed.
+   A rule only prepares a preview.
+6. **Optional features** in Settings lists every opt-in feature with a short description, what it
+   sends and one switch.
 
-1. **Fix later** (small to medium). Tagcast is both a player and an editor, yet they hardly help
-   each other. While listening you notice a wrong year or a bad cover. One button in the player
-   would put that track on a local list, with an optional short note. Later you work through the
-   list in the normal editor. No other iBroadcast client can do this, and it needs no new write path.
-2. **Check again for uncertain saves** (small). History honestly says "unverified", but then leaves
-   the user with that. A button could read the current values and settle the status without sending
-   anything. It would complete the product's strongest promise.
-3. **A worklist from Health** (medium). Health shows what is wrong; the user must decide where to
-   start. "Work through these" could open the affected albums one by one, remember which were done
-   or skipped, and show progress. It combines existing parts: Health, the editor and "then next".
-4. **Compare two library exports** (medium). The export already is a complete snapshot. Showing
-   what changed between two of them gives a safety net before a large cleanup, and insight into
-   changes made by other apps.
-5. **Saved cleanup rules** (large). For example: move "feat. X" from titles to credits, or always
-   replace one genre label. Always with the existing preview and review, never automatic. Useful
-   for people who upload regularly, but it needs careful limits.
+## Repository cleanup
 
-A simplification to consider: the sidebar, Settings and Help each explain optional features. A
-single "Optional features" page with a short description and one switch each would make first use
-calmer.
+- Removed from the repository: dated internal reports and plans, an unpublished announcement draft
+  and unused images. They remain in Git history. The images that the Wiki, website, manual and
+  release notes use are still there.
+- Old local branches, a stash and three unused branches on GitHub were removed. Everything that was
+  not in `main` was first saved in Git bundles, and restoring from them was tested. The archive is in
+  a folder next to the repository: `tagcast-archive-2026-12-24`.
+- Git history was not rewritten, so a full clone is still about 1.5 GB, mostly old images. Making it
+  smaller would break existing clones and links.
 
 ## Verification
 
-| Check | Before | After |
+| Check | Before the review | Now |
 | --- | --- | --- |
-| Python tests | 1,167 passed | 1,187 passed |
-| Frontend tests | 971 passed | 997 passed |
+| Python tests | 1,167 passed | 1,230 passed |
+| Frontend tests | 971 passed | 1,031 passed |
 | Electron tests | 84 passed, 1 failed | 85 passed, same 1 failed |
 | Ruff, release versions, script syntax, generated CSS and translations | passed | passed |
-| CI browser regression (`tools/check_library_views.cjs`) | not run | passed |
+| `tools/check_library_views.cjs` in Chromium | not run | passed |
+| `tools/check_browser_csp.cjs` in Chromium | could not pass | passed |
 
 - The failing Electron test, `update-transfer.test.cjs`, needs a file that is missing from the
   local `electron-updater` installation. I did not download packages, so the updater transfer is
   untested here.
-- The new frontend tests were also run against the old code, where they fail as intended.
+- The regression tests of the first round were also run against the old code, where they fail as
+  intended.
 - Focus, dialogs, Back, downloads, artwork and reload were repeated in real Chromium with a
-  synthetic library. Accessibility was scanned with axe on eleven pages.
+  synthetic library. Accessibility was scanned with axe on the existing pages and on the six new
+  screens, in light and dark and at phone width. The new screens have no reported problems.
 - All work used mock servers and temporary settings. No iBroadcast account or music provider was
   contacted, and `~/.tagcast` was not touched.
+
+## Still open
+
+- Three Dependabot pull requests for GitHub Actions are open. They are separate updates and were not
+  touched.
+- 66 page scripts still share one global scope (see [architecture](#architecture)).
+- The Wiki describes released versions, so the new features are not in it yet. Add them with the
+  release that contains them.
 
 ## Not verified
 
@@ -193,6 +201,8 @@ calmer.
   mock only shows what the project believes about them.
 - Windows and Linux. The Windows folder picker and drive-root fixes are tested through simulated
   input only.
+- The new cleanup category and Check again on a real library. They use the write and read requests
+  that already existed, but only the mock service has answered them.
 - Safari and Firefox, screen readers, and sound through physical devices.
 - An actual signed update from one released version to the next.
 - Packaged desktop downloads. No builds were made.
