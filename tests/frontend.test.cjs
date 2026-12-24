@@ -13603,10 +13603,16 @@ test('the fixed listening workspace follows transport height without changing pl
   const bar=p.nodes.get('#player'),resize=callbacks.get(bar);
   const before=p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index,screen:state.screen})');
   const requests=p.requests.length;
-  bar.hidden=false;bar.getBoundingClientRect=()=>({height:111.4});resize();
-  assert.equal(p.run('document.documentElement.style["--listening-player-height"]'),'112px');
-  bar.hidden=true;resize();
-  assert.equal(p.run('document.documentElement.style["--listening-player-height"]'),'0px');
+  // Writing the height while sizes are still being reported can resize the bar again.
+  const height=()=>p.run('document.documentElement.style["--listening-player-height"]'),initial=height();
+  p.run('globalThis.sizeFrames=[];globalThis.requestAnimationFrame=callback=>sizeFrames.push(callback)');
+  const frame=()=>p.run('sizeFrames.splice(0).forEach(callback=>callback())');
+  bar.hidden=false;bar.getBoundingClientRect=()=>({height:111.4});resize();resize();
+  assert.equal(height(),initial);
+  assert.equal(p.run('sizeFrames.length'),1);
+  frame();assert.equal(height(),'112px');
+  bar.hidden=true;resize();frame();
+  assert.equal(height(),'0px');
   assert.equal(p.requests.length,requests);
   assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,index:player.index,screen:state.screen})'),before);
 });

@@ -229,6 +229,11 @@ function updateListeningPlayerSize() {
   document.documentElement.style.setProperty("--listening-player-height",
     `${bar.hidden ? 0 : Math.ceil(bar.getBoundingClientRect().height)}px`);
 }
+// Not inside the observer itself: the new height can add a page scrollbar, which makes the bar
+// narrower while its size is still being reported. Browsers call that a ResizeObserver loop error.
+let listeningPlayerFrame = 0;
 const listeningPlayerSizeObserver = typeof ResizeObserver === "function"
-  ? new ResizeObserver(updateListeningPlayerSize) : null;
+  ? new ResizeObserver(() => {
+    listeningPlayerFrame ||= requestAnimationFrame(() => { listeningPlayerFrame = 0; updateListeningPlayerSize(); });
+  }) : null;
 listeningPlayerSizeObserver?.observe($("#player"));
