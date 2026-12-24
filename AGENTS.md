@@ -404,6 +404,9 @@ their shared browsing/player state; a fast local response can otherwise race the
   validation. Track selection uses an independently scrolling list beside one form,
   stacked on mobile, retaining disc headings and the separate lyrics review. Bulk
   artist editing keeps its shared fields without individual-track tabs.
+  Escape, Close and Cancel ask before discarding real changes or unsaved lyrics
+  (`confirmEditorLeave`), also on repeated Escape; an untouched editor, a preselected
+  default or a value typed back closes at once. Declining keeps the draft and focus.
 - Compare `before` values with the current library view before writes.
   Verify accepted writes afterwards through a fresh library download.
   Preserve the distinction between sent, confirmed, unconfirmed, failed,
@@ -1281,7 +1284,8 @@ their shared browsing/player state; a fast local response can otherwise race the
   separately from server settings. Default to enabled; the manual browser button
   stays available. CLI `--open` remains explicit.
 - Closing the desktop launcher stops only its own server. Reusing an existing
-  Tagcast instance must not stop it when the launcher closes.
+  Tagcast instance must not stop it when the launcher closes. The launcher and Ctrl+C
+  in the CLI drain accepted writes/read-backs (`drain_browser_server`) before stopping.
 - Electron uses the shared loopback server and API guards. `/api/app` is a compact,
   account-free version/protocol identity, under the same Host/Fetch Metadata checks.
   Reuse only matching application/version/protocol servers; reject occupied foreign

@@ -158,6 +158,14 @@ function resumeSettingsEditor() {
     previous.focus?.focus?.({preventScroll: true});
   }
 }
+// A reload replaces the library copy an editor held behind Settings was made from.
+function releaseHeldEditor() {
+  if (!settingsView.editor) return true;
+  if (!confirmEditorLeave()) return false;
+  settingsView.editor = null;
+  if (settingsView.rendered && state.screen === "settings") updateSettingsPage(false);
+  return true;
+}
 function closeSettings() { goBack("artists"); }
 
 TagcastI18n.subscribe(() => {

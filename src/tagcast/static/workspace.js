@@ -52,7 +52,7 @@ function syncWorkspaceSort(kind) {
     const selected = [first, second].includes(current), next = current === first ? second : first;
     const random = kind === "albums" && first === "random";
     const label = random ? TagcastI18n.text("page.albums.randomOrderTitle") : labels[next];
-    const disabled = random && (state.loading || filteredAlbums().length < 2);
+    const disabled = random && (state.loading || matchingAlbums().length < 2);
     const indicator = first === "random"
       ? '<svg viewBox="0 0 24 24" focusable="false"><path d="m18 2 4 4-4 4m0 4 4 4-4 4M2 6h2.5a6 6 0 0 1 5 2.5l5 7a6 6 0 0 0 5 2.5H22M2 18h2.5a6 6 0 0 0 5-2.5l5-7a6 6 0 0 1 5-2.5H22"/></svg>'
       : current === first ? up : down;
@@ -65,7 +65,7 @@ function syncWorkspaceSort(kind) {
 }
 function chooseWorkspaceSort(kind, value) {
   if (state.screen !== kind || !workspaceSortGroups[kind]?.some(group => group[1] === value || group[2] === value)) return;
-  if (kind === "albums" && value === "random" && (state.loading || filteredAlbums().length < 2)) return;
+  if (kind === "albums" && value === "random" && (state.loading || matchingAlbums().length < 2)) return;
   const input = browseChoiceInputs(kind).sort;
   input.value = value;
   closeBrowseOptions();

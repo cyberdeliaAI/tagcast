@@ -534,6 +534,9 @@ class Studio:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            if name != CACHE_FILE:  # a lost library cache only costs a download
+                handle.flush()
+                os.fsync(handle.fileno())  # else a power cut can leave an empty file after the rename
         os.replace(tmp, path)
 
     def _read_cache(self, user_id, lastmodified, combine_sets):
@@ -623,6 +626,14 @@ class Studio:
                     saved["library_identity"] = self.saved_identity
                 self._write("tokens.json", saved)
 
+    def _remember_tokens(self, token_set, client):
+        """The session works without the file; a full disk must not undo a sign-in or refresh."""
+        try:
+            self._save_tokens(token_set, client)
+        except OSError:
+            log.warning("Could not save the sign-in. Tagcast stays connected until it stops; "
+                        "after a restart you may need to connect again.")
+
     def _retire_connection_services(self):
         """Detach the current owner's services under Studio.lock without waiting on I/O."""
         if self.client is not None:
@@ -639,7 +650,7 @@ class Studio:
             client = StudioClient(access_token=token_set.access_token,
                                   refresh_token=token_set.refresh_token,
                                   client_id=self.client_id,
-                                  token_refreshed_callback=lambda tokens: self._save_tokens(tokens, client))
+                                  token_refreshed_callback=lambda tokens: self._remember_tokens(tokens, client))
             client.token_set = token_set
             self._retire_connection_services()
             self.client, self.library, self.library_user, self.account = client, None, None, None
@@ -651,7 +662,7 @@ class Studio:
             self.stream_results.clear()
             self.mp3_buffer.clear()
             if save:
-                self._save_tokens(token_set, client)
+                self._remember_tokens(token_set, client)
 
     def _disconnect(self, *, expected_client=None):
         with self.lock:

@@ -29,6 +29,33 @@ class ArtworkTests(unittest.TestCase):
             with self.assertRaises(ArtworkError, msg=url):
                 artwork.from_url(url)
 
+    def test_the_checked_host_is_the_host_that_is_contacted(self):
+        def resolve(host, _port):
+            return [(None, None, None, None, ("127.0.0.1" if host == "127.0.0.1" else "93.184.216.34", 0))]
+        redirect = mock.MagicMock(is_redirect=True, headers={"Location": "http://127.0.0.1:9\\@example.com/x.png"})
+        with mock.patch.object(artwork.socket, "getaddrinfo", resolve), \
+                mock.patch.object(artwork.requests.Session, "get", return_value=redirect) as get:
+            with self.assertRaisesRegex(ArtworkError, "local network"):
+                artwork.from_url("http://127.0.0.1:9\\@example.com/x.png")
+            get.assert_not_called()
+            with self.assertRaisesRegex(ArtworkError, "local network"):
+                artwork.from_url("https://example.com/start.png")
+            self.assertEqual(get.call_count, 1)
+
+    def test_malformed_addresses_and_broken_downloads_are_reported_as_artwork_errors(self):
+        for url in ("http://[::1", "http://", "https://" + "a" * 70 + ".com/x.png", "http://exa mple/x.png", None):
+            with self.subTest(url=url), self.assertRaises(ArtworkError), \
+                    mock.patch.object(artwork.requests.Session, "get", side_effect=AssertionError("contacted")):
+                artwork.from_url(url)
+
+        def broken(_size):
+            yield PNG
+            raise artwork.requests.exceptions.ChunkedEncodingError("connection lost")
+        response = mock.MagicMock(is_redirect=False, ok=True, iter_content=broken)
+        with mock.patch.object(artwork.requests.Session, "get", return_value=response), \
+                self.assertRaisesRegex(ArtworkError, "Could not download the image"):
+            artwork.from_url("https://example.com/x.png", allow_private=True)
+
 
 if __name__ == "__main__":
     unittest.main()

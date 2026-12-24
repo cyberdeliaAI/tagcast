@@ -155,6 +155,7 @@ async function saveAlbumMerge() {
       albumMergeError(unconfirmed ? TagcastI18n.text("errors.albumMerge.not_confirmed") : TagcastI18n.errorText(error), TagcastI18n.text("albumMerge.save.noRetry"));
     }
   } finally {
+    settleUnfollowedEntry(entry);
     view.busy = false; saving = false; updateChrome(); updateAlbumMergeControls();
   }
 }

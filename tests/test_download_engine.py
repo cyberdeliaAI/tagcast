@@ -117,6 +117,11 @@ class SelectionTests(unittest.TestCase):
         self.assertNotEqual(together[0][0], together[1][0])
         self.assertEqual(app.plan_jobs(self.lib, [(11, [5])], "orig", app.Layout(app.DEFAULT_LAYOUT))[0], together[1])
 
+    def test_layout_mistakes_are_explained_instead_of_crashing(self):
+        for template in ("{unknown}", "{album.name}", "{album[0]}/{title}", "{", "{0}"):
+            with self.subTest(template=template), self.assertRaisesRegex(app.Fail, "folder layout"):
+                app.Layout(template)
+
     def test_arbitrary_layout_is_cached_and_cancel_is_observed(self):
         layout = app.Layout("{title}")
         first = app.plan_jobs(self.lib, [(10, [1])], "orig", layout)
@@ -1041,6 +1046,19 @@ class WorkFolderTests(unittest.TestCase):
         self.session.stream.assert_not_called()
         self.assertEqual(self.target.read_bytes(), b"test-audio")
         self.assertEqual(self.work_files(), [])
+
+    def test_full_or_read_only_destination_stops_the_batch_and_leaves_no_partial_copy(self):
+        def partial(_source, target):
+            Path(target).write_bytes(b"half")
+            raise OSError(app.errno.ENOSPC, "No space left on device")
+        with patch.object(app.shutil, "copyfile", side_effect=partial), \
+                self.assertRaisesRegex(app.TerminalTransferError, "No space left on device.*moves on the next run"):
+            self.fetch()
+        self.assertTrue(self.local.exists())
+        self.assertEqual([p for p in self.out.rglob("*") if p.is_file()], [])
+        self.session.stream.reset_mock()
+        self.assertEqual(self.fetch(), ("ok", 10, ""))
+        self.session.stream.assert_not_called()
 
     def test_verify_rejects_corrupt_cached_audio_even_with_unchanged_size_and_time(self):
         with patch.object(app.shutil, "copyfile", side_effect=OSError(app.errno.EIO, "share went away")):

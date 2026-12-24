@@ -541,6 +541,10 @@ window.addEventListener("popstate", event => {
   nav.scroll = {hash: location.hash, top: event.state?.scrollY || 0, scope: nav.scope};
   nav.restoring = true;
   try { showRoute(route, event.state || {}); } finally { nav.restoring = false; }
+  // This entry's artist or album can be gone after an edit. Replace the entry by the page shown
+  // instead; adding that page as a new entry would send every next Back here again.
+  const shown = `#/${currentRoute()}`;
+  if (shown !== location.hash) history.replaceState(viewState(event.state?.index || 0, event.state?.from || "", event.state?.fromHash || ""), "", shown);
   syncHistory();
 });
 

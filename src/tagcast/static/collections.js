@@ -87,6 +87,7 @@ async function rateAlbum(ids, rating) {
   const discs = ids.map(id => state.details.get(id));
   if (!discs.every(Boolean)) return;
   const before = discs.map(d => d.rating || 0), details = state.details, session = state.connection.playback_session;
+  const stars = `[data-album-rating="${ids.join(",")}"]`, returnFocus = holdControlFocus(`${stars}[data-value="${rating}"]`, stars);
   const update = {ids, value: rating, details, session, pending: true, status: () => TagcastI18n.text("playlists.albumRating.saving"), error: false};
   const current = () => details === state.details && session === state.connection.playback_session && live();
   collectionsView.favourite = null; collectionsView.rating = update;
@@ -116,6 +117,7 @@ async function rateAlbum(ids, rating) {
       renderAlbumView();
       if (state.screen === "albums") render();
       if (state.screen === "album-favourites") renderCollections();
+      returnFocus();
     }
   }
 }
@@ -179,7 +181,7 @@ function playlistsLoading() {
 
 // Favourite albums come from memory. False when the page shows the local storage error instead.
 function renderAlbumFavourites(page) {
-  const albums = albumShelf().filter(a => itemIds(a).every(id => state.albumFavourites.has(id))), filtered = albums.filter(a => `${a.name} ${albumArtistsText(a)}`.toLowerCase().includes(collectionsView.query.toLowerCase()));
+  const albums = albumShelf().filter(a => itemIds(a).every(id => state.albumFavourites.has(id))), filtered = albums.filter(a => foldText(`${a.name} ${albumArtistsText(a)}`).includes(foldText(collectionsView.query)));
   if (state.albumFavouriteError) { page.innerHTML = `<p class="error-box">${escapeHtml(state.albumFavouriteError)}</p>`; return false; }
   collectionsView.offset = Math.min(collectionsView.offset, Math.max(0, Math.ceil(filtered.length / 50) - 1) * 50);
   const search = TagcastI18n.html("playlists.favourites.search");

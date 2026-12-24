@@ -53,6 +53,10 @@ body.audio-playing .nav-equaliser~b{margin-left:8px}
 .sidebar-account-actions,.sidebar-footer-actions{display:flex;align-items:center;gap:4px;padding-inline:4px}
 .sidebar-account-actions{justify-content:space-between}
 .sidebar-account-actions .text-button{flex:none;max-width:65%;min-height:32px;text-align:right;font-size:13px;color:var(--palette-shell-link,var(--accent))}
+/* Amber's accent is unreadable as text on its light sidebar; its dark sidebar keeps the accent. */
+:root[data-palette="amber"]:not([data-custom-theme]){--palette-shell-link:#8d5809}
+:root[data-palette="amber"][data-theme="dark"]:not([data-custom-theme]){--palette-shell-link:var(--accent)}
+@media(prefers-color-scheme:dark){:root[data-palette="amber"]:not([data-theme="light"],[data-custom-theme]){--palette-shell-link:var(--accent)}}
 .sidebar-footer-actions{margin-top:5px}
 .sidebar-footer-actions .ibroadcast-branding{min-width:0;margin-right:auto;width:112px;max-width:48%}
 .sidebar-footer-actions .brand-version{font-size:12px;color:var(--palette-shell-muted,#b5c6b8)}
@@ -241,7 +245,8 @@ body:not(.selecting) #albums-page>.album-actions:not(:has(>button:not([hidden]))
 .artist-album-heading[hidden],#artist-appearances-status:empty{display:none}
 #artist-appearances{margin-top:24px}
 #artist-appearances .pagination:empty{display:none}
-.jump-index{position:sticky;align-self:start;top:50dvh;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;align-items:center;gap:1px;max-height:calc(100dvh - 200px);overflow:auto;scrollbar-width:none}
+/* Starts beside the first row and sticks below the sticky toolbar, so it never covers its buttons. */
+.jump-index{position:sticky;align-self:start;top:118px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:1px;max-height:calc(100dvh - 218px);overflow:auto;scrollbar-width:none}
 .jump-index[hidden]{display:none}
 .jump-index button{min-width:24px;min-height:18px;padding:0 4px;border:0;border-radius:5px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:600;line-height:18px;cursor:pointer}
 .jump-index button:hover:not(:disabled){background:var(--palette-tint,color-mix(in srgb,var(--green) 12%,var(--white)));color:var(--ink)}

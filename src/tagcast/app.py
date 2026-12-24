@@ -7,6 +7,7 @@ import logging
 import logging.handlers
 import os
 import sys
+import threading
 import webbrowser
 from contextlib import nullcontext
 from functools import partial
@@ -27,7 +28,7 @@ from .content_security import BASE_POLICY, content_policy
 from .errors import error_payload
 from .library import ConflictError, LibraryError
 from .mp3_playback import buffer_key, buffered_range, needs_buffer
-from .server_lifecycle import RequestDrain, ServerClosing, drain_server
+from .server_lifecycle import RequestDrain, ServerClosing, drain_browser_server, drain_server
 from .sources import SourceError
 from .track_comparison import view as track_comparison
 
@@ -668,7 +669,9 @@ def main(argv=None):
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            pass
+            # Keep answering while accepted saves are checked; an open page still polls for them.
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            drain_browser_server(server)
     return 0
 
 

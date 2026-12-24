@@ -3,7 +3,7 @@
 Available in Tagcast 0.70.0, including desktop downloads.
 User instructions are in the Wiki's [album information guide](https://github.com/cyberdeliaAI/tagcast/wiki/Browsing-and-discovery#optional-album-information).
 
-Enable **Settings → Album information → Show album information from TheAudioDB**
+Enable **Settings → Discovery → Album information → Show album information from TheAudioDB**
 and save. When visiting an album, **About this album · TheAudioDB** shows available
 English background text in a collapsible panel above the tracks. It is independent
 of artist biographies. When an album has an available local 1001 Albums text, that text takes priority with its existing Wikipedia

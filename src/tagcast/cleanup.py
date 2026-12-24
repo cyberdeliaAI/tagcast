@@ -111,6 +111,9 @@ def candidate(library, track_id, category, mapping=None):
         return None
     if any(not n or len(n) > 1000 for n in display_after):
         raise LibraryError("Artist names must contain 1–1,000 characters.")
+    if category != "album-artists" and any(
+            not e.get("artist_id") and library.find_artist(e["name"]) == 0 for e in after):
+        raise LibraryError("Various Artists cannot be a split artist credit.")
     if category == "album-artists":
         # Prefer an existing separate credit (including its ID, role and phrase)
         # over a new duplicate generated from the combined primary name.

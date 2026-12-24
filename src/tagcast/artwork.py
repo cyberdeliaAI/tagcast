@@ -70,7 +70,7 @@ def from_data_url(value, name="artwork"):
 def _public_host(host):
     try:
         infos = socket.getaddrinfo(host, None)
-    except OSError:
+    except (OSError, UnicodeError):
         raise ArtworkError(f"Could not find the image server “{host}”.") from None
     for info in infos:
         address = ipaddress.ip_address(info[4][0].split("%", 1)[0])
@@ -83,27 +83,40 @@ def from_url(url, allow_private=False):
     """Download an image. Redirects are followed by hand so every hop is checked."""
     session = requests.Session()
     for _ in range(5):
-        parsed = urlparse(str(url or ""))
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        try:
+            # Check the address requests will really connect to. For "http://127.0.0.1\@site/"
+            # urlparse and requests read a different host from the text as typed.
+            url = requests.Request("GET", str(url or "")).prepare().url
+            parsed = urlparse(url)
+            hostname = parsed.hostname
+        except ValueError:  # includes the InvalidURL and MissingSchema of requests
+            hostname = None
+        if not hostname or parsed.scheme not in ("http", "https"):
             raise ArtworkError("Use an http or https image address.")
-        if not allow_private and not _public_host(parsed.hostname):
+        if not allow_private and not _public_host(hostname):
             raise ArtworkError("Images on this computer or the local network can't be used.")
         try:
             response = session.get(url, stream=True, timeout=TIMEOUT, allow_redirects=False,
                                    headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
-        except requests.RequestException as error:
+        except (requests.RequestException, ValueError) as error:
             raise ArtworkError(f"Could not download the image ({error.__class__.__name__}).") from None
         with response:
             if response.is_redirect:
-                url = requests.compat.urljoin(url, response.headers.get("Location", ""))
+                try:
+                    url = requests.compat.urljoin(url, response.headers.get("Location", ""))
+                except ValueError:
+                    raise ArtworkError("Use an http or https image address.") from None
                 continue
             if not response.ok:
                 raise ArtworkError(f"The image server returned HTTP {response.status_code}.")
             data = bytearray()
-            for chunk in response.iter_content(65536):
-                data.extend(chunk)
-                if len(data) > MAX_IMAGE:
-                    raise ArtworkError(f"Images can be at most {MAX_IMAGE // (1024 * 1024)} MB.")
+            try:
+                for chunk in response.iter_content(65536):
+                    data.extend(chunk)
+                    if len(data) > MAX_IMAGE:
+                        raise ArtworkError(f"Images can be at most {MAX_IMAGE // (1024 * 1024)} MB.")
+            except requests.RequestException as error:
+                raise ArtworkError(f"Could not download the image ({error.__class__.__name__}).") from None
         name = parsed.path.rsplit("/", 1)[-1] or "artwork"
         return checked(bytes(data), name)
     raise ArtworkError("The image address redirects too often.")

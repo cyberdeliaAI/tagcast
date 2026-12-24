@@ -4125,6 +4125,8 @@ test("Quote variants agree across duplicate filters, badges and extra-copy selec
     assert.notEqual(p.run(`titleKey(${JSON.stringify(first)})`), p.run(`titleKey(${JSON.stringify(second)})`));
   }
   assert.equal(p.run('duplicateTrackKey({track: 4, title: "\\\"\\\""})'), "", "Quote-only titles are not matched");
+  assert.equal(p.run('titleKey("D\\u00e9j\\u00e0 Vu")'), p.run('titleKey("De\\u0301ja\\u0300 Vu")'), "Composed and separate accents are the same title");
+  assert.notEqual(p.run('titleKey("Déjà Vu")'), p.run('titleKey("Deja Vu")'));
 });
 
 test('Repeated track numbers find soundtrack title variants, while extra-copy selection keeps different titles', async () => {
@@ -15524,7 +15526,7 @@ test('failed artwork assignment records the upload receipt without presenting Un
   const p=livePage(); await settle();
   const before=p.json('state.albums');
   p.run(`art.target={target:'album',id:'1',label:'Example',artist:'Artist',before:{tracks:{t1:0}}};
-    art.options=[{url:'https://example.test/cover.png',source:'Example'}];art.choice=0;art.saved=[];art.artworkId=null`);
+    art.options=[{url:'https://example.test/cover.png',source:'Example'}];art.choice=0;art.progress={saved:[],artworkId:0};$('#artwork').showModal()`);
   p.setFetch(()=>({ok:false,status:400,json:async()=>({error:'Assignment refused',write_effects:{artwork_created:'99'}})}));
   await p.run('saveArtwork()');
   assert.match(p.nodes.get('#art-status').innerHTML,/Artwork 99 was uploaded/);
@@ -15887,13 +15889,13 @@ test('artist page: stats, Play all in release order, queue choices, edit and tab
   assert.match(p.nodes.get('#artist-actions').innerHTML, /data-artist-play/);
   assert.equal(p.nodes.get('#artist-tab-albums').getAttribute('aria-selected'), 'true');
   const order = p.json('artistPageAlbums().map(a => a.id)');
-  p.run('playCardAlbum = async id => { globalThis.__played = id; }; addToQueue = (id, track, next) => { (globalThis.__queued ||= []).push([id, Boolean(next)]); }');
+  p.run('playCardAlbum = async id => { globalThis.__played = id; return true; }; addToQueue = (id, track, next) => { (globalThis.__queued ||= []).push([id, Boolean(next)]); }');
   await p.click({'[data-artist-play]': {}}); await settle();
   assert.equal(p.run('globalThis.__played'), order[0]);
   assert.deepEqual(p.json('globalThis.__queued'), order.slice(1).map(id => [id, false]));
   p.run('globalThis.__queued = []');
   await p.click({'[data-artist-enqueue]': {dataset: {artistEnqueue: 'next'}}});
-  assert.deepEqual(p.json('globalThis.__queued'), [...order].reverse().map(id => [id, true]), 'Play next keeps release order');
+  assert.deepEqual(p.json('globalThis.__queued'), order.map(id => [id, true]), 'Play next keeps release order');
   p.run('openEditor = ids => { globalThis.__edited = ids; }');
   await p.click({'[data-artist-edit]': {}});
   assert.deepEqual(p.json('globalThis.__edited'), p.json('artistPageAlbums().flatMap(itemIds)'));
@@ -16177,4 +16179,355 @@ test("queue entries carry only a stored finite ReplayGain value, and sound proce
   assert.deepEqual(p.json('[soundProcessing.prefs.eq, soundProcessing.prefs.gain, soundRouted()]'), [false, false, false]);
   assert.equal(p.json('Object.keys(encodedLocalQueue()).includes("replayGain")'), false);
   assert.match(p.run('settingsContentMarkup()'), /id="sound-settings-eq"/);
+});
+
+test("a seek press or drag that ends on the same value releases its preview", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1"))'); await settle();
+  p.run('audio.duration=240; audio.currentTime=30; gaplessRenderTransport()');
+  const slider = p.nodes.get('#gapless-position');
+  await slider.emit('pointerdown');
+  p.run('audio.currentTime=34; gaplessRenderTransport()');
+  assert.match(p.nodes.get('#gapless-time').textContent, /^0:30/, 'the thumb stays under the pointer while pressed');
+  await p.emitDocument('pointerup'); p.flushTimers(0);
+  assert.equal(p.run('gaplessControls.draft'), null);
+  assert.match(p.nodes.get('#gapless-time').textContent, /^0:34/, 'the timeline follows playback again');
+  assert.equal(p.nodes.get('#audio').currentTime, 34, 'releasing without a change never seeks');
+  await slider.emit('pointerdown'); slider.value = '120'; await slider.emit('input');
+  await p.emitDocument('pointerup'); await slider.emit('change'); p.flushTimers(0);
+  assert.equal(p.nodes.get('#audio').currentTime, 120, 'a real change still seeks once');
+});
+
+test("Escape closes the queue menu or belongs to a text field before it leaves Now playing", async () => {
+  const p = livePage(); await settle();
+  p.run('showScreen("artists"); playTracks(state.details.get("1")); showScreen("now-playing")');
+  p.run('setQueueMoreMenu(true)');
+  await p.keydown('Escape');
+  assert.equal(p.run('state.screen'), 'now-playing');
+  assert.equal(p.nodes.get('#queue-more-menu').hidden, true);
+  assert.equal(p.run('document.activeElement === $("#queue-more")'), true);
+  await p.emitDocument('keydown', {key: 'Escape', target: {closest: selector => selector === 'input, textarea, select' ? {} : null}});
+  assert.equal(p.run('state.screen'), 'now-playing');
+  await p.keydown('Escape');
+  assert.notEqual(p.run('state.screen'), 'now-playing');
+});
+
+test("Play next after a sleep timer stop plays the chosen track before the waiting queue", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); audio.pause(); audio.ended = true');
+  const waiting = p.json('player.queue.map(t => t.id)');
+  p.run('appendToQueue(state.details.get("3"), String(state.details.get("3").tracks[0].id), true)');
+  const chosen = p.run('String(state.details.get("3").tracks[0].id)');
+  assert.equal(p.run('player.queue[player.index].id'), chosen);
+  assert.match(p.nodes.get('#audio').src, new RegExp(`/api/stream/${chosen}\\?`));
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), [waiting[0], chosen, ...waiting.slice(1)]);
+  p.nodes.get('#audio').ended = false; p.run('step(1)');
+  assert.equal(p.run('player.queue[player.index].id'), waiting[1], 'the waiting queue continues afterwards');
+});
+
+test("Play next keeps the remembered details of a queued track", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2"), null, true)');
+  assert.equal(p.run('player.queue[1].upNext'), true);
+  assert.equal(p.run('workspaceQueueDetails.has(player.queue[1])'), true);
+});
+
+test("removing a queue row moves focus to the row that took its place", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); setNowPlaying(true)');
+  let asked = '';
+  p.nodes.get('#now-playing-list').querySelector = selector => { asked = selector; return {focus() {}}; };
+  p.run('removeQueueEntry(1, nowPlayingRows.revision)');
+  assert.equal(asked, '[data-queue-row="1"]');
+  assert.match(p.nodes.get('#now-playing-list').innerHTML, /data-queue-row="1"/, 'the production row has this control');
+});
+
+test("pausing keeps keyboard focus on the same control of the current-track card", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); showScreen("now-playing")');
+  const card = p.nodes.get('#now-playing-current'), old = {dataset: {listeningEdit: '100', listeningAlbum: '1'}};
+  let focused = 0;
+  card.contains = node => node === old;
+  card.querySelector = selector => selector === '[data-listening-edit]' ? {focus() { focused += 1; }} : null;
+  p.run('document').activeElement = old;
+  p.nodes.get('#audio').pause();
+  assert.ok(focused >= 1);
+});
+
+test("a queue row stays put while another device controls playback", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); setNowPlaying(true); queueSync.active = true; queueSync.view = {own:false,state:{role:"controller"}}');
+  const source = p.nodes.get('#audio').src;
+  await p.click({"[data-queue-index]": {dataset: {queueIndex: "2"}}});
+  assert.equal(p.run('player.index'), 0);
+  assert.equal(p.nodes.get('#audio').src, source);
+});
+
+test("choosing a queue row cancels a slower album Play but keeps a pending addition", async () => {
+  const p = livePage(); await settle();
+  p.run(`playTracks(state.details.get("1")); setNowPlaying(true);
+    globalThis.release = []; const load = albumDetails;
+    albumDetails = ids => new Promise(resolve => release.push(() => resolve(load(ids))))`);
+  const queue = p.json('player.queue.map(t => t.id)');
+  p.run('globalThis.slow = playCardAlbum("2")');
+  await p.click({"[data-queue-index]": {dataset: {queueIndex: "1"}}});
+  p.run('release.shift()()'); await p.run('slow'); await settle();
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), queue);
+  assert.equal(p.run('player.index'), 1);
+  p.run('globalThis.added = addToQueue("2")'); await settle();
+  await p.click({"[data-queue-index]": {dataset: {queueIndex: "2"}}});
+  p.run('release.shift()()'); await p.run('added'); await settle();
+  assert.ok(p.run('player.queue.length') > queue.length, 'Add to queue survives a jump within the same queue');
+  assert.equal(p.run('player.index'), 2);
+});
+
+test("Repeat queue never empties a queue that only holds a Play next entry", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); player.queue = player.queue.slice(0, 1); player.queue[0].upNext = true; player.index = 0; player.repeat = "queue"; setNowPlaying(true); audio.ended = true');
+  await p.nodes.get('#audio').emit('ended');
+  assert.equal(p.run('player.index === player.queue.length'), true);
+  assert.equal(p.nodes.get('#audio').src, undefined, 'the finished entry is consumed and audio is released');
+  assert.equal(p.nodes.get('#queue-clear').disabled, true);
+});
+
+test("system Previous and Next share the limits of the on-screen buttons", async () => {
+  const p = playbackPage(); await settle();
+  p.run('playTracks(state.details.get("1")); player.index = player.queue.length - 1; playCurrent()');
+  const source = p.nodes.get('#audio').src, last = p.run('player.index');
+  p.actions.get('nexttrack')();
+  assert.equal(p.run('player.index'), last); assert.equal(p.nodes.get('#audio').src, source);
+  p.run('player.repeat = "queue"'); p.actions.get('nexttrack')();
+  assert.equal(p.run('player.index'), 0, 'Repeat queue still wraps');
+  p.run('player.queue[0].upNext = true'); const length = p.run('player.queue.length');
+  p.actions.get('previoustrack')();
+  assert.equal(p.run('player.queue.length'), length); assert.equal(p.run('player.index'), 0);
+});
+
+test("a queue change during a drag never moves another track", async () => {
+  const p = livePage(); await settle();
+  p.run('playTracks(state.details.get("1")); appendToQueue(state.details.get("2")); setNowPlaying(true)');
+  const row = position => ({closest: selector => selector.includes('data-queue-position')
+    ? {dataset: {queuePosition: String(position)}, classList: {add() {}, remove() {}}} : null});
+  const order = p.json('player.queue.map(t => t.id)');
+  await p.emitDocument('dragstart', {target: row(3), dataTransfer: {setData() {}}});
+  p.run('removeQueueEntry(1, nowPlayingRows.revision)');
+  const changed = p.json('player.queue.map(t => t.id)');
+  await p.emitDocument('drop', {target: row(1), preventDefault() {}});
+  assert.deepEqual(p.json('player.queue.map(t => t.id)'), changed);
+  assert.equal(p.run('upNextDrag.from'), -1);
+  await p.emitDocument('dragstart', {target: row(2), dataTransfer: {setData() {}}});
+  await p.emitDocument('drop', {target: row(1), preventDefault() {}});
+  assert.deepEqual(p.json('player.queue.map(t => t.id)').slice(0, 3), [changed[0], changed[2], changed[1]]);
+  assert.equal(changed.length, order.length - 1);
+});
+
+test("Shuffle can still be turned off after a restart, and Mini Player Play starts the restored queue", async () => {
+  const storage = {}, p = queueMemoryPage(storage);
+  p.run(`player.queue=queueTracks({id:'1',name:'Album',artist:'Artist',tracks:[]},Array.from({length:8},(_,i)=>({id:String(900+i),title:'T',length:30})));player.index=0;togglePlayerShuffle();saveQueueMemory()`);
+  assert.equal(p.run('player.shuffle'), true);
+  const restored = queueMemoryPage(storage);
+  await restored.run('restoreQueueMemory()');
+  assert.equal(restored.run('player.shuffle'), true);
+  const audio = restored.nodes.get('#audio'); let plays = 0;
+  audio.play = () => { plays += 1; return Promise.resolve(); };
+  assert.equal(restored.run('miniApplyCommand({...miniSnapshot(),action:"play"})'), true);
+  assert.equal(plays, 1); assert.match(audio.src, /\/api\/stream\/900/);
+  restored.run('togglePlayerShuffle()');
+  assert.deepEqual(restored.json('player.queue.map(t=>t.id)'), Array.from({length: 8}, (_, i) => String(900 + i)));
+});
+
+test("the cover size setting belongs to its buttons, not to every click on the page", async () => {
+  const p = page(); await settle();
+  const selectors = [];
+  await p.emitDocument('click', {target: {closest: selector => { selectors.push(selector); return null; }}});
+  assert.ok(selectors.includes('button[data-cover-size]'));
+  assert.equal(selectors.includes('[data-cover-size]'), false, 'the root element also carries data-cover-size');
+});
+
+function threeAlbumArtist(options) {
+  const p = livePage(options);
+  p.run(`[...state.details.values()].slice(0, 3).forEach((a, i) => Object.assign(a, {artist: "Test Artist", artist_id: 42,
+      year: 1980 + i * 5, name: "Album " + (1980 + i * 5), album_artists: [], credits: []}));
+    state.albums = [...state.details.values()].map(summarize);
+    state.artist = "Test Artist"; showScreen("albums"); render();
+    globalThis.queued = () => player.queue.map(t => t.album.name).filter((name, i, names) => name !== names[i - 1]);
+    playTracks(state.details.get(String(state.albums.find(a => a.artist !== "Test Artist").id)))`);
+  return p;
+}
+
+test("Play next on an artist page queues the albums in release order", async () => {
+  const p = threeAlbumArtist(); await settle();
+  const playing = p.json('queued()');
+  await p.run('queueArtistAlbums(true)'); await settle(); await settle();
+  assert.deepEqual(p.json('queued()').slice(0, 4), [...playing, "Album 1980", "Album 1985", "Album 1990"]);
+});
+
+test("Play all on an artist page adds nothing when the first album cannot start", async () => {
+  const failed = threeAlbumArtist(); await settle();
+  const before = failed.json('queued()');
+  failed.run('globalThis.real = albumDetails; let calls = 0; albumDetails = async ids => { if (++calls === 1) throw Error("Network hiccup"); return real(ids); }');
+  await failed.run('playArtistAlbums(false)'); await settle(); await settle();
+  assert.deepEqual(failed.json('queued()'), before);
+
+  const cleared = threeAlbumArtist(); await settle();
+  cleared.run('globalThis.real = albumDetails; let calls = 0; albumDetails = ids => ++calls === 1 ? new Promise(done => { globalThis.go = () => done(real(ids)); }) : real(ids)');
+  const playing = cleared.run('playArtistAlbums(false)'); await settle();
+  cleared.run('stopPlayer(); go()'); await playing; await settle(); await settle();
+  assert.deepEqual(cleared.json('queued()'), [], 'Clear queue also cancels the rest of Play all');
+});
+
+test("an artwork save never closes, overwrites or feeds a dialog opened for another album", async () => {
+  const target = (id, label, discs) => ({target: "album", id, label, current: "", artist: "X", tracks: 2, before: {tracks: {}},
+    ...(discs ? {discs: discs.map(d => target(d, `${label} disc ${d}`))} : {})});
+  const p = livePage(); await settle();
+  const replies = [], sent = [];
+  p.setFetch((url, options) => {
+    if (url !== "/api/artwork") return {ok: true, json: async () => ({options: [], related: [], suggestions: [], results: [], state: "done"})};
+    const body = JSON.parse(options.body); sent.push({id: body.id, source: body.source});
+    return new Promise(done => replies.push({
+      saved: () => done({ok: true, json: async () => ({artwork_id: 777, image: "https://x.test/777-300", results: [], previous: {}, job: "j"})}),
+      refused: () => done({ok: false, status: 502, json: async () => ({error: "iBroadcast refused disc 3"})})}));
+  });
+  p.run('followJob = () => {}');
+  const open = t => p.run(`openArtwork(${JSON.stringify(t)}); choose(addOption({url: "https://img.test/${t.id}.jpg", thumb: "", source: "s", title: "t"}))`);
+  open(target("1", "Set A", ["1", "3"]));
+  p.run('void saveArtwork()'); await settle();
+  p.run('$("#artwork").close()');
+  open(target("2", "Album B"));
+  p.nodes.get('#art-status').innerHTML = "";
+  replies[0].saved(); await settle(); await settle();
+  replies[1].refused(); await settle(); await settle();
+  assert.equal(p.run('$("#artwork").open'), true, 'the other album stays open');
+  assert.equal(p.nodes.get('#art-status').innerHTML, "", 'the error does not land in the other dialog');
+  assert.match(p.nodes.get('#toast').textContent, /iBroadcast refused disc 3/);
+  p.run('void saveArtwork()'); await settle();
+  assert.deepEqual(sent.at(-1), {id: "2", source: {url: "https://img.test/2.jpg"}}, 'album B gets its own image');
+  replies[2].saved(); await settle(); await settle();
+  assert.equal(p.run('$("#artwork").open'), false, 'a save still closes its own dialog');
+});
+
+test("Back passes an artist or album page that no longer exists", async () => {
+  const p = livePage(); await settle();
+  p.setFetch(() => ({ok: true, json: async () => ({results: [], state: "done", albums: [], tracks: [], groups: [], total: 0})}));
+  p.run('showScreen("artists"); renderArtistBrowse(); syncHistory()'); await settle();
+  p.run('setArtist("Kate Bush")'); await settle();
+  p.run('openAlbum(String(state.albums.find(a => a.artist === "Kate Bush").id))'); await settle();
+  p.run(`for (const a of state.details.values()) if (a.artist === "Kate Bush") a.artist = "Renamed Artist";
+    state.albums = [...state.details.values()].map(summarize); render()`); await settle();
+  const entries = p.history.length;
+  p.history.back(); await settle();
+  assert.equal(p.location.hash, "#/albums");
+  p.history.back(); await settle();
+  assert.equal(p.location.hash, "#/artists", 'the second Back continues to the page before it');
+  assert.equal(p.history.length, entries, 'no new entry is added while going back');
+});
+
+test("the review also warns about new artists in additional credits", async () => {
+  const p = livePage(); await settle();
+  const known = p.run('state.artistNames[0] || state.albums[0].artist');
+  p.run(`renderReviewChrome([{kind: "track", id: "100", fields: {credits: {before: [], after: [
+    {artist_id: 42, name: "Existing by ID", type: "artist", phrase: ""}, {name: "Bjrok", type: "artist", phrase: ""},
+    {name: ${JSON.stringify(known)}, type: "composer", phrase: ""}]}}}])`);
+  const warning = p.nodes.get('#review-warnings').innerHTML;
+  assert.match(warning, /New artist in iBroadcast: “Bjrok”/);
+  assert.doesNotMatch(warning, /Existing by ID/);
+});
+
+test("reloading from Settings asks before it drops an unsaved editor draft", async () => {
+  const p = livePage(); await settle();
+  p.run('globalThis.loads = 0; loadLive = async () => { loads += 1; }; globalThis.answer = false; globalThis.asked = ""; confirm = text => { asked = text; return answer; }');
+  p.run('editing = {ids: ["1"], dirty: new Map([["name", "Draft"]]), trackPatches: {}}; settingsView.editor = {}');
+  const reload = () => p.run('connectAction({id: "reload-button"})');
+  await reload(); await settle();
+  assert.match(p.run('asked'), /without reviewing your changes/);
+  assert.equal(p.run('loads'), 0); assert.notEqual(p.run('settingsView.editor'), null);
+  p.run('answer = true'); await reload(); await settle();
+  assert.equal(p.run('loads'), 1); assert.equal(p.run('settingsView.editor'), null);
+});
+
+test("every dialog has an accessible name", () => {
+  const html = readFileSync(path.join(staticDir, "index.html"), "utf8");
+  const generated = ["app.js", "artwork.js", "first-setup.js", "trash.js"].map(file => readFileSync(path.join(staticDir, file), "utf8")).join("");
+  const dialogs = [...html.matchAll(/<dialog\b[^>]*>/g)].map(([tag]) => tag);
+  assert.ok(dialogs.length > 20);
+  for (const tag of dialogs) {
+    const title = tag.match(/aria-labelledby="([^"]+)"/)?.[1];
+    assert.ok(title || /aria-label="[^"]+"/.test(tag), tag);
+    if (title) assert.ok(`${html}${generated}`.includes(`id="${title}"`), `${title} exists`);
+  }
+});
+
+test("Favourite albums search ignores accents and spaces like the Albums search", async () => {
+  const p = livePage(); await settle();
+  p.run(`for (const a of state.details.values()) a.artist = "Björk"; state.albums = [...state.details.values()].map(summarize);
+    state.albumFavourites = new Set(state.albums.flatMap(itemIds)); state.screen = "album-favourites"`);
+  const total = p.run('albumShelf().length');
+  for (const query of ["Björk", "bjork", " björk "]) {
+    p.run(`collectionsView.query = ${JSON.stringify(query)}; renderAlbumFavourites($("#collections-page"))`);
+    assert.equal(p.nodes.get('#favourite-album-count').textContent, `${total} albums`, query);
+  }
+  p.run('collectionsView.query = "nobody"; renderAlbumFavourites($("#collections-page"))');
+  assert.equal(p.nodes.get('#favourite-album-count').textContent, "0 albums");
+});
+
+test("the jump index files Latin letters without a base letter where they are sorted", async () => {
+  const p = page(); await settle();
+  assert.deepEqual(p.json('["Æther", "Łona", "Øya", "Ólafur", "嵐", "Жанна", "2Pac"].map(name => librarySortLetter(name))'), ["A", "L", "O", "O", "#", "#", "#"]);
+});
+
+test("a write whose view was replaced is recorded as unverified, never left as sent", async () => {
+  const p = livePage(); await settle();
+  p.run(`state.history = [{status: "sent", changes: [{status: "sent"}, {status: "saved"}]}]; settleUnfollowedEntry(state.history[0])`);
+  assert.deepEqual(p.json('[state.history[0].status, ...state.history[0].changes.map(c => c.status)]'), ["unverified", "unverified", "saved"]);
+  p.run('state.history[0].status = "saved"; settleUnfollowedEntry(state.history[0])');
+  assert.equal(p.run('state.history[0].status'), "saved");
+});
+
+test("rendering Albums sorts the shelf once", async () => {
+  const p = livePage(); await settle();
+  p.run('state.screen = "albums"; globalThis.sorts = 0; const list = filteredAlbums; filteredAlbums = () => { sorts += 1; return list(); }; render()');
+  assert.equal(p.run('sorts'), 1);
+});
+
+test("leaving the editor asks only when it would lose changes, for Escape, close and Cancel", async () => {
+  const p = livePage(); await settle();
+  p.run('globalThis.asked = 0; globalThis.answer = false; confirm = () => { asked += 1; return answer; }');
+  const editor = p.nodes.get('#editor');
+  const open = draft => { p.run(`editing = {ids: ["1"], originals: [state.details.get("1")], trackPatches: {}, dirty: new Set(), ${draft}}; asked = 0`); editor.showModal(); };
+  const inside = {closest: selector => selector === "#editor" ? editor : null};
+  const escape = (event = {}) => p.emitDocument('keydown', {key: "Escape", target: inside, preventDefault() { this.defaultPrevented = true; }, ...event});
+  const close = () => p.click({'[data-close]': {dataset: {close: 'editor'}}});
+
+  for (const leave of [escape, close]) {
+    open(''); await leave();
+    assert.equal(editor.open, false, 'an untouched editor closes at once');
+    assert.equal(p.run('asked'), 0);
+    open('trackPatches: {t1: {title: "Draft"}}'); await leave(); await leave();
+    assert.equal(editor.open, true, 'keep editing stays possible every time');
+    assert.equal(p.run('asked'), 2);
+    p.run('answer = true'); await leave();
+    assert.equal(editor.open, false);
+    p.run('answer = false');
+  }
+
+  open('trackPatches: {t1: {title: "Draft"}}');
+  let refused = false; await editor.emit('cancel', {target: editor, preventDefault() { refused = true; }});
+  assert.equal(refused, true); assert.equal(p.run('asked'), 1); assert.equal(editor.open, true, 'a system back gesture asks as well');
+  await escape({defaultPrevented: true}); await escape({isComposing: true}); await escape({target: {closest: () => null}});
+  assert.equal(p.run('asked'), 1, 'an open menu, text composition and another dialog keep their own Escape');
+});
+
+test("an unsaved draft is a real difference or unsaved lyrics, not a default or a restored value", async () => {
+  const p = livePage(); await settle();
+  const draft = source => p.run(`editing = {ids: ["1"], originals: [state.details.get("1")], trackPatches: {}, dirty: new Set(), ${source}}; editorHasDraft()`);
+  assert.equal(p.run('editing = null; editorHasDraft()'), false);
+  p.run('$("#track-years").checked = true; $("#metadata-form").elements.year = {disabled: false, value: "1901"}');
+  assert.equal(draft(''), false, 'the preselected track-year option alone is no edit');
+  assert.equal(draft('touched: true'), true, 'the same difference after a user edit is one');
+  p.run('$("#track-years").checked = false');
+  assert.equal(draft('touched: true'), false, 'a value typed back needs no question');
+  p.run('$("#track-inline").dataset.track = "900"; readTrackDraft = () => ({}); trackLyrics.entries.set("x", {selection: {track_id: "900"}, data: {native_text: "Old"}, draft: "Old"})');
+  assert.equal(draft(''), false, 'opening a track is no edit');
+  p.run('trackLyrics.entries.get("x").draft = "New"');
+  assert.equal(draft(''), true);
 });

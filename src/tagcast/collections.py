@@ -15,8 +15,10 @@ PLAYLIST_CACHE_SEARCH_BYTES = 16 * 1024 * 1024
 
 def track_ids(values, maximum=10000):
     if not isinstance(values, list) or (maximum is not None and len(values) > maximum) or any(
-            type(i) not in (int, str) or not str(i).isdigit() or int(i) <= 0 for i in values):
-        raise LibraryError(f"Choose up to {maximum} valid tracks.")
+            type(i) not in (int, str) or not str(i).isascii() or not str(i).isdigit() or int(i) <= 0
+            for i in values):
+        raise LibraryError("This playlist contains an invalid track reference." if maximum is None
+                           else f"Choose up to {maximum} valid tracks.")
     return [int(i) for i in values]
 
 

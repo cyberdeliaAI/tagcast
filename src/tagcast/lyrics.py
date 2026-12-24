@@ -10,6 +10,7 @@ userdata and review tokens stay in memory. Public LRCLIB results stay separate.
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import sqlite3
@@ -21,6 +22,8 @@ from contextlib import closing
 from .library import ConflictError, LibraryError, text
 from .playback_lyrics import PlaybackLyrics, fetch_lrclib_display
 from .sources import SourceError, artist_name_key
+
+log = logging.getLogger("tagcast")
 
 MAX_LYRICS = 50000
 CACHE_TTL = 30 * 86400
@@ -179,8 +182,13 @@ class Lyrics:
                     db.execute("DELETE FROM native_lyrics WHERE account=? AND track_id=?", (account, track_id))
 
     def _native_forget(self, selection):
-        with closing(self._native_db()) as db, db:
-            db.execute("DELETE FROM native_lyrics WHERE account=? AND track_id=?", self._native_key(selection)[:2])
+        """A stale copy must not survive a changed track, so a failure here stops the save."""
+        try:
+            with closing(self._native_db()) as db, db:
+                db.execute("DELETE FROM native_lyrics WHERE account=? AND track_id=?", self._native_key(selection)[:2])
+        except (OSError, sqlite3.Error) as error:
+            raise LibraryError("Could not update native-lyrics.sqlite3 in the settings folder, so no lyrics were "
+                               "sent. Close Tagcast, remove that file (it only holds local copies) and try again.") from error
 
     def _public_key(self, selection):
         track = selection[3]
@@ -283,8 +291,9 @@ class Lyrics:
                             return self._result(selection, body, lyrics)
                 except LibraryError:
                     raise
-                except (OSError, sqlite3.Error, ValueError) as error:
-                    raise LibraryError("Could not read the saved lyrics cache in the settings folder.") from error
+                except (OSError, sqlite3.Error, ValueError):
+                    # The cache only saves a request. Read the lyrics from iBroadcast instead.
+                    log.warning("Could not read the saved lyrics cache in the settings folder.", exc_info=True)
             item = None if lookup or refresh else self.native.get(track["id"])
             if not item or time.monotonic() - item[0] > 60:
                 rows, lyrics = self._userdata(selection[0], track["id"])
@@ -297,8 +306,8 @@ class Lyrics:
                     raise ConflictError("The account or library changed while reading lyrics.")
                 try:
                     self._native_store(selection, item[2])
-                except (OSError, sqlite3.Error) as error:
-                    raise LibraryError("Could not save native-lyrics.sqlite3 in the settings folder.") from error
+                except (OSError, sqlite3.Error):
+                    log.warning("Could not save native-lyrics.sqlite3 in the settings folder.", exc_info=True)
             rows, lyrics = item[1:]
             result = {"status": "ready" if lyrics.strip() else "missing", "text": lyrics,
                       "source": "ibroadcast", "before_token": self._token(selection, body, rows),
@@ -312,7 +321,11 @@ class Lyrics:
                 return {**result, "can_lookup": False}
             key = self._public_key(selection)
             try:
-                cached = self._cached(key)
+                try:
+                    cached = self._cached(key)
+                except (OSError, sqlite3.Error, ValueError):
+                    cached = None
+                    log.warning("Could not read lyrics.sqlite3 in the settings folder.", exc_info=True)
                 if lookup and not cached:
                     def check_current():
                         with self.studio.lock:
@@ -329,8 +342,8 @@ class Lyrics:
                     self._cache(key, cached)
             except LibraryError:
                 raise
-            except (OSError, sqlite3.Error, ValueError) as error:
-                raise LibraryError("Could not read or save lyrics.sqlite3 in the settings folder.") from error
+            except (OSError, sqlite3.Error):
+                log.warning("Could not save lyrics.sqlite3 in the settings folder.", exc_info=True)
             with self.studio.lock:
                 if not self._current(selection, body) or "lrclib" in self.studio.disabled_sources():
                     raise ConflictError("The account, library or source preference changed.")
@@ -338,7 +351,9 @@ class Lyrics:
 
     def prepare(self, body):
         after = lyric_text(body.get("lyrics"))
-        if "album_scope" in body and not after.strip():
+        if not after.strip():
+            after = ""  # blank lyrics remove the field instead of storing spaces
+        if "album_scope" in body and not after:
             raise LibraryError("Import nonempty lyrics; remove lyrics through the individual track review.")
         with self.lock:
             with self.studio.lock:

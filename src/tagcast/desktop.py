@@ -10,6 +10,7 @@ import threading
 import webbrowser
 
 from . import __version__, app
+from .server_lifecycle import drain_browser_server
 
 
 def automatic_browser(path):
@@ -116,6 +117,7 @@ class Desktop:
 
     def close(self):
         if self.server:
+            drain_browser_server(self.server)
             self.server.shutdown()
             self.server.server_close()
             self.worker.join(timeout=5)

@@ -9,8 +9,10 @@ from tagcast.library import (
     Library,
     LibraryError,
     decode_table,
+    number,
     plan_save,
     sort_key,
+    title_key,
     verify,
     write_requests,
 )
@@ -745,6 +747,34 @@ class PlanTests(unittest.TestCase):
     def test_case_only_artist_match_reuses_existing_artist(self):
         plan = plan_save(lib(), [change("album", 10, artist=("Artist A", "Artist C"))])
         self.assertEqual(plan["artists"], {"Artist C": 6})
+
+    def test_artist_lookup_prefers_exact_names_then_one_unambiguous_case_match(self):
+        data = raw()
+        data["library"]["artists"] = {"map": {"name": 0}, "9": ["Same"], "7": [" Same "], "3": ["SAME"],
+                                      "5": ["Straße"], "8": ["Björk"], "2": [None]}
+        library = Library(data)
+        for name, expected in (("Same", 7), ("same", None), ("SAME", 3), ("STRASSE", 5), (" björk ", 8),
+                               ("Bjork", None), ("Various Artists", 0), ("various artists", None), ("", 2)):
+            with self.subTest(name=name):
+                self.assertEqual(library.find_artist(name), expected)
+
+    def test_large_saves_look_up_each_artist_name_without_rescanning_the_library(self):
+        library = lib()
+        with patch.object(type(library.artists), "items", autospec=True,
+                          side_effect=type(library.artists).items) as scans:
+            for _ in range(500):
+                library.find_artist("Artist B")
+                library.find_artist("Somebody new")
+        self.assertLessEqual(scans.call_count, 1)
+
+    def test_equal_titles_match_whether_accents_are_stored_composed_or_separate(self):
+        self.assertEqual(title_key("Déjà Vu"), title_key("De\u0301ja\u0300 Vu"))
+        self.assertNotEqual(title_key("Déjà Vu"), title_key("Deja Vu"))
+
+    def test_impossible_numbers_read_as_unknown(self):
+        for value in (float("inf"), float("-inf"), float("nan"), "inf", "1e999", "9" * 5000):
+            with self.subTest(value=str(value)[:8]):
+                self.assertEqual(number(value), 0)
 
     def test_various_artists_uses_reserved_id_without_changing_tracks_or_creating_artist(self):
         data = raw()

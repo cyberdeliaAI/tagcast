@@ -177,7 +177,10 @@ def additional_artists(track, mapping=None):
 
 def title_key(value):
     """Compare titles without case, spacing or quotation marks; retain version text."""
-    return " ".join(text(value).translate(TITLE_QUOTES).casefold().split())
+    value = text(value)
+    if not value.isascii():  # "é" can be stored as one character or as "e" plus an accent
+        value = unicodedata.normalize("NFC", value)
+    return " ".join(value.translate(TITLE_QUOTES).casefold().split())
 
 
 def fold(value):
@@ -227,10 +230,10 @@ def stored_genres(track):
 def number(value):
     try:
         return int(value or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         try:
             return int(float(value))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return 0
 
 
@@ -1125,14 +1128,23 @@ class Library:
         return sorted({text(a.get("name")) for a in self.artists.values() if text(a.get("name"))},
                       key=str.casefold)
 
+    @cached_property
+    def _artist_ids(self):
+        """({exact name: lowest ID}, {casefolded name: IDs}) for this library copy."""
+        exact, folded = {}, {}
+        for artist_id, artist in self.artists.items():
+            name = text(artist.get("name")).strip()
+            exact[name] = min(artist_id, exact.get(name, artist_id))
+            folded.setdefault(name.casefold(), []).append(artist_id)
+        return exact, folded
+
     def find_artist(self, name):
         """Return the ID of an existing artist with this name, or None."""
         wanted = name.strip()
-        exact = [i for i, a in self.artists.items() if text(a.get("name")).strip() == wanted]
-        if exact:
-            return min(exact)
-        folded = [i for i, a in self.artists.items()
-                  if text(a.get("name")).strip().casefold() == wanted.casefold()]
+        exact, by_folded_name = self._artist_ids
+        if wanted in exact:
+            return exact[wanted]
+        folded = by_folded_name.get(wanted.casefold(), [])
         if len(folded) == 1:
             return folded[0]
         if wanted == "Various Artists" and not folded:

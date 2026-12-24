@@ -134,13 +134,13 @@ async function playArtistAlbums(shuffle = false) {
   if (shuffle) for (let i = albums.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1)); [albums[i], albums[j]] = [albums[j], albums[i]];
   }
-  await playCardAlbum(albums[0].id);
+  if (await playCardAlbum(albums[0].id) !== true) return;
   for (const album of albums.slice(1)) addToQueue(album.id);
 }
 function queueArtistAlbums(next) {
   const albums = artistPageAlbums();
-  // Play next inserts each album right after the current track, so add them in reverse.
-  for (const album of next ? albums.reverse() : albums) addToQueue(album.id, null, next);
+  // Both choices keep release order: Play next inserts after earlier Play next rows.
+  for (const album of albums) addToQueue(album.id, null, next);
 }
 function setArtistQueueMenu(open, restoreFocus = false) {
   artistPage.queueOpen = open;

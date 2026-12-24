@@ -25,6 +25,7 @@ function saveQueueMemory(clear = false) {
   const runs = new Map();
   const entries = player.queue.map(track => {
     const entry = {id: String(track.id), upNext: track.upNext === true};
+    if (player.shuffle && unshuffledPositions.has(track)) entry.rank = unshuffledPositions.get(track);
     const origin = typeof gaplessAlbumEntry === "function" ? gaplessAlbumEntry(track) : null;
     if (origin) {
       if (!runs.has(origin.run)) runs.set(origin.run, runs.size);
@@ -68,7 +69,10 @@ async function restoreQueueMemory() {
         const position = offset + track.position, entry = saved.entries[position];
         if (!Number.isInteger(track.position) || track.position < 0 || track.position >= 1000 || !entry || track.id !== entry.id) return;
         const {details: metadata, ...playback} = track;
-        restored.push({track: {...playback, upNext: entry.upNext === true}, position, metadata});
+        const queued = {...playback, upNext: entry.upNext === true};
+        // Shuffle can be turned off after a restart: remember where the entry came from.
+        if (saved.shuffle && Number.isInteger(entry.rank) && entry.rank >= 0 && entry.rank < 10000) unshuffledPositions.set(queued, entry.rank);
+        restored.push({track: queued, position, metadata});
       }
     }
     if (!current() || !restored.length) return;

@@ -213,6 +213,17 @@ async function mobileSearchAndEditor(browser, origin) {
         assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= 768);
       }
     }
+    // Leaving asks first. Chromium forces a dialog closed after repeated Escape
+    // presses unless the page handles the key, so try more than a few.
+    const questions = [];
+    let leave = false;
+    page.on("dialog", dialog => { questions.push(dialog.type()); return leave ? dialog.accept() : dialog.dismiss(); });
+    await title.focus();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("Escape");
+    await page.click(".editor-secondary-actions [data-close='editor']");
+    assert.deepEqual(questions, Array(7).fill("confirm"));
+    assert.equal(await title.inputValue(), before + " edit", "Staying keeps the draft");
+    leave = true;
     await page.click(".editor-secondary-actions [data-close='editor']");
     assert.equal(await page.locator("#editor").isVisible(), false);
     assert.deepEqual(errors, []);

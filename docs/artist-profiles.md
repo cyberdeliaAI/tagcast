@@ -72,7 +72,7 @@ selection; missing native records still cannot confirm a rating.
 
 ## Optional biographies
 
-Enable **Settings → Artist biographies → Show artist biographies from TheAudioDB**
+Enable **Settings → Discovery → Artist biographies → Show artist biographies from TheAudioDB**
 and save. This preference is off by default. Enabling alone never fetches anything.
 Visiting an album artist reads the local cache first; only missing or outdated
 information starts a separate background lookup. Albums remain usable throughout.

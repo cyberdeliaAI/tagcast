@@ -34,7 +34,7 @@ function themeRoleControl(role) {
   const optional = role === "nav-icon", picker = colours[role] || colours["shell-muted"];
   const baseIcon = TagcastThemes.colours({base: v.draft.base, light: {}, dark: {}}, v.mode)["nav-icon"];
   const label = TagcastI18n.text(themeRoleLabels[role]);
-  const reset = optional && !baseIcon ? TagcastI18n.html("themeEditor.role.follow") : TagcastI18n.html("themeEditor.role.restore", {role: label.toLowerCase()});
+  const reset = optional && !baseIcon ? TagcastI18n.html("themeEditor.role.follow") : TagcastI18n.html("themeEditor.role.restore", {role: TagcastI18n.language === "de" ? label : label.toLowerCase()});
   const note = baseIcon ? TagcastI18n.html("themeEditor.role.overrideNote") : TagcastI18n.html("themeEditor.role.followNote");
   return `<div class="theme-colour"><label for="theme-hex-${role}">${TagcastI18n.html(themeRoleLabels[role])}</label><div><input type="color" value="${picker}" data-theme-colour="${role}" aria-label="${TagcastI18n.html("themeEditor.role.picker", {role: label})}"><input id="theme-hex-${role}" type="text" class="theme-hex" value="${escapeHtml(value)}" maxlength="7" spellcheck="false" autocomplete="off" data-theme-hex="${role}" aria-label="${TagcastI18n.html("themeEditor.role.hex", {role: label})}" ${optional ? `placeholder="${TagcastI18n.html("themeEditor.role.basePlaceholder")}" aria-describedby="theme-nav-icon-note"` : ""} ${Object.hasOwn(v.invalid, role) ? 'aria-invalid="true"' : ""}><button type="button" class="text-action" data-theme-inherit="${role}" aria-label="${reset}" title="${reset}">↶</button></div>${optional ? `<small id="theme-nav-icon-note">${note}</small>` : ""}</div>`;
 }

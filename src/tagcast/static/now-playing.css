@@ -250,8 +250,6 @@ html[data-player-visualizer]:not([data-player-visualizer="off"]) .queue-row.play
 :root:not([data-player-tone="light"]):not([data-custom-theme]) .player{background:color-mix(in srgb,var(--sidebar) 20%,#0b1013);box-shadow:none;border-top:1px solid #ffffff0d}
 @media(max-width:1100px){.player{padding-inline:27px}}
 @media(max-width:760px){.player{padding-inline:20px}}
-body.listening-page-open #mode-badge.live{color:var(--accent);background:#ffffff0a;border-color:#ffffff26}
-body.listening-page-open #mode-badge.live:hover{background:#ffffff14}
 .listening-page .now-playing-track-actions>[data-listening-edit]{background:var(--palette-primary,#d2e69e);border-color:var(--palette-primary,#d2e69e);color:var(--palette-primary-ink,#132018);font-weight:600}
 :root:not([data-palette]) .listening-page .now-playing-track-actions>[data-listening-edit],:root[data-palette="forest"] .listening-page .now-playing-track-actions>[data-listening-edit]{background:var(--accent);border-color:var(--accent);color:#132018}
 .listening-page .now-playing-track-actions>[data-listening-edit]:hover:not(:disabled){filter:brightness(1.08)}
@@ -262,11 +260,11 @@ body.listening-page-open #mode-badge.live:hover{background:#ffffff14}
 /* Cover tint never overrides the user's Light/Dark choice or its readable controls. */
 :root[data-theme="light"] :is(.listening-atmosphere .listening-page,.visual-player.cover-atmosphere) .button.danger{color:#a52f38;border-color:#c58489}
 :root[data-theme="light"] :is(.listening-atmosphere .listening-page,.visual-player.cover-atmosphere) .button.danger:hover{color:#8f2630}
-:root[data-theme="light"] body.listening-page-open :is(#mode-badge.live,.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
+:root[data-theme="light"] body.listening-page-open :is(.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
 :root[data-theme="light"] #listening-lyrics-slot #visual-lyrics-source a{color:var(--green)}
 @media(prefers-color-scheme:light){
   :root:not([data-theme="dark"]) :is(.listening-atmosphere .listening-page,.visual-player.cover-atmosphere) .button.danger{color:#a52f38;border-color:#c58489}
   :root:not([data-theme="dark"]) :is(.listening-atmosphere .listening-page,.visual-player.cover-atmosphere) .button.danger:hover{color:#8f2630}
-  :root:not([data-theme="dark"]) body.listening-page-open :is(#mode-badge.live,.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
+  :root:not([data-theme="dark"]) body.listening-page-open :is(.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
   :root:not([data-theme="dark"]) #listening-lyrics-slot #visual-lyrics-source a{color:var(--green)}
 }

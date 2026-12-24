@@ -149,11 +149,13 @@ function genreLabelControls(disabled) {
     <p class="muted">${TagcastI18n.html("cleanup.labels.note")}</p></section>`;
 }
 
+const repaintCleanup = () => keepFocusWhile($("#cleanup"), renderCleanup);
+
 async function fetchGenreLabels() {
   if (!live() || cleanupView.category !== "genre-labels") return;
   const request = ++cleanupView.labelRequest, details = state.details;
   cleanupView.labelsBusy = true;
-  renderCleanup();
+  repaintCleanup();
   try {
     const data = await api(`/api/cleanup/labels?q=${encodeURIComponent(cleanupView.labelQuery)}&offset=${cleanupView.labelOffset}&limit=50`);
     if (request !== cleanupView.labelRequest || details !== state.details || cleanupView.category !== "genre-labels" || !live()) return;
@@ -162,7 +164,7 @@ async function fetchGenreLabels() {
     if (request === cleanupView.labelRequest) $("#cleanup-status").textContent = TagcastI18n.errorText(error);
   } finally {
     if (request === cleanupView.labelRequest && details === state.details) {
-      cleanupView.labelsBusy = false; renderCleanup();
+      cleanupView.labelsBusy = false; repaintCleanup();
     }
   }
 }
@@ -234,14 +236,14 @@ document.addEventListener("click", async event => {
   const select = event.target.closest("#cleanup-select-all, #cleanup-select-none");
   if (select) {
     cleanupView.excluded = new Set(select.id === "cleanup-select-none" ? (cleanupView.data.selection || []).map(g => g.id) : []);
-    renderCleanup();
+    repaintCleanup();
   }
 });
 $("#cleanup").addEventListener("change", event => {
   if (event.target.id === "cleanup-category") {
     cleanupView.category = event.target.value; cleanupView.draftChanged = true;
     cleanupView.labelRequest += 1; cleanupView.labelsBusy = false;
-    renderCleanup();
+    repaintCleanup();
     if (cleanupView.category === "genre-labels") fetchGenreLabels();
     return;
   }
@@ -249,12 +251,12 @@ $("#cleanup").addEventListener("change", event => {
     cleanupView.ruleLabel = event.target.value; cleanupView.ruleText = event.target.value;
     cleanupView.removeLabel = false;
     setActionStatus("#cleanup-status", "");
-    cleanupView.draftChanged = true; renderCleanup(); return;
+    cleanupView.draftChanged = true; repaintCleanup(); return;
   }
   if (event.target.id === "cleanup-label-remove") {
     cleanupView.removeLabel = event.target.checked;
     cleanupView.draftChanged = true; setActionStatus("#cleanup-status", "");
-    renderCleanup(); return;
+    repaintCleanup(); return;
   }
   if (event.target.dataset.cleanupAlbum) {
     const id = event.target.dataset.cleanupAlbum;

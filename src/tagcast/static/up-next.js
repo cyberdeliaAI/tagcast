@@ -16,7 +16,7 @@ function moveQueueEntry(from, to, revision = nowPlayingRows.revision) {
   return true;
 }
 
-const upNextDrag = {from: -1};
+const upNextDrag = {from: -1, revision: -1};
 document.addEventListener("pointerdown", event => {
   const row = event.target.closest?.("#now-playing-list [data-queue-position]");
   if (row && Number(row.dataset.queuePosition) !== player.index) row.draggable = true;
@@ -24,7 +24,7 @@ document.addEventListener("pointerdown", event => {
 document.addEventListener("dragstart", event => {
   const row = event.target.closest?.("#now-playing-list [data-queue-position]");
   if (!row) return;
-  upNextDrag.from = Number(row.dataset.queuePosition);
+  upNextDrag.from = Number(row.dataset.queuePosition); upNextDrag.revision = nowPlayingRows.revision;
   row.classList.add("dragging");
   try { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(upNextDrag.from)); } catch { /* older engines */ }
 });
@@ -39,7 +39,9 @@ document.addEventListener("drop", event => {
   const row = event.target.closest?.("#now-playing-list [data-queue-position]");
   if (!row || upNextDrag.from < 0) return;
   event.preventDefault();
-  moveQueueEntry(upNextDrag.from, Number(row.dataset.queuePosition));
+  // Positions from before a queue change no longer name the dragged track.
+  const from = upNextDrag.from; upNextDrag.from = -1;
+  moveQueueEntry(from, Number(row.dataset.queuePosition), upNextDrag.revision);
 });
 document.addEventListener("dragend", () => {
   upNextDrag.from = -1;

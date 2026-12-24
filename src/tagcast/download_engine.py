@@ -56,6 +56,11 @@ FORMAT_NAMES = {"mp3": "MP3", "flac": "FLAC", "m4a": "M4A", "aac": "AAC", "ogg":
                 "wv": "WV", "dsf": "DSF"}
 
 
+# The destination cannot take any track until the user frees space or restores access.
+UNWRITABLE_ERRORS = {getattr(errno, name) for name in ("ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM")
+                     if hasattr(errno, name)}
+
+
 class Fail(Exception):
     """A problem to report to the user without a traceback."""
 
@@ -286,8 +291,8 @@ class Layout:
         template = template.replace("\\", "/").strip("/")
         try:
             template.format(**{f: "" for f in self.FIELDS})
-        except (KeyError, IndexError, ValueError) as error:
-            raise Fail(f"Unknown field in --layout: {error}. Use: {', '.join('{' + f + '}' for f in self.FIELDS)}") from None
+        except (KeyError, IndexError, ValueError, AttributeError, TypeError) as error:
+            raise Fail(f"Unknown field in the folder layout: {error}. Use: {', '.join('{' + f + '}' for f in self.FIELDS)}") from None
         self.template = template
 
     def relpath(self, lib, album_id, track_id, ext):
@@ -582,7 +587,7 @@ def check_lock_enforcement(directory):
                             raise
                     else:
                         raise Fail(f"File locks are not enforced in {directory}. "
-                                   "Keep ibfetch's settings folder on a local disk.")
+                                   "Keep Tagcast's settings folder on a local disk.")
                     finally:
                         fcntl.flock(first, fcntl.LOCK_UN)
             finally:
@@ -841,8 +846,11 @@ def _fetch_via_work(session, lib, out, rel, path, track_id, stop, on_progress, q
     except Fail as error:
         return "fail", 0, str(error)
     except OSError as error:
-        return "fail", 0, ("downloaded to the work folder, but moving it failed "
-                           f"({error.strerror or error}); it stays there and moves on the next run")
+        note = ("downloaded to the work folder, but moving it failed "
+                f"({error.strerror or error}); it stays there and moves on the next run")
+        if error.errno in UNWRITABLE_ERRORS:  # the next track would only fill the work folder
+            raise TerminalTransferError(note) from error
+        return "fail", 0, note
     return "ok", moved, saved_note or (note if state == "ok" else "")
 
 
@@ -853,13 +861,19 @@ def _move_to_output(local, local_record, target, local_out):
         raise Fail("the copy in the work folder changed before it could be moved; it is kept there")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".ibfetch-move")
-    shutil.copyfile(str(local), str(temporary))
-    if temporary.stat().st_size != info.st_size:
-        raise OSError(errno.EIO, "the copied file has the wrong size")
-    if target.exists():
-        temporary.unlink()
-        raise Fail("another file appeared at the target during the move; both are kept")
-    os.replace(temporary, target)
+    try:
+        shutil.copyfile(str(local), str(temporary))
+        if temporary.stat().st_size != info.st_size:
+            raise OSError(errno.EIO, "the copied file has the wrong size")
+        if target.exists():
+            raise Fail("another file appeared at the target during the move; both are kept")
+        os.replace(temporary, target)
+    except (OSError, Fail):
+        try:
+            temporary.unlink(missing_ok=True)  # only our own partial copy; the work folder keeps the track
+        except OSError:
+            pass
+        raise
     moved = target.stat()
     if moved.st_size != info.st_size:
         raise OSError(errno.EIO, "the moved file has the wrong size")
@@ -1380,6 +1394,13 @@ class Transfer:
             }
 
 
+def _picked_folder(value):
+    """Pickers may end a folder with a separator; only a drive or file-system root needs it."""
+    value = value.strip()
+    folder = value.rstrip("/\\")
+    return folder if folder and not folder.endswith(":") else value
+
+
 def choose_folder(start, cancel=None):
     """Show the system's folder picker. Returns a path, "" when cancelled, None when unavailable."""
     prompt = "Choose where Tagcast saves your music"
@@ -1387,7 +1408,9 @@ def choose_folder(start, cancel=None):
         script = f'POSIX path of (choose folder with prompt "{prompt}")'
         command = ["osascript", "-e", script]
     elif os.name == "nt":
-        ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+        # Windows PowerShell otherwise writes the path in the old console code page.
+        ps = ("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {};"
+              "Add-Type -AssemblyName System.Windows.Forms;"
               "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
               f"$d.Description = '{prompt}'; $d.SelectedPath = $env:IBFETCH_START;"
               "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }")
@@ -1400,7 +1423,7 @@ def choose_folder(start, cancel=None):
         return None
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                   env={**os.environ, "IBFETCH_START": start})
+                                   encoding="utf-8", env={**os.environ, "IBFETCH_START": start})
         deadline = time.monotonic() + 900
         while True:
             if (cancel is not None and cancel.is_set()) or time.monotonic() >= deadline:
@@ -1413,8 +1436,8 @@ def choose_folder(start, cancel=None):
                 return ""
             try:
                 stdout, _ = process.communicate(timeout=.1)
-                return stdout.strip().rstrip("/\\") if process.returncode == 0 else ""
+                return _picked_folder(stdout) if process.returncode == 0 else ""
             except subprocess.TimeoutExpired:
                 continue
-    except (OSError, subprocess.SubprocessError):
-        return None
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return None  # the folder can still be typed

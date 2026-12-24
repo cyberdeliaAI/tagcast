@@ -5,6 +5,8 @@ import logging
 import os
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
 from pathlib import Path
@@ -144,6 +146,36 @@ class DesktopTests(unittest.TestCase):
             launcher.close()
         self.assertFalse(worker.is_alive())
         root.destroy.assert_called_once()
+        with self.assertRaises(OSError):
+            self.status(launcher.port)
+
+    def test_closing_lets_an_open_page_collect_a_running_save_check(self):
+        launcher = desktop.Desktop(MagicMock(), port=0, open_browser=False)
+        studio = launcher.server.RequestHandlerClass.func.studio
+        marker = {"state": "checking"}
+        with studio.lock:
+            studio.jobs["save-check"] = studio.readbacks["save-check"] = marker
+
+        def finish():
+            with studio.lock:
+                studio._store_finished_job("save-check", {"state": "done", "results": [{"status": "saved"}]})
+                studio.readbacks.pop("save-check")
+        closing = threading.Thread(target=launcher.close)
+        closing.start()
+        try:
+            url = f"http://127.0.0.1:{launcher.port}/api/jobs/save-check"
+            self.assertTrue(launcher.server.closing.wait(5))
+            with urlopen(url, timeout=2) as response:
+                self.assertEqual(json.load(response)["state"], "checking")
+            finish()
+            time.sleep(1)  # an ordinary browser poll arrives up to two seconds later
+            with urlopen(url, timeout=2) as response:
+                self.assertEqual(json.load(response)["state"], "done")
+        finally:
+            with studio.lock:
+                studio.readbacks.clear()
+            closing.join(timeout=10)
+        self.assertFalse(closing.is_alive())
         with self.assertRaises(OSError):
             self.status(launcher.port)
 

@@ -159,12 +159,7 @@ async function saveAlbumSplit() {
     rememberHistory();
     if (request === view.request && view.session === state.connection.playback_session && $("#album-split").open) albumSplitError(error, true);
   } finally {
-    // A library replacement can invalidate the UI while a request is in flight.
-    if (entry.status === "sent" && state.history.includes(entry)) {
-      entry.status = "unverified";
-      for (const row of entry.changes) if (row.status === "sent") row.status = "unverified";
-      rememberHistory();
-    }
+    settleUnfollowedEntry(entry);
     view.busy = false; saving = false; updateChrome();
   }
 }

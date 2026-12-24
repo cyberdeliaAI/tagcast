@@ -364,6 +364,22 @@ class TokenRefreshTests(unittest.TestCase):
                 refresh_call.assert_called_once()
             self.assertEqual(studio._read("tokens.json")["token_set"], renewed.to_dict())
 
+    def test_an_unwritable_settings_folder_does_not_undo_a_sign_in_or_refresh(self):
+        with tempfile.TemporaryDirectory() as home:
+            studio = client.Studio(home)
+            stop = threading.Event()
+            studio.device, studio._device_gen, renewed = {"state": "pending"}, 3, tokens("access-1", "refresh-1")
+            with patch.object(studio, "_write", side_effect=OSError(28, "No space left on device")), \
+                    patch.object(client.auth, "poll_for_token", return_value=tokens()), \
+                    patch.object(client.auth, "refresh_access_token", return_value=renewed), \
+                    self.assertLogs("tagcast", level="WARNING") as logs:
+                studio._poll(3, "client", "device", 1, stop)
+                self.assertEqual(studio.device, {"state": "done"})
+                studio.client._refresh()
+                self.assertIs(studio.client.token_set, renewed)
+            self.assertEqual(len(logs.output), 2)
+            self.assertNotIn("access-1", "".join(logs.output))
+
     def test_late_persistence_callback_cannot_overwrite_a_newer_refresh(self):
         with tempfile.TemporaryDirectory() as home:
             studio = client.Studio(home)

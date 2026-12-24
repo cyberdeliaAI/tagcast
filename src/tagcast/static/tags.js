@@ -242,7 +242,7 @@ document.addEventListener("change", event => {
   const tag = tagDraft.rows.find(t => t.id === id) || tagDraft.selection?.tags.find(t => t.id === id);
   if (!tag) return;
   if (action) tagDraft.changes.set(id, {tag, action}); else tagDraft.changes.delete(id);
-  renderTagChoices();
+  keepFocusWhile($("#tag-choices"), renderTagChoices);
 });
 document.addEventListener("input", event => {
   if (event.target.id !== "tag-search") return;

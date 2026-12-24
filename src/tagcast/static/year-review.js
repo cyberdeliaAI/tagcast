@@ -120,6 +120,7 @@ async function chooseYearReview(id, direction) {
     }
     const yearInput = $("#metadata-form").elements.year;
     yearInput.value = String(choice.year);
+    editing.touched = true; // the chosen direction is a draft, whichever fields it fills
     if (direction !== "album-to-tracks") editing.dirty.add("year");
     // Explicit direction overrides the general default, never the stored preference.
     $("#track-years").checked = direction !== "tracks-to-album";

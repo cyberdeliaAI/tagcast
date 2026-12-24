@@ -245,8 +245,9 @@ const systemPlaybackActions = {
   play: playSystemPlayback,
   pause: pauseSystemPlayback,
   stop: () => { if (systemPlaybackTrack()) stopPlayer(); },
-  previoustrack: () => { if (systemPlaybackTrack()) step(-1); },
-  nexttrack: () => { if (systemPlaybackTrack()) step(1); },
+  // The same limits as the on-screen buttons; Repeat queue may still wrap from its last track.
+  previoustrack: () => { if (systemPlaybackTrack() && player.index > 0) step(-1); },
+  nexttrack: () => { if (systemPlaybackTrack() && (canPlayNext() || player.repeat === "queue")) step(1); },
   seekto: details => seekSystemPlayback(details.seekTime, details.fastSeek === true),
   seekbackward: details => seekSystemPlayback(playerTrackPosition() - (Number.isFinite(details.seekOffset) && details.seekOffset > 0 ? details.seekOffset : 10)),
   seekforward: details => seekSystemPlayback(playerTrackPosition() + (Number.isFinite(details.seekOffset) && details.seekOffset > 0 ? details.seekOffset : 10)),

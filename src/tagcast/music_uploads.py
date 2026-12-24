@@ -66,7 +66,7 @@ class MusicUploads:
         if not s.client or not s.library or not s.library_user or session != s.playback_session:
             raise ConflictError("Connect iBroadcast and load your library before uploading.")
         if s.config.get("music_uploads") is not True:
-            raise LibraryError("Enable Music uploads in Settings → Data & exports first.")
+            raise LibraryError("Enable Music uploads in Settings → Data & files first.")
         if not upload_authorized(s.client):
             raise LibraryError("Reconnect iBroadcast to approve the optional upload permission.")
         return s.client, s.library_user, s.playback_session

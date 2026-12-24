@@ -3,7 +3,8 @@
 // Album covers and artist images: pick a suggestion, an image iBroadcast already has,
 // or your own file or address; compare old and new, then save. History can undo it.
 
-const art = {target: null, options: [], choice: null, saved: [], artworkId: 0};  // saved: discs done
+// progress belongs to one opened dialog: discs saved so far and the image they share.
+const art = {target: null, options: [], choice: null, progress: {saved: [], artworkId: 0}};
 const MAX_IMAGE = 15 * 1024 * 1024;
 
 function albumArtTarget() {
@@ -39,14 +40,14 @@ function artistPageTarget(name, id = null) {
 function openArtwork(target, preselect) {
   if (!target) return;
   if (!live()) { toast(TagcastI18n.text("artwork.connect")); return; }
-  art.target = target; art.options = []; art.choice = null; art.saved = []; art.artworkId = 0;
+  art.target = target; art.options = []; art.choice = null; art.progress = {saved: [], artworkId: 0};
   art.submitted = false;
   const isAlbum = target.target === "album", isPlaylist = target.target === "playlist";
   const eyebrow = TagcastI18n.html(isPlaylist ? "artwork.eyebrow.playlist" : isAlbum ? "artwork.eyebrow.album" : "artwork.eyebrow.artist");
   const scope = isPlaylist ? TagcastI18n.html("artwork.scope.playlist") : !isAlbum ? TagcastI18n.html("artwork.scope.artist")
     : target.discs ? TagcastI18n.html("artwork.scope.discs", {tracks: target.tracks, discs: target.discs.length}) : TagcastI18n.html("artwork.scope.album", {count: target.tracks});
   const choose = TagcastI18n.trusted(`<u>${TagcastI18n.html("artwork.own.chooseFile")}</u>`);
-  $("#artwork-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${eyebrow}</div><h2>${escapeHtml(target.label)}</h2></div><div class="dialog-heading-actions">${isPlaylist ? `<button type="button" class="button small help-trigger" data-help-context="playlist-cover" aria-label="${TagcastI18n.html("artwork.help.playlist")}">?</button>` : ""}<button type="button" class="close" data-close="artwork" aria-label="${TagcastI18n.html("common.close")}">×</button></div></div>
+  $("#artwork-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${eyebrow}</div><h2 id="artwork-title">${escapeHtml(target.label)}</h2></div><div class="dialog-heading-actions">${isPlaylist ? `<button type="button" class="button small help-trigger" data-help-context="playlist-cover" aria-label="${TagcastI18n.html("artwork.help.playlist")}">?</button>` : ""}<button type="button" class="close" data-close="artwork" aria-label="${TagcastI18n.html("common.close")}">×</button></div></div>
     <div class="art-compare"><figure><figcaption>${TagcastI18n.html("artwork.compare.now")}</figcaption>${target.current ? `<img src="${escapeHtml(target.current)}" alt="${TagcastI18n.html("artwork.compare.currentAlt")}" referrerpolicy="no-referrer" data-image-error="current">` : `<div class="art-empty">${TagcastI18n.html("artwork.noImage")}</div>`}</figure><span class="art-arrow" aria-hidden="true">→</span><figure><figcaption>${TagcastI18n.html("artwork.compare.new")}</figcaption><div id="art-new"><div class="art-empty">${TagcastI18n.html("artwork.compare.choose")}</div></div><small id="art-size"></small></figure></div>
     ${isPlaylist ? "" : `<h3 class="art-heading">${TagcastI18n.html("artwork.suggestions.heading")}</h3>
     <div id="art-suggestions" class="art-grid"><p class="muted"><span class="spinner"></span>${TagcastI18n.html("artwork.suggestions.searching")}</p></div>
@@ -139,23 +140,26 @@ async function saveArtwork() {
   if (!t || !o) return;
   if (t.target === "playlist") return savePlaylistCover(t, o);
   const save = $("#art-save"), status = $("#art-status"), discs = t.discs || [t];
+  // The dialog can be closed and reopened for another image while this save is still running.
+  const progress = art.progress, shown = () => art.progress === progress && $("#artwork").open;
   let attempted = t;
   save.disabled = true; save.textContent = TagcastI18n.text("review.saving");
   try {
-    for (const d of discs.filter(d => !art.saved.includes(d.id))) {
+    for (const d of discs.filter(d => !progress.saved.includes(d.id))) {
       attempted = d;
-      setActionStatus("#art-status", discs.length > 1 ? TagcastI18n.text("artwork.status.savingDisc", {disc: art.saved.length + 1, count: discs.length}) : TagcastI18n.text("review.status.checkingAndSaving"), true);
+      if (shown()) setActionStatus("#art-status", discs.length > 1 ? TagcastI18n.text("artwork.status.savingDisc", {disc: progress.saved.length + 1, count: discs.length}) : TagcastI18n.text("review.status.checkingAndSaving"), true);
       // After the first disc, the others reuse the image that is now in iBroadcast.
-      const source = art.artworkId ? {artwork_id: art.artworkId} : o.artwork_id ? {artwork_id: o.artwork_id} : o.data ? {data: o.data, name: o.name} : {url: o.url};
+      const source = progress.artworkId ? {artwork_id: progress.artworkId} : o.artwork_id ? {artwork_id: o.artwork_id} : o.data ? {data: o.data, name: o.name} : {url: o.url};
       const result = await api("/api/artwork", {target: d.target, id: d.id, label: d.label, before: d.before, source});
-      art.saved.push(d.id); art.artworkId = result.artwork_id;
+      progress.saved.push(d.id); progress.artworkId = result.artwork_id;
       const entry = artworkEntry(d, result, o.source, d.current);
       state.history.unshift(entry);
       pendingAlbums = null;
       showNewArt(d, result);
       followJob(result.job, entry);
     }
-    $("#artwork").close(); render();
+    if (shown()) $("#artwork").close();
+    render();
     // Only album covers are saved per disc; artist images have one target.
     toast(TagcastI18n.text(t.target !== "album" ? "artwork.saved.image" : discs.length > 1 ? "artwork.saved.coverDiscs" : "artwork.saved.cover", {count: discs.length}));
   } catch (error) {
@@ -163,9 +167,11 @@ async function saveArtwork() {
       selection: [{id: attempted.id, name: attempted.label, artist: attempted.artist}],
       changes: [{kind: attempted.target, id: attempted.id, label: attempted.label,
         fields: {[attempted.target === "album" ? "cover" : "image"]: {before: "", after: `image from ${o.source}`}}}]}, error);
-    if (art.saved.length) render();
-    save.disabled = false; save.textContent = TagcastI18n.text(art.saved.length ? "artwork.saveOtherDiscs" : "common.tryAgain");
-    const part = art.saved.length ? TagcastI18n.text("artwork.error.partial", {saved: art.saved.length, count: discs.length}) : "";
+    const saved = progress.saved.length;
+    if (saved) render();
+    const part = saved ? TagcastI18n.text("artwork.error.partial", {saved, count: discs.length}) : "";
+    if (!shown()) { toast([part, TagcastI18n.errorText(error)].filter(Boolean).join(" ")); return; }
+    save.disabled = false; save.textContent = TagcastI18n.text(saved ? "artwork.saveOtherDiscs" : "common.tryAgain");
     $("#art-status").innerHTML = `<span class="error-text">${escapeHtml([part, TagcastI18n.errorText(error)].filter(Boolean).join(" "))}</span>`;
     if (attempt) $("#art-status").innerHTML += writeEffectsMarkup(attempt.write_effects);
     if (error.status === 409) { save.textContent = TagcastI18n.text("common.reloadLibrary"); save.onclick = () => { $("#artwork").close(); $("#editor").close(); loadLive(); }; }

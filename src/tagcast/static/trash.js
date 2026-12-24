@@ -34,7 +34,7 @@ async function reviewSelectedAlbumTrash() {
   if (!groups.length) return;
   const view = selectedAlbumsTrash, request = ++view.request, details = state.details;
   view.details = details; view.groups = null; view.stop = false; view.combine = Boolean(state.connection.combine_sets);
-  $("#trash-content").innerHTML = `<div class="dialog-heading"><h2>${TagcastI18n.html("trash.selected.heading")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p role="status" class="operation-status" data-working="true">${TagcastI18n.html("trash.selected.loading")}</p>`;
+  $("#trash-content").innerHTML = `<div class="dialog-heading"><h2 id="trash-review-title">${TagcastI18n.html("trash.selected.heading")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p role="status" class="operation-status" data-working="true">${TagcastI18n.html("trash.selected.loading")}</p>`;
   $("#trash-review").showModal();
   try {
     const ids = groups.flatMap(g => g.ids);
@@ -50,14 +50,14 @@ async function reviewSelectedAlbumTrash() {
     selectedAlbumTrashBatches(groups);
     view.groups = structuredClone(groups);
     const count = groups.reduce((n, g) => n + g.discs.reduce((sum, d) => sum + d.tracks.length, 0), 0);
-    $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.selected.eyebrow")}</div><h2>${TagcastI18n.html("common.count.albums", {count: groups.length})} · ${TagcastI18n.html("trash.selected.tracks", {count})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
+    $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.selected.eyebrow")}</div><h2 id="trash-review-title">${TagcastI18n.html("common.count.albums", {count: groups.length})} · ${TagcastI18n.html("trash.selected.tracks", {count})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
       <div class="warn-box">${TagcastI18n.html("trash.selected.warning")}</div>
       ${groups.map(g => `<details class="diff-group"><summary><strong>${escapeHtml(g.name)}</strong> · ${escapeHtml(g.artist)} · ${TagcastI18n.html("trash.selected.tracks", {count: g.discs.reduce((n, d) => n + d.tracks.length, 0)})}</summary>${g.discs.map(d => `<h3>${TagcastI18n.html("common.disc", {disc: d.disc || 1})}</h3>${d.tracks.map(t => `<p class="trash-row">${t.track || "–"}. ${escapeHtml(t.title)} <span class="muted">· ${escapeHtml(t.artist)} · ${trackDuration(t.length)}${t.format ? ` · ${escapeHtml(t.format)}` : ""}</span></p>`).join("")}`).join("")}</details>`).join("")}
       <p class="muted">${TagcastI18n.html("trash.selected.process")}</p>
       <p id="selected-trash-status" role="status"></p><div class="dialog-footer" id="selected-trash-footer"><button class="button" id="selected-trash-cancel" data-close="trash-review">${TagcastI18n.html("trash.selected.keep")}</button><button class="button danger primary" id="selected-trash-confirm">${TagcastI18n.html("trash.selected.move", {count: groups.length})}</button></div>`;
     $("#selected-trash-cancel").focus();
   } catch (error) {
-    if (request === view.request && details === state.details) $("#trash-content").innerHTML = `<div class="dialog-heading"><h2>${TagcastI18n.html("trash.selected.failed")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(error))}</p>`;
+    if (request === view.request && details === state.details) $("#trash-content").innerHTML = `<div class="dialog-heading"><h2 id="trash-review-title">${TagcastI18n.html("trash.selected.failed")}</h2><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div><p class="error-text" role="alert">${escapeHtml(TagcastI18n.errorText(error))}</p>`;
   }
 }
 
@@ -86,15 +86,15 @@ async function trashSelectedAlbums() {
       try {
         result = await api("/api/trash/albums", {approved: true, combine_sets: view.combine, albums});
       } catch (error) {
-        if (!current()) break;
+        if (!current()) { settleUnfollowedEntry(entry); break; }
         entry.status = error.status === 409 ? "blocked" : "unverified"; entry.error = error.message;
         for (const change of entry.changes) change.status = entry.status;
         rememberHistory(); throw error;
       }
-      if (!current()) break;
+      if (!current()) { settleUnfollowedEntry(entry); break; }
       setActionStatus("#selected-trash-status", TagcastI18n.text("trash.selected.verifying", {batch: complete + 1, batches: batches.length}), true);
       const job = await followJob(result.job, entry, null, current);
-      if (!job || request !== view.request || !live()) break;
+      if (!job || request !== view.request || !live()) { settleUnfollowedEntry(entry); break; }
       view.details = state.details; // this batch's checked album index replaced the cache
       if (job.state !== "done" || entry.status !== "saved") throw trashFailure("errors.trash.not_confirmed");
       for (const group of groups) for (const id of group.ids) state.selected.delete(String(id));
@@ -469,7 +469,7 @@ function showTrashReview(replacement = null) {
   if (!rows.length || (replacement && rows.length !== replacement.old.length)) return;
   const whole = rows.length === discs.reduce((n, d) => n + d.tracks.length, 0), several = discs.length > 1;
   const album = discs[0].name, count = rows.length;
-  $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.review.eyebrow")}</div><h2>${whole ? TagcastI18n.html("trash.review.wholeAlbum", {album}) : TagcastI18n.html("trash.review.partOf", {count, album})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
+  $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.review.eyebrow")}</div><h2 id="trash-review-title">${whole ? TagcastI18n.html("trash.review.wholeAlbum", {album}) : TagcastI18n.html("trash.review.partOf", {count, album})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
     <div class="warn-box">${TagcastI18n.html("trash.review.warning")}${whole ? ` ${TagcastI18n.html("trash.review.albumGone")}` : ""}</div>
     ${replacement ? `<p class="muted">${TagcastI18n.html("uploads.match.confirmOld")}</p>` : ""}
     <section class="diff-group"><h3>${TagcastI18n.html("common.count.tracks", {count})}</h3>${rows.map(({disc, track: t}) => `<p class="trash-row">${several ? `${TagcastI18n.html("common.disc", {disc: disc.disc || "?"})} · ` : ""}${t.track || "–"}. ${escapeHtml(t.title)} <span class="muted">· ${escapeHtml(t.artist)} · ${trackDuration(t.length)}${t.format ? ` · ${escapeHtml(t.format)}` : ""} · ${trashYearLabel(t)} · ${trashUploadLabel(trashUploadedAt(t))}</span></p>`).join("")}</section>
@@ -544,5 +544,5 @@ document.addEventListener("change", event => {
   if (!albumView.trash || !event.target.matches?.("[data-trash-track]")) return;
   if (event.target.checked) albumView.trash.add(event.target.dataset.trashTrack);
   else albumView.trash.delete(event.target.dataset.trashTrack);
-  renderAlbumView();
+  keepFocusWhile($("#album-page"), renderAlbumView);
 });

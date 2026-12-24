@@ -67,6 +67,13 @@ $("#gapless-position").addEventListener("pointerdown", () => {
   const selection = transportSelection();
   if (selection.segment) gaplessControls.draft = {...selection, position: playerTrackPosition()};
 });
+// A press or drag that ends on the same value never fires change; release its preview afterwards.
+document.addEventListener("pointerup", () => {
+  const draft = gaplessControls.draft;
+  if (draft) setTimeout(() => {
+    if (gaplessControls.draft === draft) { gaplessControls.draft = null; gaplessRenderTransport(); }
+  }, 0);
+});
 for (const name of ["pointercancel", "blur"]) $("#gapless-position").addEventListener(name, () => { gaplessControls.draft = null; gaplessRenderTransport(); });
 $("#gapless-position").addEventListener("keydown", event => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) gaplessControls.draft = null;

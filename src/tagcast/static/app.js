@@ -192,7 +192,7 @@ function demoLibrary() {
 const displayedTrackNumber = track => track.display_track ?? track.track;
 const trackGenres = t => t.genres ?? (t.genre?.trim() ? [t.genre.trim()] : []);
 // Match the server: ignore case, spacing and quotation marks; retain version text.
-const titleKey = title => String(title || "").replace(/['"‘’‚‛“”„‟«»‹›]/g, "").toLocaleLowerCase().split(/\s+/).filter(Boolean).join(" ");
+const titleKey = title => String(title || "").normalize("NFC").replace(/['"‘’‚‛“”„‟«»‹›]/g, "").toLocaleLowerCase().split(/\s+/).filter(Boolean).join(" ");
 function duplicateTrackNumber(track) {
   const position = Number(track.track);
   return Number.isInteger(position) && position > 0 ? position : 0;
@@ -691,12 +691,16 @@ function randomAlbumSummaries(albums) {
   return albumOrder.ids.map(id => byId.get(id));
 }
 
-function filteredAlbums() {
+// Every album that fits the current artist, filter and search; filteredAlbums() sorts them.
+function matchingAlbums(all = albumShelf()) {
   const query = foldText($("#search").value), keep = (FILTERS[$("#filter").value] || FILTERS.all)[1];
-  const sort = currentAlbumSort(), random = sort === "random", all = albumShelf();
-  const items = (random ? randomAlbumSummaries(all) : all).filter(a => (!state.artist || albumHasArtist(a, state.artist)) && keep(a)
+  return all.filter(a => (!state.artist || albumHasArtist(a, state.artist)) && keep(a)
     && (!query || foldText([a.name, albumArtistsText(a), ...a.genres].join(" ")).includes(query)));
-  return random ? items : items.sort(SORTS[sort] || SORTS.artist);
+}
+
+function filteredAlbums() {
+  const sort = currentAlbumSort();
+  return sort === "random" ? matchingAlbums(randomAlbumSummaries(albumShelf())) : matchingAlbums().sort(SORTS[sort] || SORTS.artist);
 }
 
 function badge(a) {
@@ -830,7 +834,7 @@ function renderLibrary(relabel = false) {
   const visible = new Set(items), outside = chosen.filter(a => !visible.has(a)).length;
   $("#selection-count").textContent = [TagcastI18n.text("library.selection.count", {count: chosen.length}), state.artist,
     outside ? TagcastI18n.text("library.selection.outside", {count: outside}) : ""].filter(Boolean).join(" · ");
-  if (typeof renderAlbumJumpIndex === "function") { renderAlbumJumpIndex(); syncAlbumSelectionMode(); }
+  if (typeof renderAlbumJumpIndex === "function") { renderAlbumJumpIndex(); syncAlbumSelectionMode(items); }
   if (!albumContinuous.enabled) $("#pagination").innerHTML = maxPage > 0 ? `<button class="button small" data-page="-1" ${state.page === 0 ? "disabled" : ""}>${TagcastI18n.html("common.pagination.previous")}</button><span>${TagcastI18n.html("common.pagination.pageCounted", {page: state.page + 1, pages: maxPage + 1})}</span><button class="button small" data-page="1" ${state.page === maxPage ? "disabled" : ""}>${TagcastI18n.html("common.pagination.next")}</button>` : "";
   if (typeof renderArtistAppearances === "function") renderArtistAppearances();
 }
@@ -1098,7 +1102,7 @@ async function openEditor(ids, {onlineSuggestions = true, canOpen} = {}) {
   const combined = allTracks.filter(t => hasCombined(t.genres));
   const scope = whole ? TagcastI18n.html("editor.scope.set", {count: albums.length}) : bulk ? TagcastI18n.html("editor.scope.bulk", {count: albums.length}) : TagcastI18n.html("editor.scope.album");
   const sources = bulk ? `<aside class="sources"><div class="eyebrow">${TagcastI18n.html("editor.selection.eyebrow")}</div><h3>${TagcastI18n.html("editor.selection.heading")}</h3>` + albums.map(a => `<p class="muted">${escapeHtml(a.name)}${discLabel(a) ? ` · ${escapeHtml(discLabel(a))}` : ""}</p>`).join("") + `<div class="year-note"><strong>${TagcastI18n.html("editor.selection.lookupHeading")}</strong>${TagcastI18n.html("editor.selection.lookupNote")}</div></aside>` : lookupPanel(album);
-  $("#editor-content").innerHTML = `<div class="editor-scroll"><div class="editor-fields"><div class="dialog-heading"><div><div class="eyebrow">${eyebrow}</div><h2>${TagcastI18n.html(bulk ? "editor.heading.bulk" : "editor.editAlbum")}</h2></div><div class="dialog-heading-actions"><button type="button" class="button small help-trigger" data-help-context="editing" aria-label="${help}" title="${help}">?</button><button class="close" data-close="editor" aria-label="${TagcastI18n.html("editor.close")}">×</button></div></div><div class="album-header">${bulk || !live() ? cover(album, true) : `<button class="cover-button" id="change-cover" title="${TagcastI18n.html("editor.cover.changeTitle")}">${cover(album, true)}<span>${TagcastI18n.html("editor.cover.change")}</span></button>`}<div><h3>${bulk ? TagcastI18n.html("editor.bulk.heading", {count: albums.length, artist: state.artist || album.artist}) : escapeHtml(album.name)}</h3><div class="muted">${escapeHtml(album.artist)}${dot}${TagcastI18n.html("editor.header.tracks", {count: allTracks.length})}${whole || !bulk ? `${dot}${discText}` : ""}${!bulk && !whole && discSet(album) ? ` <button class="text-action" data-edit-set="${escapeHtml(album.id)}">${TagcastI18n.html("editor.header.editSet", {count: discSet(album).length})}</button>` : ""}</div><div class="header-actions"><span class="pill">${TagcastI18n.html(live() ? "editor.header.live" : "editor.header.sample")}</span>${live() && single ? `<button class="text-action" data-play-album>${TagcastI18n.html("editor.header.playAlbum")}</button>${album.artist_id ? `<button class="text-action" id="change-artist-image">${avatar(album.artist, album.artist_image)}${TagcastI18n.html("editor.header.artistImage")}</button>` : ""}` : ""}</div></div></div>${editorTabs}<div class="edit-layout" id="editor-layout"><form id="metadata-form"><section id="editor-album-panel" ${bulk ? "" : 'role="tabpanel" aria-labelledby="editor-tab-album"'}>${combinedNote ? `<p class="warn-box">${TagcastI18n.html(combinedNote)}</p>` : ""}<div class="fields">${bulk ? "" : field("name", TagcastI18n.html("editor.field.albumTitle"), whole ? common(albums, "name") : album.name, {wide: true, ...mixed("name")})}${albumArtistField(albumTargets, bulk)}${creditsField(albumTargets[0], {album: true, bulk: bulk || !albumTargets.every(a => sameValue(a.credits || [], albumTargets[0].credits || [])), mixed: !albumTargets.every(a => sameValue(a.credits || [], albumTargets[0].credits || []))})}${field("year", TagcastI18n.html("editor.field.releaseYear"), common(albumTargets, "year"), {type: "number", bulk, hint: TagcastI18n.html("editor.field.releaseYearHint"), ...mixed("year")})}${whole || sameSet ? "" : field("disc", TagcastI18n.html("editor.field.discNumber"), common(albumTargets, "disc"), {type: "number", bulk})}${genreField("genres", TagcastI18n.html("editor.field.genres"), allTracks.every(t => sameValue(t.genres, allTracks[0].genres)) ? allTracks[0].genres : [], {bulk, mixed: !allTracks.every(t => sameValue(t.genres, allTracks[0].genres)), hint: TagcastI18n.html("editor.field.genresHint")})}${combined.length ? `<p class="genre-note wide">${TagcastI18n.html("editor.genres.combinedNote", {count: combined.length, example: combined[0].genres.find(g => g.includes(";"))})} <button type="button" class="text-action" data-split-album-genres>${TagcastI18n.html("editor.genres.split")}</button></p>` : ""}${genreField("composers", TagcastI18n.html("editor.field.composers"), allTracks.every(t => sameValue(t.composers, allTracks[0].composers)) ? allTracks[0].composers : [], {bulk, ordered: false, noun: "composer", mixed: !allTracks.every(t => sameValue(t.composers, allTracks[0].composers)), hint: TagcastI18n.html("editor.field.composersHint")})}</div><label class="checkline"><input type="checkbox" id="track-years"> ${TagcastI18n.html("editor.field.trackYears")}</label><div class="scope-note">${scope}</div></section>${trackPanel}</form>${sources}</div></div>
+  $("#editor-content").innerHTML = `<div class="editor-scroll"><div class="editor-fields"><div class="dialog-heading"><div><div class="eyebrow">${eyebrow}</div><h2 id="editor-title">${TagcastI18n.html(bulk ? "editor.heading.bulk" : "editor.editAlbum")}</h2></div><div class="dialog-heading-actions"><button type="button" class="button small help-trigger" data-help-context="editing" aria-label="${help}" title="${help}">?</button><button class="close" data-close="editor" aria-label="${TagcastI18n.html("editor.close")}">×</button></div></div><div class="album-header">${bulk || !live() ? cover(album, true) : `<button class="cover-button" id="change-cover" title="${TagcastI18n.html("editor.cover.changeTitle")}">${cover(album, true)}<span>${TagcastI18n.html("editor.cover.change")}</span></button>`}<div><h3>${bulk ? TagcastI18n.html("editor.bulk.heading", {count: albums.length, artist: state.artist || album.artist}) : escapeHtml(album.name)}</h3><div class="muted">${escapeHtml(album.artist)}${dot}${TagcastI18n.html("editor.header.tracks", {count: allTracks.length})}${whole || !bulk ? `${dot}${discText}` : ""}${!bulk && !whole && discSet(album) ? ` <button class="text-action" data-edit-set="${escapeHtml(album.id)}">${TagcastI18n.html("editor.header.editSet", {count: discSet(album).length})}</button>` : ""}</div><div class="header-actions"><span class="pill">${TagcastI18n.html(live() ? "editor.header.live" : "editor.header.sample")}</span>${live() && single ? `<button class="text-action" data-play-album>${TagcastI18n.html("editor.header.playAlbum")}</button>${album.artist_id ? `<button class="text-action" id="change-artist-image">${avatar(album.artist, album.artist_image)}${TagcastI18n.html("editor.header.artistImage")}</button>` : ""}` : ""}</div></div></div>${editorTabs}<div class="edit-layout" id="editor-layout"><form id="metadata-form"><section id="editor-album-panel" ${bulk ? "" : 'role="tabpanel" aria-labelledby="editor-tab-album"'}>${combinedNote ? `<p class="warn-box">${TagcastI18n.html(combinedNote)}</p>` : ""}<div class="fields">${bulk ? "" : field("name", TagcastI18n.html("editor.field.albumTitle"), whole ? common(albums, "name") : album.name, {wide: true, ...mixed("name")})}${albumArtistField(albumTargets, bulk)}${creditsField(albumTargets[0], {album: true, bulk: bulk || !albumTargets.every(a => sameValue(a.credits || [], albumTargets[0].credits || [])), mixed: !albumTargets.every(a => sameValue(a.credits || [], albumTargets[0].credits || []))})}${field("year", TagcastI18n.html("editor.field.releaseYear"), common(albumTargets, "year"), {type: "number", bulk, hint: TagcastI18n.html("editor.field.releaseYearHint"), ...mixed("year")})}${whole || sameSet ? "" : field("disc", TagcastI18n.html("editor.field.discNumber"), common(albumTargets, "disc"), {type: "number", bulk})}${genreField("genres", TagcastI18n.html("editor.field.genres"), allTracks.every(t => sameValue(t.genres, allTracks[0].genres)) ? allTracks[0].genres : [], {bulk, mixed: !allTracks.every(t => sameValue(t.genres, allTracks[0].genres)), hint: TagcastI18n.html("editor.field.genresHint")})}${combined.length ? `<p class="genre-note wide">${TagcastI18n.html("editor.genres.combinedNote", {count: combined.length, example: combined[0].genres.find(g => g.includes(";"))})} <button type="button" class="text-action" data-split-album-genres>${TagcastI18n.html("editor.genres.split")}</button></p>` : ""}${genreField("composers", TagcastI18n.html("editor.field.composers"), allTracks.every(t => sameValue(t.composers, allTracks[0].composers)) ? allTracks[0].composers : [], {bulk, ordered: false, noun: "composer", mixed: !allTracks.every(t => sameValue(t.composers, allTracks[0].composers)), hint: TagcastI18n.html("editor.field.composersHint")})}</div><label class="checkline"><input type="checkbox" id="track-years"> ${TagcastI18n.html("editor.field.trackYears")}</label><div class="scope-note">${scope}</div></section>${trackPanel}</form>${sources}</div></div>
     <div class="editor-secondary-actions"><span class="muted">${TagcastI18n.html(live() ? "editor.footer.live" : "editor.footer.demo")}</span><button class="button" data-close="editor">${TagcastI18n.html("common.cancel")}</button>${bulk ? "" : `<button class="button" id="next-album" ${nextAlbumId(album.id) ? "" : "disabled"}>${TagcastI18n.html("editor.footer.nextAlbum")}</button>`}</div></div>
     <div class="editor-review-action"><button class="button primary" id="review-button">${TagcastI18n.html("editor.footer.review")}</button></div>`;
   if (albumFieldsLocked) {
@@ -1293,6 +1297,27 @@ function editorHasReviewChanges() {
   }));
 }
 
+// Whether closing would lose edits. A default such as the preselected track-year option is no
+// edit by itself, and a value typed back to what is stored needs no question.
+function editorHasDraft() {
+  if (!editing) return false;
+  const track = $("#track-inline")?.dataset.track;
+  const lyrics = track && [...trackLyrics.entries.values()].find(entry => entry.selection.track_id === track);
+  if (lyrics && lyrics.draft !== null && lyrics.draft !== (lyrics.data?.native_text ?? "")) return true;
+  if (!editing.touched && !editing.dirty.size && !Object.keys(editing.trackPatches).length
+      && !$("#metadata-form").querySelector('[data-credit-editor][data-dirty="true"]')) return false;
+  try { return Boolean($("#metadata-form").querySelector("input:invalid")) || editorHasReviewChanges(); }
+  catch { return true; } // Incomplete input is still the user's work.
+}
+
+function confirmEditorLeave() {
+  return !editorHasDraft() || confirm(TagcastI18n.text("editor.leaveConfirm"));
+}
+
+function requestCloseEditor() {
+  if (confirmEditorLeave()) $("#editor").close();
+}
+
 function mergedEditorTrackPatch(shared, individual) {
   const patch = {...shared, ...individual};
   if (Object.hasOwn(patch, "credits")) delete patch.composers;
@@ -1348,6 +1373,21 @@ window.addEventListener("resize", scheduleEditorReviewState);
 for (const event of ["input", "change", "click", "keydown", "focusout"]) {
   $("#editor").addEventListener(event, scheduleEditorReviewState);
 }
+for (const event of ["input", "change"]) {
+  $("#editor").addEventListener(event, () => { if (editing) editing.touched = true; });
+}
+$("#editor").addEventListener("cancel", event => {
+  if (event.target !== $("#editor")) return; // a file picker inside the editor reports its own cancel
+  event.preventDefault(); requestCloseEditor();
+});
+// Browsers let a repeated Escape close a dialog even when its cancel event is refused, so a
+// second "keep editing" would still lose the draft. Handle the key before it becomes a cancel.
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !$("#editor").open) return;
+  const inside = event.target.closest?.("#editor");
+  if (!inside && (event.target !== document.body || document.querySelectorAll("dialog[open]").length !== 1)) return;
+  event.preventDefault(); requestCloseEditor();
+});
 
 function buildReview() {
   try {
@@ -1578,6 +1618,7 @@ document.addEventListener("click", event => {
       else toast(TagcastI18n.text("app.update.reloadImport"));
     }
     else if (close.dataset.close === "track-comparison") requestCloseTrackComparison();
+    else if (close.dataset.close === "editor") requestCloseEditor();
     else $(`#${close.dataset.close}`).close();
     return;
   }
@@ -1618,11 +1659,11 @@ document.addEventListener("change", event => {
     render();
   }
   if (event.target.matches("[data-select]")) {
-    if (typeof selectAlbumRange === "function" && selectAlbumRange(event.target.dataset.select, event.target.checked)) { render(); return; }
+    if (typeof selectAlbumRange === "function" && selectAlbumRange(event.target.dataset.select, event.target.checked)) { keepFocusWhile($("#albums"), render); return; }
     for (const id of shelfIds(event.target.dataset.select)) {
       if (event.target.checked) state.selected.add(id); else state.selected.delete(id);
     }
-    render();
+    keepFocusWhile($("#albums"), render);
   }
   if (event.target.matches("[data-enable]")) {
     const name = event.target.dataset.enable, labels = document.querySelector(`#metadata-form [data-genres="${name}"]`);
@@ -2070,8 +2111,10 @@ async function connectAction(target) {
       const {url} = await api("/api/auth/browser", {});
       location.href = url;
     } else if (target.id === "connect-reload" || target.id === "reload-button") {
+      if (!releaseHeldEditor()) return;
       $("#connect").close(); loadLive();
     } else if (target.id === "connect-redownload") {
+      if (!releaseHeldEditor()) return;
       $("#connect").close(); loadLive(true);
     } else if (target.id === "connect-logout" || target.id === "logout-button") {
       if (!confirm(TagcastI18n.text("connection.disconnectConfirm"))) return;
@@ -2107,7 +2150,8 @@ function renderReviewChrome(changes) {
   const warnings = [];  // markup
   if (live()) {
     const known = knownArtists();
-    const fresh = [...new Set(changes.flatMap(c => [...(c.fields.artist ? [c.fields.artist.after] : []), ...(c.fields.composers?.after || [])]))].filter(n => !known.has(n.toLocaleLowerCase()));
+    const fresh = [...new Set(changes.flatMap(c => [...(c.fields.artist ? [c.fields.artist.after] : []), ...(c.fields.composers?.after || []),
+      ...(c.fields.credits?.after || []).filter(e => !e.artist_id).map(e => e.name)]))].filter(n => !known.has(n.toLocaleLowerCase()));
     if (fresh.length) warnings.push(TagcastI18n.html("review.warning.newArtists", {count: fresh.length, names: TagcastI18n.trusted(fresh.map(n => `“${escapeHtml(n)}”`).join(", "))}));
     const albumChanges = changes.filter(c => c.kind === "album");
     if (albumChanges.length && state.connection.combine_sets) {
@@ -2213,6 +2257,14 @@ function readbackDelay() {
     // normal polling interval. This event never sends or retries a mutation.
     window.addEventListener("tagcast-shutdown-ready", done, {once: true});
   });
+}
+
+// A replaced library or session can hide the view of an accepted write before its check ends.
+function settleUnfollowedEntry(entry) {
+  if (entry.status !== "sent" || !state.history.includes(entry)) return;
+  entry.status = "unverified";
+  for (const change of entry.changes) if (change.status === "sent") change.status = "unverified";
+  rememberHistory();
 }
 
 function readBackOwner() {
@@ -2334,8 +2386,7 @@ document.addEventListener("click", event => {
   }
   if (event.target.closest("#next-album")) {
     const next = editing && nextAlbumId(editing.ids[0]);
-    const changed = editing && (editing.dirty.size || Object.keys(editing.trackPatches).length || $("#track-inline")?.dataset.track);
-    if (!next || (changed && !confirm(TagcastI18n.text("editor.leaveConfirm")))) return;
+    if (!next || !confirmEditorLeave()) return;
     $("#editor").close(); openEditor(shelfIds(next));
   }
 });
@@ -2355,8 +2406,7 @@ document.addEventListener("click", event => {
   if (!button) return;
   const album = state.albums.find(a => String(a.id) === button.dataset.editSet), set = album && discSet(album);
   if (!set) return;
-  const changed = editing && (editing.dirty.size || Object.keys(editing.trackPatches).length);
-  if (changed && !confirm(TagcastI18n.text("editor.leaveConfirm"))) return;
+  if (!confirmEditorLeave()) return;
   $("#editor").close();
   openEditor(set.map(a => String(a.id)));
 });

@@ -3,7 +3,7 @@
 // Album playback for browsing and editing. Audio comes through the local server
 // (/api/stream/<track>), so the iBroadcast token never reaches this page.
 
-const player = {queue: [], index: -1, album: null, radio: null, epoch: 0, pending: Promise.resolve(), randomRequest: 0, randomLoading: false, repeat: "none", shuffle: false, quality: "128", fallback: false};
+const player = {queue: [], index: -1, album: null, radio: null, epoch: 0, jumps: 0, pending: Promise.resolve(), randomRequest: 0, randomLoading: false, repeat: "none", shuffle: false, quality: "128", fallback: false};
 const audio = $("#audio");
 const playerTrackPosition = () => (typeof audioRecoveryPosition === "function" ? audioRecoveryPosition() : undefined)
   ?? (typeof gaplessPosition === "function" ? gaplessPosition() : Number(audio.currentTime) || 0);
@@ -675,12 +675,16 @@ function renderNowPlaying() {
   $("#now-playing-heading-title").textContent = page ? track ? title.title : TagcastI18n.text("player.nowPlaying.heading") : "";
   $("#now-playing-edition").textContent = page && track ? title.edition : "";
   $("#now-playing-edition").hidden = !page || !title.edition;
-  $("#now-playing-current").innerHTML = track ? `<div class="now-playing-cover">${cover(album)}</div>
+  const current = $("#now-playing-current");
+  // Playing, pausing or advancing rebuilds this card; keep the keyboard on the same control.
+  const control = current.contains?.(active) ? Object.keys(active.dataset || {})[0] : null;
+  current.innerHTML = track ? `<div class="now-playing-cover">${cover(album)}</div>
     <div class="now-playing-info">${page ? "" : `<h3>${escapeHtml(track.title)}</h3>`}<p class="now-playing-artist">${page && track.artist !== album.artist ? performerLinks(track) : albumArtistLinks(album)}</p>
     <p class="listening-album"><button class="text-action" data-album="${escapeHtml(album.id)}">${escapeHtml(album.name)}</button>${page && album.artist !== track.artist ? ` <span aria-hidden="true"> · </span><span class="listening-album-artist">${albumArtistLinks(album)}</span>` : ""}</p>
     ${page ? listeningTrackMetadata(track) : ""}
     ${page ? `<div class="now-playing-track-actions"><button class="button small" data-listening-edit="${escapeHtml(track.id)}" data-listening-album="${escapeHtml(album.id)}" ${!live() || state.loading ? "disabled" : ""}>${TagcastI18n.html("listening.track.edit")}</button><button class="button small" data-playlist-track="${escapeHtml(track.id)}" data-playlist-source="${escapeHtml(album.id)}">${TagcastI18n.html("listening.track.playlist")}</button></div>` : ""}
     <div id="listening-meter" class="listening-meter" hidden role="img" aria-label="${TagcastI18n.html("listening.meter.label")}"></div></div>` : emptyPage ? listeningEmptyState() : `<p class="empty">${TagcastI18n.html(player.queue.length ? "player.nowPlaying.chooseQueued" : "player.nowPlaying.empty")}</p>`;
+  if (control) current.querySelector(`[data-${control.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}]`)?.focus({preventScroll: true});
   if (typeof renderListeningExtras === "function") renderListeningExtras(track, focused);
   $("#now-playing-count").textContent = page && track ? TagcastI18n.text("listening.queue.position", {position: player.index + 1, count: player.queue.length}) : TagcastI18n.text("player.queue.count", {count: player.queue.length});
   $("#queue-save").hidden = !page;
@@ -708,7 +712,7 @@ function removeQueueEntry(index, revision) {
     else stopPlayer();
   } else markPlaying();
   const next = Math.min(index, player.queue.length - 1);
-  (next >= 0 ? $("#now-playing-list").querySelector(`[data-queue-remove="${next}"]`)
+  (next >= 0 ? $("#now-playing-list").querySelector(`[data-queue-row="${next}"]`)
     : nowPlayingFocusTarget())?.focus({preventScroll: true});
   toast(TagcastI18n.text("player.queue.removed", {title: removed.title}));
 }
@@ -719,31 +723,36 @@ function appendToQueue(album, trackId = null, next = false) {
   if (!tracks.length) throw TagcastI18n.failure("queue.track_missing");
   const empty = !player.queue.length, ended = audio.ended, idle = !player.queue[player.index];
   const following = Math.min(player.index + 1, player.queue.length), rows = queueTracks(album, tracks);
-  if (next && !empty && !ended && !idle) {
+  // A sleep timer can stop on an ended track with entries still waiting: that queue is not exhausted.
+  const exhausted = empty || idle || ended && following >= player.queue.length;
+  if (next && !exhausted) {
     let insert = following;
     while (player.queue[insert]?.upNext) insert += 1;
-    player.queue.splice(insert, 0, ...rows.map(t => ({...t, upNext: true})));
+    // Mark the entries themselves: their remembered details belong to these objects.
+    for (const row of rows) row.upNext = true;
+    player.queue.splice(insert, 0, ...rows);
   } else player.queue.push(...rows);
-  if (empty || ended || idle) { player.index = empty ? 0 : following; playCurrent(); }
+  if (exhausted) { player.index = empty ? 0 : following; playCurrent(); }
+  else if (ended) step(1);
   else markPlaying();
   toast(TagcastI18n.text(next ? "player.queue.playingNext" : "player.queue.added", {count: tracks.length}));
 }
 
 function addToQueue(albumId, trackId = null, next = false) {
   if (!live() || state.loading) return Promise.resolve();
-  const epoch = player.epoch, details = state.details;
+  const generation = queueGeneration(), details = state.details;
   // Preserve click order even when different album details finish loading out of order.
   const task = player.pending.then(async () => {
-    if (epoch !== player.epoch || details !== state.details || !live()) return;
+    if (generation !== queueGeneration() || details !== state.details || !live()) return;
     try {
       if (!state.albums.some(a => String(a.id) === String(albumId))) throw TagcastI18n.failure("queue.album_missing");
       await albumDetails(shelfIds(albumId));
-      if (epoch !== player.epoch || details !== state.details || !live()) return;
+      if (generation !== queueGeneration() || details !== state.details || !live()) return;
       const album = playableAlbum(albumId);
       if (!album) throw TagcastI18n.failure("queue.album_unloaded");
       appendToQueue(album, trackId, next);
     } catch (error) {
-      if (epoch === player.epoch && details === state.details) toast(TagcastI18n.text("player.queue.addFailed", {error: TagcastI18n.errorText(error)}));
+      if (generation === queueGeneration() && details === state.details) toast(TagcastI18n.text("player.queue.addFailed", {error: TagcastI18n.errorText(error)}));
     }
   });
   player.pending = task;
@@ -760,6 +769,7 @@ function albumCardActions(album) {
   return `<div class="album-card-actions"><button type="button" class="album-card-play" data-card-play="${escapeHtml(album.id)}" aria-label="${label}" title="${label}" ${!live() || state.loading || !album.track_count ? "disabled" : ""}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5 12 8l-7 4.5z"/></svg></button>${queueButton(album.id, null, true)}</div>`;
 }
 
+// Resolves to true once the album plays, so a caller knows it may queue more after it.
 async function playCardAlbum(id) {
   if (!live() || state.loading || !state.albums.some(a => String(a.id) === String(id))) return;
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) { toast(TagcastI18n.text("player.queue.useDevices")); return; }
@@ -772,6 +782,7 @@ async function playCardAlbum(id) {
     const album = joinDiscs(discs);
     if (!album.tracks.length) throw playbackFailure("errors.player.album_empty");
     playTracks(album);
+    return true;
   } catch (error) {
     if (epoch === player.epoch && details === state.details) toast(TagcastI18n.text("player.album.playFailed", {error: TagcastI18n.errorText(error)}));
   }
@@ -905,6 +916,10 @@ document.addEventListener("scroll", event => {
   if (trigger && (event.target === document || event.target?.contains?.(trigger))) closeQueueActions();
 }, true);
 
+// Epoch counts every explicit playback choice. A jump within the queue keeps that queue, so
+// additions that are still loading stay valid while a pending Play does not.
+function queueGeneration() { return player.epoch - player.jumps; }
+
 function step(delta) {
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) return;
   if (delta > 0) extendArtistRadio();
@@ -988,7 +1003,7 @@ audio.addEventListener("ended", () => {
   }
   if (player.repeat === "track") { playCurrent(); return; }
   extendArtistRadio();
-  if (player.repeat === "queue" && player.index >= player.queue.length - 1 && player.queue.length) {
+  if (player.repeat === "queue" && player.index >= player.queue.length - 1 && player.queue.some(t => !t.upNext)) {
     player.queue = player.queue.filter(t => !t.upNext); player.index = 0; playCurrent();
   } else if (player.index < player.queue.length - 1 || player.queue[player.index]?.upNext) step(1);
   else markPlaying();
@@ -1015,7 +1030,9 @@ for (const id of ["#player-cover-button", "#player-title"]) {
 }
 $("#now-playing-close").addEventListener("click", () => { closeNowPlayingView(); });
 document.addEventListener("keydown", event => {
-  if (!event.defaultPrevented && event.key === "Escape" && !$("#now-playing-panel").hidden && !document.querySelector("dialog[open]")) {
+  if (!event.defaultPrevented && event.key === "Escape" && !$("#now-playing-panel").hidden && !document.querySelector("dialog[open]")
+    // An open queue menu closes first, and a text field keeps its own Escape.
+    && $("#queue-more-menu").hidden !== false && !event.target?.closest?.("input, textarea, select")) {
     closeNowPlayingView();
   }
 });
@@ -1059,6 +1076,9 @@ document.addEventListener("click", async event => {
   if (jump) {
     const index = Number(jump.dataset.queueIndex);
     if (Number.isInteger(index) && index >= 0 && index < player.queue.length && live()) {
+      if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) { toast(TagcastI18n.text("player.queue.useDevices")); return; }
+      // This choice replaces any Play that is still loading its album.
+      cancelRandomPlay(); player.epoch += 1; player.jumps += 1;
       const removed = player.queue.slice(0, index).filter(t => t.upNext).length;
       const radio = currentArtistRadio();
       player.queue = player.queue.filter((t, i) => !t.upNext || i >= index);

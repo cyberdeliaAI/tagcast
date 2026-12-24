@@ -2,7 +2,7 @@
 
 Available in Tagcast 0.70.0, including desktop downloads.
 
-Open **Settings → Export library metadata**, choose the optional data to include,
+Open **Settings → Data & files → Export library metadata**, choose the optional data to include,
 then **Prepare JSON export** or **Prepare CSV ZIP**. When preparation finishes,
 choose **Download JSON** or **Download CSV ZIP**. Closing Settings pauses status
 polling; reopen it to find the prepared file. A preparation can be cancelled.

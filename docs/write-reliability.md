@@ -93,7 +93,8 @@ without replaying the request; refusals, partial results and failed read-backs
 remain distinct. History/export retain an aggregate result and review digest,
 without review tokens, metadata Undo or a resend action. Account/library changes
 invalidate the browser review; accepted work remains part of normal shutdown
-draining.
+draining. The desktop launcher and Ctrl+C in a terminal wait for accepted writes and
+their read-back in the same way before they stop the server they started.
 
 Emptying Trash is not permanent deletion. Per iBroadcast, these files appear as
 Unavailable Files in the Track Dashboard and can still count toward storage.

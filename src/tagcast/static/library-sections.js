@@ -97,7 +97,7 @@ function setAlbumSelectionMode(on) {
   if (!on) { albumSelection.anchor = null; if (state.selected.size) state.selected.clear(); }
   render();
 }
-function syncAlbumSelectionMode() {
+function syncAlbumSelectionMode(items = filteredAlbums()) {
   if (state.selected.size) albumSelection.mode = true;
   if (!albumsSelectable()) albumSelection.mode = false;
   document.body.classList.toggle("selecting", albumSelection.mode);
@@ -105,7 +105,7 @@ function syncAlbumSelectionMode() {
   button.hidden = !albumsSelectable();
   button.setAttribute("aria-pressed", String(albumSelection.mode));
   button.textContent = TagcastI18n.text(albumSelection.mode ? "library.selectMode.done" : "library.selectMode.start");
-  const items = filteredAlbums(), all = items.length > 0 && items.every(isSelected);
+  const all = items.length > 0 && items.every(isSelected);
   $("#select-matching").hidden = all || !items.length;
   $("#select-matching").textContent = TagcastI18n.text("library.selectMode.matching", {count: items.length});
 }
@@ -162,7 +162,7 @@ document.addEventListener("change", event => {
 function applyCoverSize(size) {
   const value = ["s", "m", "l"].includes(size) ? size : "m";
   document.documentElement.dataset.coverSize = value;
-  for (const button of document.querySelectorAll("[data-cover-size]")) button.setAttribute("aria-pressed", String(button.dataset.coverSize === value));
+  for (const button of document.querySelectorAll("button[data-cover-size]")) button.setAttribute("aria-pressed", String(button.dataset.coverSize === value));
   return value;
 }
 (() => {
@@ -171,7 +171,8 @@ function applyCoverSize(size) {
   applyCoverSize(stored);
 })();
 document.addEventListener("click", event => {
-  const button = event.target.closest?.("[data-cover-size]");
+  // The root element carries the same attribute for the styles, so ask for a button.
+  const button = event.target.closest?.("button[data-cover-size]");
   if (!button) return;
   const value = applyCoverSize(button.dataset.coverSize);
   try { localStorage.setItem("tagcast-cover-size", value); } catch { /* private window */ }

@@ -163,6 +163,8 @@ class Http:
                 raise SourceError("returned something that isn't JSON") from None
             if check_access:
                 check_access(data)
+        if isinstance(data, dict) and data.get("error"):
+            return data  # Deezer and Last.fm report a passing limit with HTTP 200; ask again next time.
         with self.guard:
             self.cache[key] = (time.monotonic() + ttl, data)
             while len(self.cache) > 3000:
@@ -395,12 +397,12 @@ class LastFm(Source):
         images = {i.get("size"): i.get("#text") for i in info.get("image", []) if i.get("#text")}
         thumb = images.get("extralarge") or images.get("large") or ""
         cover = "" if LASTFM_PLACEHOLDER in thumb else re.sub(r"/i/u/\d+x\d+/", "/i/u/", thumb)
-        tags = (info.get("tags") or {}).get("tag") or []
-        if isinstance(tags, dict):
-            tags = [tags]
-        genres = [tidy_genre(t.get("name")) for t in tags]
+        def listed(value):  # Last.fm sends a single tag without a list, and none as ""
+            tags = (value or {}).get("tag") or []
+            return [tags] if isinstance(tags, dict) else tags
+        genres = [tidy_genre(t.get("name")) for t in listed(info.get("tags"))]
         if not genres:  # fall back on the artist's tags
-            top = self._call("artist.gettoptags", artist=artist).get("toptags", {}).get("tag", [])
+            top = listed(self._call("artist.gettoptags", artist=artist).get("toptags"))
             genres = [tidy_genre(t.get("name")) for t in top[:5] if int(t.get("count", 0)) >= 10]
         return [{"source": self.name, "title": info.get("name", ""), "artist": info.get("artist", ""),
                  "year": 0, "date": "", "note": "Tags from Last.fm listeners",

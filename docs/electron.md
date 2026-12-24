@@ -22,7 +22,7 @@ Quit. Existing Media Session controls, output selection, volume and streaming st
 in the shared player. AirPlay/Sonos support and audio quality are not implied by
 Electron; available devices/codecs still depend on Chromium and the operating system.
 
-In Tagcast 0.80.0, **Settings → Interface → Now playing view**
+**Settings → Playback → Now playing view**
 offers **Fullscreen** (the existing default) and **In app window**. The choice is
 remembered in this desktop/browser profile and applies on the next opening. The
 same audio and queue remain in place. This does not change View → Toggle Full Screen

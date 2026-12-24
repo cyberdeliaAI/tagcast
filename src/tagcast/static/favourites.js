@@ -123,6 +123,21 @@ async function refreshPlayerRatings() {
   } catch { /* existing playback continues; a write still checks the current rating */ }
 }
 
+// Saving disables the used control and repaints its list, which drops keyboard focus. Returns a
+// function that gives it back to the first matching control, unless the user has moved on.
+function holdControlFocus(...selectors) {
+  const used = document.activeElement;
+  if (!selectors.some(selector => used?.matches?.(selector))) return () => {};
+  return () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const targets = used.isConnected ? [used] : selectors.flatMap(selector => [...document.querySelectorAll(selector)]);
+    for (const target of targets) {
+      target.focus({preventScroll: true});
+      if (document.activeElement === target) return;
+    }
+  };
+}
+
 async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.thisTrack"), requestedRating = null) {
   if (!live() || state.loading || favourites.busy || saving || checking) return;
   if (DIALOGS_WITH_DRAFTS.some(selector => $(selector).open)) { toast(TagcastI18n.text("favourites.closeEditorFirst")); return; }
@@ -134,6 +149,7 @@ async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.
     if (!confirm(TagcastI18n.text(message, {title, rating: before}))) return;
   }
   const epoch = favourites.epoch;
+  const returnFocus = holdControlFocus(`[data-favourite="${String(id)}"]`, "#player-favourite, #player-dislike");
   const update = {id: String(id), rating, message: "favourites.status.saving"};
   favourites.pending = update;
   favourites.busy = true; saving = true; updateChrome();
@@ -176,6 +192,7 @@ async function toggleFavourite(id, before, title = TagcastI18n.text("favourites.
     favourites.busy = false; saving = false;
     updateChrome(); renderAlbumView(); renderTrackSearch(); renderFavourites();
     if (typeof renderBrowse === "function") renderBrowse();
+    returnFocus();
   }
 }
 

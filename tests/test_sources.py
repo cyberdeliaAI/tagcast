@@ -1,7 +1,7 @@
 """Metadata sources, tested with canned responses (no network)."""
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tagcast import sources
 from tagcast.sources import (
@@ -138,6 +138,23 @@ class SourceTests(unittest.TestCase):
             "tags": {"tag": [{"name": "trip-hop"}]}}})], keys={"lastfm_api_key": "k"})
         [hit] = lk.album("lastfm", "Massive Attack", "Blue Lines")
         self.assertEqual((hit["cover"], hit["genres"]), ("", ["Trip-Hop"]))
+
+    def test_a_limit_reported_with_http_200_is_not_remembered(self):
+        http = sources.Http({})
+        replies = [{"error": {"code": 4, "message": "Quota limit exceeded"}}, {"data": [1]}]
+        with patch.object(http.session, "get", side_effect=lambda *_a, **_k: Mock(
+                status_code=200, ok=True, json=lambda reply=replies.pop(0): reply)) as get:
+            self.assertIn("error", http.json("https://api.deezer.com/search"))
+            self.assertEqual(http.json("https://api.deezer.com/search"), {"data": [1]})
+            self.assertEqual(http.json("https://api.deezer.com/search"), {"data": [1]})
+        self.assertEqual(get.call_count, 2)
+
+    def test_lastfm_single_or_missing_artist_tags_are_read(self):
+        for tags, expected in (({"tag": {"name": "trip-hop", "count": 100}}, ["Trip-Hop"]), ("", []), ({"tag": ""}, [])):
+            lk = lookup([("audioscrobbler", {"album": {"name": "Blue Lines", "artist": "Massive Attack", "tags": ""},
+                                             "toptags": tags})], keys={"lastfm_api_key": "k"})
+            with self.subTest(tags=tags):
+                self.assertEqual(lk.album("lastfm", "Massive Attack", "Blue Lines")[0]["genres"], expected)
 
     def test_deezer_artists_without_a_picture_are_skipped(self):
         lk = lookup([("search/artist", {"data": [

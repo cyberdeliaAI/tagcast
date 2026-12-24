@@ -127,6 +127,21 @@ test("uncertain writes resume the same backend and never approve update shutdown
   assert.equal(await context.finishRenderer({uncertain:true}),false);assert.deepEqual(errors,["uncertain"]);
 });
 
+test("a crashed page closes Tagcast instead of offering to keep an empty window open",async()=>{
+  const main=readFileSync(require.resolve("../main.cjs"),"utf8");
+  const source=main.slice(main.indexOf("async function bounded("),main.indexOf("async function finishRenderer("))
+    +main.slice(main.indexOf("function requestShutdown("),main.indexOf("\nfunction readPage("));
+  for(const rendererFailed of [true,false]){
+    const calls=[];
+    const context={setTimeout,clearTimeout,Promise,app:{isReady:()=>true},backend:{},stopping:null,closeChecking:null,rendererFailed,
+      desktopUpdates:null,t:x=>x,beginShutdown:()=>calls.push("shutdown"),
+      dialog:{showMessageBoxSync:(_window,options)=>{calls.push("ask");return options.defaultId;}},
+      window:{isDestroyed:()=>false,webContents:{executeJavaScript:()=>Promise.reject(Error("no page"))}}};
+    vm.runInNewContext(source,context);context.requestShutdown();await context.closeChecking;
+    assert.deepEqual(calls,rendererFailed?["shutdown"]:["ask"]);
+  }
+});
+
 test("actual shutdown waits for the owned backend before handing off installation",async()=>{
   const main=readFileSync(require.resolve("../main.cjs"),"utf8"),start=main.indexOf("function beginShutdown("),end=main.indexOf("\nfunction requestShutdown",start);
   let drain,finished=false,installed=0,destroyed=0,savedSize=false;

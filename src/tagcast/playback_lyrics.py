@@ -56,7 +56,8 @@ def _finish(lines, duration, source="unison"):
             raise SourceError(f"{label} returned invalid lyrics timing.")
         if duration > 0 and any(line["start"] > duration + 2 for line in lines):
             raise SourceError(f"{label} timing does not fit this recording.")
-        next_start = duration if duration > 0 else MAX_TIME
+        # The last line may start in the two-second margin after a rounded duration.
+        next_start = max(duration, lines[-1]["start"]) if duration > 0 else MAX_TIME
         later_start = None
         for line in reversed(lines):
             if later_start is not None and line["start"] < later_start:
