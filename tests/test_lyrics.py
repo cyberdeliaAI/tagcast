@@ -654,8 +654,11 @@ class LRCLIBTests(unittest.TestCase):
             self.assertEqual(raised.exception.retry_after, 180)
             self.session.get.assert_called_once()
             self.assertEqual(self.clock, 100)
+        oversized = (200, {'padding': 'x' * 600000})
+        self.assertEqual(self.fetch([oversized, (200, self.record())])['text'], 'Line\nNext')
+        self.assertEqual(self.session.get.call_args.args[0], 'https://lrclib.net/api/get')
         with self.assertRaises(SourceError):
-            self.fetch([(200, {'padding': 'x' * 600000})])
+            self.fetch([oversized, (404, {})])
         with self.assertRaises(SourceError):
             self.fetch([(200, {}, {'Content-Type': 'text/html'})])
         self.assertEqual(self.fetch([(200, [self.record(plainLyrics='x' * (MAX_LYRICS + 1))]),

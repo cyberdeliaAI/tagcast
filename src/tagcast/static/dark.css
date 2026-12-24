@@ -23,7 +23,6 @@
 :root[data-theme="dark"] .pill.missing{background:#332e29;border-color:#4c4233;color:#c69c63}
 :root[data-theme="dark"] .album-select{background:#1f1f1ff0;box-shadow:0 1px 6px #0002}
 :root[data-theme="dark"] .selection-bar{background:var(--palette-tint,#33362d)}
-:root[data-theme="dark"] .main-footer{color:var(--palette-muted,#8c9684)}
 :root[data-theme="dark"] dialog{box-shadow:0 24px 100px #0a1c2440}
 :root[data-theme="dark"] dialog::backdrop{background:#d7efe088}
 :root[data-theme="dark"] .close{background:var(--palette-surface,#1b2520);color:var(--palette-link,#a0af97)}
@@ -184,10 +183,7 @@
 :root[data-theme="dark"] .state-operational.service-state-dot,:root[data-theme="dark"] .state-operational .service-state-dot{background:#7fc596}
 :root[data-theme="dark"] .state-degraded.service-state-dot,:root[data-theme="dark"] .state-degraded .service-state-dot{background:#db9c4f}
 :root[data-theme="dark"] .state-outage.service-state-dot,:root[data-theme="dark"] .state-outage .service-state-dot{background:#fd8985}
-:root[data-theme="dark"] #downloads-page .downloads-albums li{border-bottom:1px solid var(--palette-border,#3f403d)}
-:root[data-theme="dark"] #downloads-page .downloads-albums small{color:var(--palette-muted,#aeb6a3)}
-:root[data-theme="dark"] #downloads-page .downloads-advanced{border-top:1px solid var(--palette-border,#3f403d)}
-:root[data-theme="dark"] #downloads-page progress{accent-color:var(--palette-accent,#97b97b)}
+:root[data-theme="dark"] #downloads-page summary:focus-visible{outline:3px solid var(--palette-focus,#8fae60)}
 :root[data-theme="dark"] #uploads-page textarea{background:var(--palette-surface,#1b2520);border:1px solid var(--palette-line,#40443d)}
 :root[data-theme="dark"] #uploads-page textarea:focus-visible,:root[data-theme="dark"] #uploads-page summary:focus-visible,:root[data-theme="dark"] #music-upload-heading:focus-visible{outline:3px solid var(--palette-focus,#8fae60)}
 :root[data-theme="dark"] #uploads-page .uploads-file-status.is-uploaded::before{background:#87c38f}
@@ -231,7 +227,6 @@
 :root:not([data-theme="light"]) .pill.missing{background:#332e29;border-color:#4c4233;color:#c69c63}
 :root:not([data-theme="light"]) .album-select{background:#1f1f1ff0;box-shadow:0 1px 6px #0002}
 :root:not([data-theme="light"]) .selection-bar{background:var(--palette-tint,#33362d)}
-:root:not([data-theme="light"]) .main-footer{color:var(--palette-muted,#8c9684)}
 :root:not([data-theme="light"]) dialog{box-shadow:0 24px 100px #0a1c2440}
 :root:not([data-theme="light"]) dialog::backdrop{background:#d7efe088}
 :root:not([data-theme="light"]) .close{background:var(--palette-surface,#1b2520);color:var(--palette-link,#a0af97)}
@@ -392,10 +387,7 @@
 :root:not([data-theme="light"]) .state-operational.service-state-dot,:root:not([data-theme="light"]) .state-operational .service-state-dot{background:#7fc596}
 :root:not([data-theme="light"]) .state-degraded.service-state-dot,:root:not([data-theme="light"]) .state-degraded .service-state-dot{background:#db9c4f}
 :root:not([data-theme="light"]) .state-outage.service-state-dot,:root:not([data-theme="light"]) .state-outage .service-state-dot{background:#fd8985}
-:root:not([data-theme="light"]) #downloads-page .downloads-albums li{border-bottom:1px solid var(--palette-border,#3f403d)}
-:root:not([data-theme="light"]) #downloads-page .downloads-albums small{color:var(--palette-muted,#aeb6a3)}
-:root:not([data-theme="light"]) #downloads-page .downloads-advanced{border-top:1px solid var(--palette-border,#3f403d)}
-:root:not([data-theme="light"]) #downloads-page progress{accent-color:var(--palette-accent,#97b97b)}
+:root:not([data-theme="light"]) #downloads-page summary:focus-visible{outline:3px solid var(--palette-focus,#8fae60)}
 :root:not([data-theme="light"]) #uploads-page textarea{background:var(--palette-surface,#1b2520);border:1px solid var(--palette-line,#40443d)}
 :root:not([data-theme="light"]) #uploads-page textarea:focus-visible,:root:not([data-theme="light"]) #uploads-page summary:focus-visible,:root:not([data-theme="light"]) #music-upload-heading:focus-visible{outline:3px solid var(--palette-focus,#8fae60)}
 :root:not([data-theme="light"]) #uploads-page .uploads-file-status.is-uploaded::before{background:#87c38f}

@@ -237,7 +237,7 @@ async function pollQueue() {
       useLocal(demoLibrary(), "demo"); updateChrome(); render(); renderDevices(); return;
     }
     if (queueSync.active && view.session !== session) { queueSync.active = false; queueSync.allowed = false; clearQueueSyncSource(); queueSync.restoreIntent = null; queueSync.restored = null; }
-    if (queueSync.active && !localPlaybackAllowed()) { audio.pause(); playReporting.watch = null; }
+    if (queueSync.active && !localPlaybackAllowed()) { player.radio = null; audio.pause(); playReporting.watch = null; }
     if (queueSync.active && !queueSync.choicePending && !queueSync.publishing
         && view.own && view.state?.role === "player") {
       if (view.revision !== queueSync.revision) {

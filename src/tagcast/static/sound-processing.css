@@ -1,0 +1,45 @@
+/* The full Sound dialog and the compact Audio output view share the same controls. */
+.audio-output-dialog:not(.outputs-only){width:min(900px,94vw);padding:clamp(16px,3vw,28px)}
+.sound-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;margin-top:16px}
+.sound-equalizer,.sound-sidebar{min-width:0}
+.sound-equalizer{padding:18px;border:1px solid var(--line);border-radius:8px;align-self:start}
+.sound-layout h3{margin:0 0 10px;font-size:16px}
+.sound-layout p{line-height:1.55;overflow-wrap:anywhere}
+.sound-sidebar>section{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.sound-playback .audio-volume-controls{margin-top:0}
+.sound-playback #audio-volume-note{margin:8px 0 0}
+.sound-playback .gapless-speed-field{justify-content:space-between;margin:12px 0 0}
+.sound-output .audio-output-controls{margin:12px 0}
+.sound-output .audio-output-controls:not(:has(> :not([hidden]))){display:none}
+.sound-output .audio-output-devices{min-width:0}
+.sound-output p{margin:8px 0}
+.sound-output :is(#audio-output-note,#sound-output-note):empty{display:none}
+.sound-output p:last-child{margin-bottom:0}
+.outputs-only .sound-layout{display:block}
+.outputs-only :is(.sound-equalizer,.sound-playback,.sound-levelling,#sound-output-heading){display:none}
+.outputs-only .sound-output{border:0;margin:0;padding:0}
+.sound-field{display:flex;flex-direction:column;gap:7px;margin-top:12px;font-size:12px}
+.sound-field select,.sound-field input,.sound-field textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--white);color:var(--ink);font:inherit}
+.sound-field textarea{resize:vertical;min-height:96px;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:11px;line-height:1.5}
+.sound-eq-bands{display:grid;gap:4px;margin-top:12px}
+.sound-eq-bands[hidden]{display:none}
+.sound-band{display:grid;grid-template-columns:4.5em minmax(0,1fr) 5.5em;align-items:center;gap:10px;font-size:12px;min-height:22px}
+.sound-band label{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.sound-band input,.sound-gain-controls input{width:100%;min-width:0;accent-color:var(--green);cursor:pointer}
+.sound-band input:disabled{cursor:not-allowed;opacity:.5}
+.sound-band output,.sound-gain-controls output{font-variant-numeric:tabular-nums;text-align:right}
+.sound-actions,.sound-eq-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.sound-eq-footer{justify-content:space-between}
+#sound-eq-summary{margin:0}
+.sound-eq-import{margin-top:14px}
+.sound-eq-import summary{cursor:pointer;font-size:12px;font-weight:500}
+.sound-gain-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 10px;margin-top:12px;font-size:12px}
+.sound-gain-controls input{grid-column:1/-1}
+#sound-eq-summary:empty,#sound-gain-track:empty,#sound-eq-import-error:empty{display:none}
+#sound-status{font-size:12px;margin:12px 0 0}
+@media(max-width:700px){.sound-layout{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:430px){
+  .sound-equalizer{padding:12px}
+  .sound-band{grid-template-columns:3.8em minmax(0,1fr) 4.6em;gap:6px}
+}
+@media(forced-colors:active){.sound-band input,.sound-gain-controls input{accent-color:auto}}

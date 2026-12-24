@@ -117,7 +117,7 @@ Before publishing a documentation change:
 - Link save and recovery guidance to the canonical guide. Lyrics and ordinary
   metadata mutations both follow the send-once rules; ratings and track hearts
   save directly rather than opening the metadata review. Describe actual defaults
-  and available opt-outs: the public Overview status feed has no Settings switch.
+  and available opt-outs: the public service-status feed on Health has no Settings switch.
 - Keep upgrade advice pointed at the latest stable release. Put an earlier fix's
   version-specific explanation in Release history instead of recommending an old
   download from a current task guide.

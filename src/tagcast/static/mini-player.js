@@ -41,7 +41,7 @@ function miniSnapshot() {
     position: available && ready ? playerTrackPosition() : 0, duration: available && ready ? duration : 0,
     paused: g && !ready ? !g.autoPlay : audioRecoveryPaused(),
     controllable, seekable: controllable && ready && playbackLibraryReady() && (!audio.error || recovery) && Number.isFinite(duration) && duration > 0,
-    previous: controllable && player.index > 0, next: controllable && player.index < player.queue.length - 1,
+    previous: controllable && player.index > 0, next: controllable && canPlayNext(),
     status: status ? TagcastI18n.text(`mini.status.${status}`) : "",
     language: TagcastI18n.language, direction: TagcastI18n.direction, labels: miniLabels(),
     theme: theme === "dark" || (!theme && globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches) ? "dark" : "light",

@@ -76,7 +76,7 @@ Enable **Settings → Artist biographies → Show artist biographies from TheAud
 and save. This preference is off by default. Enabling alone never fetches anything.
 Visiting an album artist reads the local cache first; only missing or outdated
 information starts a separate background lookup. Albums remain usable throughout.
-**About this artist** expands the available English biography and source link.
+The **About** tab shows the full English biography and its source. It appears when text is available or a lookup error needs attention.
 
 The fixed public API endpoint is
 `https://www.theaudiodb.com/api/v1/json/123/search.php?s=ARTIST_NAME`.
@@ -108,8 +108,7 @@ before refresh. Disabling does not delete the cache. A damaged/unwritable cache
 reports an error without replacing it or affecting playback or albums.
 
 Late results are rejected after library, account, session or biography-preference
-replacement. The disclosure has no browser-history entry, preserves focus through
-background updates, and keeps its expanded state when returning from an album.
+replacement. Selecting **About** adds no browser-history entry.
 If a metadata/tag read-back retires an in-flight biography, its entry is removed
 and its loading flag is cleared. A still-visible unchanged group reads the cache
 again; hidden artists wait until the next visit. Neither path scans the library.

@@ -16,6 +16,8 @@ body.navigation-collapsed .player{left:0}
 .browse-sort-button[aria-pressed="true"]{background:var(--palette-tint,#eef4e2);color:var(--palette-link,#2d654d);border-color:var(--line)}
 .browse-sort-button span{width:1em}
 .browse-sort-button svg{display:block;width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+body.now-playing-open.has-player #now-playing-panel[data-workspace-tab="playlist"]{bottom:var(--listening-player-height,76px)}
+body.now-playing-open .now-playing-footer{padding-block:8px}
 #workspace-panel-tabs{display:flex;gap:0;flex:1;min-width:0;padding:2px;border-radius:6px;background:var(--palette-surface,#f3f5f0)}
 #workspace-panel-tabs button{flex:1;border:1px solid transparent;border-radius:4px;min-height:30px;background:transparent;color:var(--muted);font-weight:600;padding:4px 10px;font-size:12px;line-height:20px}
 #workspace-panel-tabs button[aria-selected="true"]{background:var(--palette-primary,var(--green));color:var(--palette-primary-ink,#fff)}

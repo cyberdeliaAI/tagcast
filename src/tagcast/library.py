@@ -12,6 +12,7 @@ where the other edit came from.
 """
 
 import hashlib
+import heapq
 import math
 import re
 import unicodedata
@@ -187,6 +188,26 @@ def fold(value):
     return " ".join(value.casefold().split())
 
 
+_SORT_DIGITS = re.compile(r"\d+")
+
+
+def sort_key(value):
+    """Text for sorting names, the same rule as the frontend's librarySortName.
+
+    Leading quotes, brackets, punctuation and symbols don't count ('"Weird Al" Yankovic'
+    sorts under W), case and accents don't count, and numbers sort by value ("Vol. 2"
+    before "Vol. 10"). A name made only of punctuation keeps its own text.
+    """
+    folded = fold(value)
+    stripped = folded.lstrip()
+    index = 0
+    while index < len(stripped) and (stripped[index].isspace()
+                                     or unicodedata.category(stripped[index])[0] in "PS"):
+        index += 1
+    key = stripped[index:] or folded
+    return _SORT_DIGITS.sub(lambda match: match.group().rjust(12, "0"), key)
+
+
 def stored_genres(track):
     """A track's genres as iBroadcast keeps them: the main genre, then genres_additional.
 
@@ -278,6 +299,7 @@ class Library:
         self._playlist_browse = None
         self._playlist_browse_lock = Lock()
         self._stats = None
+        self._latest_tracks = None
         self._search = None
         self._search_lock = Lock()
         self._favourites = None
@@ -367,6 +389,11 @@ class Library:
                 and album_members[source] < album_members[next(iter(containers))]}
             members = {t: [a for a in albums if a not in self._contained_albums]
                        for t, albums in members.items()}
+            # A foreign membership affects both the visible container and the
+            # original disc, including source rows hidden by the view.
+            combined_albums = set(parents)
+            for containers in parents.values():
+                combined_albums.update(containers)
             # Current iBroadcast can also rewrite every track's album_id to the
             # container, encoding disc/track as 101..199, 201..299, etc. Recognize
             # only complete multi-block patterns; a lone native track 101 is not one.
@@ -386,16 +413,23 @@ class Library:
                     if len(groups) >= 2 and set(groups) == set(range(1, max(groups) + 1)) \
                             and all(values == set(range(1, max(values) + 1)) for values in groups.values()):
                         encoded.update({(album_id, t): value for t, value in positions.items()})
+                        combined_albums.add(album_id)
             self._encoded_positions = encoded
-            self._combined_view = bool(encoded) or any(number(self.tracks[t].get("album_id")) != a
-                                      for t, albums in members.items() for a in albums)
+            self._combined_albums = combined_albums
             self._membership = members
         return self._membership
 
     @property
     def combined_view(self):
         self.track_containers
-        return self._combined_view
+        return bool(self._combined_albums)
+
+    def album_combined_view(self, album_id):
+        self.track_containers
+        return album_id in self._combined_albums
+
+    def album_metadata_blocked(self, album_id):
+        return bool(self.combine_sets) or self.album_combined_view(album_id)
 
     @property
     def album_writes_blocked(self):
@@ -501,9 +535,9 @@ class Library:
             "tracks": tracks,
             "uploaded_at": max((t["uploaded_at"] for t in tracks), default=""),
             "tags_loaded": self.tags_loaded,
-            "combined_view": any(t["album_id"] != str(album_id) for t in tracks),
+            "combined_view": self.album_combined_view(album_id),
             "combine_sets": bool(self.combine_sets),
-            "album_writes_blocked": self.album_writes_blocked,
+            "album_writes_blocked": self.album_metadata_blocked(album_id),
         }
 
     def track_view(self, track_id):
@@ -616,6 +650,7 @@ class Library:
             "artist_image": self.artist_image(album.get("artist_id")),
             "artist_artwork_id": number(self.artists.get(number(album.get("artist_id")), {})
                                         .get("artwork_id")),
+            **({"combined_view": True} if self.album_combined_view(album_id) else {}),
             "track_count": len(track_ids),
             "upload_dates": list(self._upload_dates[album_id]),
             "uploaded_at": latest_upload,
@@ -667,7 +702,7 @@ class Library:
 
     def album_set_key(self, album_id):
         """A conservative display grouping; dates and year are not release identifiers."""
-        if self.album_writes_blocked:
+        if self.album_metadata_blocked(album_id):
             return ("native-container", album_id)
         album = self.albums[album_id]
         if album_id not in self._upload_dates:
@@ -691,9 +726,20 @@ class Library:
             self._genre_labels = [{**item, "albums": len(item["albums"])} for item in labels.values()]
         return self._genre_labels
 
-    def search_tracks(self, query, limit=MAX_TRACK_RESULTS):
+    def latest_tracks(self):
+        """Keep only the 50 newest dated active tracks in this library snapshot."""
+        with self._search_lock:
+            if self._latest_tracks is None:
+                dated = ((stamp, track_id, album_id) for album_id in self.album_ids()
+                         for track_id in self.active_track_ids(album_id)
+                         if (stamp := uploaded_at(self.tracks[track_id])))
+                self._latest_tracks = heapq.nlargest(50, dated)
+        rows = [self.track_row(track_id, album_id) for _, track_id, album_id in self._latest_tracks]
+        return {"tracks": rows, "total": len(rows)}
+
+    def search_tracks(self, query, limit=MAX_TRACK_RESULTS, *, relevance=False):
         """Active tracks whose title, artist, album or composers hold every word of the query,
-        in album order. The search text is worked out once per library copy."""
+        in album order within each requested relevance group. The index is snapshot-local."""
         words = fold(query).split()
         if not words:
             return {"tracks": [], "total": 0}
@@ -701,9 +747,31 @@ class Library:
             with self._search_lock:
                 if self._search is None:
                     self._search = self._search_index()
-        found = [(track_id, album_id) for haystack, track_id, album_id in self._search
-                 if all(word in haystack for word in words)]
-        return {"tracks": [self.track_row(*f) for f in found[:limit]], "total": len(found)}
+        phrase = " ".join(words)
+        groups = [[] for _ in range(6)]
+        total = 0
+        for haystack, title, artists, album_title, track_id, album_id in self._search:
+            if not all(word in haystack for word in words):
+                continue
+            rank = 0
+            if relevance:
+                if title == phrase:
+                    rank = 0
+                elif all(word in title for word in words):
+                    rank = 1
+                elif phrase in artists:
+                    rank = 2
+                elif all(any(word in artist for artist in artists) for word in words):
+                    rank = 3
+                elif all(word in album_title for word in words):
+                    rank = 5
+                else:
+                    rank = 4
+            if len(groups[rank]) < limit:
+                groups[rank].append((track_id, album_id))
+            total += 1
+        found = [pair for group in groups for pair in group][:limit]
+        return {"tracks": [self.track_row(*pair) for pair in found], "total": total}
 
     def _search_index(self):
         rows, names = [], {}
@@ -716,15 +784,19 @@ class Library:
         for album_id in self.album_ids():
             album = self.albums[album_id]
             title, album_artist = fold(album.get("name")), name(number(album.get("artist_id")))
-            order = (album_artist, title, number(album.get("disc")), album_id)
+            album_names = tuple(name(i) for i in self.album_artist_ids(album))
+            order = (sort_key(album_artist), sort_key(title), number(album.get("disc")), album_id)
             for track_id in self.active_track_ids(album_id):
                 track = self.tracks[track_id]
                 track_title = fold(track.get("title"))
-                words = " ".join([track_title, name(number(track.get("artist_id"))), title, album_artist,
-                                  *(name(i) for i in self.album_artist_ids(album)),
-                                  *(name(e["artist_id"]) for e in self.extra_artists(track))])
+                credits = self.extra_artists(track)
+                artists = tuple(dict.fromkeys([name(number(track.get("artist_id"))), *album_names,
+                                               *(name(e["artist_id"]) for e in credits
+                                                 if e.get("type") != "composer")]))
+                words = " ".join([track_title, title, *artists,
+                                  *(name(e["artist_id"]) for e in credits if e.get("type") == "composer")])
                 rows.append((order + (number(track.get("track")) or 9999, track_title, track_id),
-                             words, track_id, album_id))
+                             words, track_title, artists, title, track_id, album_id))
         rows.sort(key=lambda row: row[0])
         return [row[1:] for row in rows]
 
@@ -759,8 +831,8 @@ class Library:
             if self._browse_tracks is None:
                 rows, seen = [], set()
                 albums = sorted(self.album_ids(), key=lambda i: (
-                    fold(self.artist_name(self.albums[i].get("artist_id"))),
-                    fold(self.albums[i].get("name")), number(self.albums[i].get("disc")), i))
+                    sort_key(self.artist_name(self.albums[i].get("artist_id"))),
+                    sort_key(self.albums[i].get("name")), number(self.albums[i].get("disc")), i))
                 # Match albumShelf/discSet, including year and upload-date sets.
                 sets = {}
                 for album_id in albums:
@@ -849,13 +921,13 @@ class Library:
                     "album_ids": [str(i) for i in dict.fromkeys(a for _, a in group["ids"])]}
         found = [g for g in groups.values() if all(w in fold(g["label"]) for w in words)]
         if sort == "count":
-            found.sort(key=lambda g: (-len(g["ids"]), fold(g["label"]), g["key"]))
+            found.sort(key=lambda g: (-len(g["ids"]), sort_key(g["label"]), g["key"]))
         elif kind in ("upload-folders", "uploaded"):
-            found.sort(key=lambda g: (fold(g["label"]), g["key"]), reverse=sort == "za")
+            found.sort(key=lambda g: (sort_key(g["label"]), g["key"]), reverse=sort == "za")
         elif kind in ("years", "decades"):
             found.sort(key=lambda g: (g["key"] == "0", number(g["key"]) * (-1 if sort == "za" else 1)))
         else:
-            found.sort(key=lambda g: (fold(g["label"]), g["key"]), reverse=sort == "za")
+            found.sort(key=lambda g: (sort_key(g["label"]), g["key"]), reverse=sort == "za")
         if kind in ("upload-folders", "uploaded"):
             found.sort(key=lambda g: g["key"] == "unknown")
         offset = min(offset, max(0, (len(found) - 1) // limit * limit))
@@ -898,7 +970,7 @@ class Library:
                         row = self.track_row(track_id, album_id)
                         haystack = fold(" ".join([row["title"], row["artist"], row["album"],
                                                  self.artist_name(album.get("artist_id")), *row["composers"]]))
-                        order = (fold(row["artist"]), fold(row["album"]), row["disc"],
+                        order = (sort_key(row["artist"]), sort_key(row["album"]), row["disc"],
                                  row["track"] or 9999, fold(row["title"]), track_id)
                         rows.append((order, haystack, (track_id, album_id)))
                     rows.sort(key=lambda item: item[0])
@@ -967,6 +1039,15 @@ class Library:
                 artist_plays[artist] = artist_plays.get(artist, 0) + count
 
         album_artists = {i for a in album_ids for i in self.album_artist_ids(self.albums[a])} - {0}
+        # Albums as the Albums page shows them: discs of one set count once, like albumShelf.
+        sets = {}
+        for album_id in album_ids:
+            sets.setdefault(self.album_set_key(album_id), []).append(number(self.albums[album_id].get("disc")))
+        album_sets = sum(1 if len(set(discs)) == len(discs) else len(discs) for discs in sets.values())
+        # Playlists as the sidebar counts them: user playlists, without folders and system lists.
+        user_playlists = (sum(1 for row in self.playlists.values() if not row.get("system_created")
+                              and row.get("type") in (None, "", "playlist"))
+                          if self.playlists_loaded else self.playlist_count)
         no_year = sum(1 for a in album_ids if not number(self.albums[a].get("year")))
         no_image = sum(1 for a in album_artists if not number(self.artists.get(a, {}).get("artwork_id")))
 
@@ -978,9 +1059,10 @@ class Library:
                     "album": text(self.albums.get(album_id, {}).get("name"))}
 
         return {
-            "tracks": len(tracks), "albums": len(album_ids), "album_artists": len(album_artists),
+            "tracks": len(tracks), "albums": album_sets, "album_discs": len(album_ids),
+            "album_artists": len(album_artists),
             "track_artists": len({i for t in tracks.values() for i in self.performer_ids(t)} - {0}),
-            "playlists": self.playlist_count, "size": size, "length": length,
+            "playlists": user_playlists, "size": size, "length": length,
             "plays": plays, "rated": rated,
             "formats": sorted(({"name": k, "tracks": v[0], "size": v[1]} for k, v in formats.items()),
                               key=lambda f: -f["tracks"]),
@@ -1147,6 +1229,7 @@ def plan_save(library, changes):
         raise LibraryError(f"Save at most {MAX_CHANGES:,} records at a time.")
 
     items, seen, album_artists, conflicts = [], set(), None, []
+    combine_sets = bool(library.combine_sets)
     for change in changes:
         if not isinstance(change, dict):
             raise LibraryError("Invalid change.")
@@ -1184,9 +1267,14 @@ def plan_save(library, changes):
                 and change["sourceTrack"] != library.tracks[item_id].get("track"):
             raise ConflictError("The track's stored position changed. Reload and review again.")
         context = change.get("libraryView")
-        if context is not None and context != {"combine_sets": bool(library.combine_sets),
-                                               "combined_view": library.combined_view}:
-            raise ConflictError("The multi-disc setting or library view changed. Reload and review again.")
+        album_combined_view = library.album_combined_view(album_id)
+        if context is not None:
+            # Persisted drafts from older versions carry the library-wide flag.
+            expected = ({"combine_sets": combine_sets, "combined_view": library.combined_view}
+                        if isinstance(context, dict) and "combined_view" in context else
+                        {"combine_sets": combine_sets, "album_combined_view": album_combined_view})
+            if context != expected:
+                raise ConflictError("The multi-disc setting or album view changed. Reload and review again.")
         names = {library.artist_name(i) for i in library.album_artist_ids(library.albums[album_id])}
         album_artists = names if album_artists is None else album_artists.intersection(names)
 
@@ -1195,8 +1283,12 @@ def plan_save(library, changes):
             if not isinstance(values, dict) or "after" not in values or "before" not in values:
                 raise LibraryError("Every field needs a before and after value.")
             after = _clean_value(key, values["after"])
-            if kind == "track" and key == "track" and library.album_writes_blocked and after != now[key]:
-                raise LibraryError("Turn off Combine Multi-Disc Album Sets and reload before changing track numbers.")
+            if kind == "track" and key == "track" and after != now[key]:
+                if combine_sets:
+                    raise LibraryError("Turn off Combine Multi-Disc Album Sets and reload before changing track numbers.")
+                if album_combined_view:
+                    raise LibraryError("Combine Multi-Disc Album Sets is already off. iBroadcast still reports "
+                                       "combined disc data for this album. Reload before changing track numbers.")
             if key == "credits":
                 for entry in after:
                     artist_id = entry["artist_id"]
@@ -1229,10 +1321,11 @@ def plan_save(library, changes):
                        for e in credits):
                     raise LibraryError("An album artist cannot also appear in the additional album artists.")
             item = {"kind": kind, "id": item_id, "album_id": album_id,
-                    "label": now.get("name") or now.get("title"), "patch": patch}
+                    "label": now.get("name") or now.get("title"), "patch": patch,
+                    "combined_view": album_combined_view}
             if kind == "track":
                 item["source_album_id"] = number(now["album_id"])
-                if library.album_writes_blocked:
+                if combine_sets or album_combined_view:
                     item["native_track"] = library.tracks[item_id].get("track")
             if "composers" in patch:  # other extra artists (featured, ...) stay as they are
                 item["keep"] = [e for e in library.extra_artists(library.tracks[item_id])
@@ -1254,7 +1347,7 @@ def plan_save(library, changes):
         "items": items,
         "artists": {name: artist_id for name, artist_id in names.items() if artist_id is not None},
         "new_artists": [name for name, artist_id in names.items() if artist_id is None],
-        "library_view": {"combine_sets": bool(library.combine_sets), "combined_view": library.combined_view},
+        "combine_sets": combine_sets,
     }
 
 
@@ -1341,8 +1434,8 @@ def verify(library, plan, artist_ids, failed=None):
         else:
             try:
                 now = library.current(item["kind"], item["id"])
-                same_view = plan.get("library_view", {}) == {
-                    "combine_sets": bool(library.combine_sets), "combined_view": library.combined_view}
+                same_view = (plan["combine_sets"] == bool(library.combine_sets)
+                             and item["combined_view"] == library.album_combined_view(item["album_id"]))
                 membership = item["kind"] != "track" or (
                     number(now["album_id"]) == item.get("source_album_id", number(now["album_id"]))
                     and library.active_track_album(item["id"]) == item["album_id"]

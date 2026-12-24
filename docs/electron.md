@@ -86,7 +86,8 @@ Light/Dark follow the main interface. Python/browser use keeps its existing play
   The existing server-side device flow and requested scopes are unchanged. Provider
   cookies are separate from the main app and from your system browser.
 - The main window and sign-in window remember their normal width and height in the
-  desktop profile. Maximized/fullscreen dimensions do not replace the normal size.
+  desktop profile. The main window also reopens maximized or in native fullscreen
+  when closed in that mode. The expanded player's fullscreen view is temporary.
   Restored sizes are clamped to the current display; position is not persisted here.
   Mini Player keeps its existing separate size, position and Pin preferences.
 - Other external HTTPS links open in the system browser; web pages do not replace

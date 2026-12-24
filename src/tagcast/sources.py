@@ -35,6 +35,12 @@ class SourceError(CodedError):
     pass
 
 
+def check_lastfm_pro(data):
+    if isinstance(data, dict) and data.get("error") in (33, "33"):
+        raise SourceError("Last.fm requires a Pro subscription on the account that owns this API key for metadata lookups.",
+                          code="sources.lastfm_pro")
+
+
 # -- matching ---------------------------------------------------------------
 
 def normalize(value):
@@ -124,7 +130,7 @@ class Http:
                 time.sleep(delay)
             self.last[host] = time.monotonic()
 
-    def json(self, url, params=None, headers=None, ttl=3600):
+    def json(self, url, params=None, headers=None, ttl=3600, check_access=None):
         key = (url, tuple(sorted((params or {}).items())), tuple(sorted((headers or {}).items())))
         with self.guard:
             hit = self.cache.get(key)
@@ -139,6 +145,12 @@ class Http:
         if response.status_code == 404:
             data = None
         elif response.status_code in (401, 403):
+            if check_access:
+                try:
+                    body = response.json()
+                except ValueError:
+                    body = None
+                check_access(body)
             raise SourceError("refused the request; check the key in Settings")
         elif response.status_code == 429 or response.status_code == 503:
             raise SourceError("is busy; try again in a minute")
@@ -149,6 +161,8 @@ class Http:
                 data = response.json()
             except ValueError:
                 raise SourceError("returned something that isn't JSON") from None
+            if check_access:
+                check_access(data)
         with self.guard:
             self.cache[key] = (time.monotonic() + ttl, data)
             while len(self.cache) > 3000:
@@ -358,12 +372,13 @@ class Discogs(Source):
 class LastFm(Source):
     name, label = "lastfm", "Last.fm"
     key = "lastfm_api_key"
-    key_help = "last.fm/api/account/create (only the API key is needed)"
+    key_help = "last.fm/api/account/create"
     API = "https://ws.audioscrobbler.com/2.0/"
 
     def _call(self, method, **params):
         data = self.http.json(self.API, {"method": method, "api_key": self.keys.get(self.key),
-                                         "format": "json", "autocorrect": 1, **params}) or {}
+                                         "format": "json", "autocorrect": 1, **params},
+                              check_access=check_lastfm_pro) or {}
         if data.get("error") in (10, 26):
             raise SourceError("refused the API key; check it in Settings")
         if data.get("error") == 29:
@@ -541,6 +556,8 @@ class Lookup:
         try:
             return source.album(artist[:200], search_title(album)[:200])
         except SourceError as error:
+            if error.code:
+                raise
             raise SourceError(f"{source.label} {error}.") from None
 
     def artist(self, name, artist):

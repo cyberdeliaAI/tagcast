@@ -3,6 +3,7 @@
 // Page navigation changes presentation only; the existing controls/save API retain ownership.
 // Each category lists the keys of its title and description.
 const SETTINGS_CATEGORIES = {
+  account: ["overview.account.heading", "settings.account.note"],
   interface: ["settings.category.interface", "settings.category.interfaceNote"],
   appearance: ["settings.category.appearance", "settings.category.appearanceNote"],
   playback: ["settings.category.playback", "settings.category.playbackNote"],
@@ -49,6 +50,7 @@ function updateSettingsPage(mountEditor = true) {
     `<a href="#/settings/${key}" data-settings-category-link="${key}" ${key === settingsView.category ? 'aria-current="page"' : ""}>${TagcastI18n.html(title)}</a>`).join("");
   $("#settings-category-title").textContent = TagcastI18n.text(label);
   $("#settings-category-description").textContent = TagcastI18n.text(description);
+  $("#settings-account").hidden = settingsView.category !== "account";
   settingsShowCategory();
   updateSettingsMultiDiscAdvice();
   const back = document.querySelector("[data-settings-return]");
@@ -67,7 +69,7 @@ function updateSettingsSaveState() {
   settingsView.dirty = settingsView.rendered && settingsFormSnapshot() !== settingsView.baseline;
   const save = $("#settings-save"), bar = $("#settings-save-bar");
   if (save) { save.disabled = settingsView.saving; save.textContent = TagcastI18n.text(settingsView.saving ? "settings.save.saving" : "settings.save.button"); }
-  if (bar) bar.hidden = !lookup.sources.length || (!settingsView.dirty && ["interface", "appearance", "library", "data"].includes(settingsView.category));
+  if (bar) bar.hidden = !lookup.sources.length || !settingsView.dirty;
   const hint = $("#settings-save-hint");
   if (hint) hint.textContent = TagcastI18n.text(settingsView.dirty ? "settings.save.hintDirty" : "settings.save.hint");
 }

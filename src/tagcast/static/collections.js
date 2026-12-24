@@ -120,14 +120,19 @@ async function rateAlbum(ids, rating) {
   }
 }
 
-async function openAlbumPlaylist(id) {
+async function openAlbumPlaylist(id, cardTrigger = null) {
   if (!live() || state.loading || collectionsView.busy || document.querySelector("dialog[open]")) return;
-  const details = state.details, session = state.connection.playback_session;
-  const current = () => details === state.details && session === state.connection.playback_session
-    && live() && state.screen === "album" && albumView.id === id;
+  const details = state.details, session = state.connection.playback_session, screen = state.screen;
+  const request = ++playlistDraft.request;
+  const route = location.hash;
+  const current = () => request === playlistDraft.request && details === state.details
+    && session === state.connection.playback_session && live() && !state.loading && state.screen === screen
+    && (cardTrigger ? cardTrigger.isConnected && location.hash === route : screen === "album" && albumView.id === id);
   try {
-    await albumDetails(shelfIds(id));
-    if (current() && !document.querySelector("dialog[open]")) openPlaylistSave(queueTracks(playableAlbum(id)));
+    const ids = shelfIds(id), discs = await albumDetails(ids);
+    if (!current() || document.querySelector("dialog[open]")) return;
+    if (discs.length !== ids.length) throw playbackFailure("errors.player.album_unavailable");
+    openPlaylistSave(queueTracks(joinDiscs(discs)));
   } catch (error) { if (current()) toast(TagcastI18n.errorText(error)); }
 }
 
@@ -181,9 +186,10 @@ function renderAlbumFavourites(page) {
   const continuous = favouriteAlbumContinuous.enabled;
   if (!continuous || !favouriteAlbumContinuous.revealing) replaceCollections(`<p class="muted">${TagcastI18n.html("playlists.favourites.intro")}</p><div class="sticky-search">${clearableSearchInput("collection-search", `class="collection-search" placeholder="${search}" aria-label="${search}"`, collectionsView.query)}<select id="favourite-albums-display" aria-label="${TagcastI18n.html("continuous.display")}"><option value="50">${TagcastI18n.html("page.perPage.size50")}</option><option value="continuous">${TagcastI18n.html("continuous.mode")}</option></select></div><p id="favourite-album-count"></p><div id="favourite-album-list" class="album-grid">${continuous ? "" : gridView(filtered.slice(collectionsView.offset, collectionsView.offset + 50)) || `<div class="empty">${TagcastI18n.html("playlists.favourites.empty")}</div>`}</div><div id="favourite-album-pagination" class="pagination">${continuous ? "" : collectionPages(filtered.length, 50)}</div>`);
   $("#favourite-album-count").textContent = TagcastI18n.text("common.count.albums", {count: filtered.length});
+  $("#favourite-album-count").hidden = filtered.length === albums.length;
   $("#favourite-albums-display").value = continuous ? "continuous" : "50";
   if (continuous) favouriteAlbumContinuous.update({items: filtered, key: collectionsView.query, scope: state.details,
-    host: $("#favourite-album-list"), footer: $("#favourite-album-pagination"), layout: "album-grid", render: gridView,
+    host: $("#favourite-album-list"), footer: $("#favourite-album-pagination"), layout: "album-grid", showCompletedCount: false, render: gridView,
     empty: `<div class="empty">${TagcastI18n.html("playlists.favourites.empty")}</div>`, changed: () => {renderAlbumFavourites(page); syncHistory();}});
   return true;
 }
@@ -191,7 +197,8 @@ function renderAlbumFavourites(page) {
 function playlistDetailPage(data) {
   const matched = data.matched_total ?? data.total;
   const reorderBlocked = data.large || (data.stored_total ?? data.before?.length ?? data.total) < 2;
-  return `<button class="button small page-back" data-playlist-back>${TagcastI18n.html("playlists.page.back")}</button><div class="page-intro playlist-intro">${playlistEditableCover(data)}<div><h1>${escapeHtml(data.name)}</h1><p>${escapeHtml(data.description)}</p></div></div><div class="album-detail-actions"><button class="button primary" data-playlist-play ${data.tracks.length ? "" : "disabled"}>▶ ${TagcastI18n.html(data.large ? "playlists.detail.playPage" : "playlists.detail.play")}</button><button type="button" class="button" data-playlist-shuffle ${data.tracks.length ? "" : "disabled"}>${TagcastI18n.html(data.large ? "playlists.detail.shufflePage" : "playlists.detail.shuffle")}</button><button class="button" data-playlist-edit ${data.large ? `disabled title="${TagcastI18n.html("playlists.detail.editLimit")}"` : ""}>${TagcastI18n.html("playlists.detail.edit")}</button><button type="button" class="button" data-playlist-reorder ${reorderBlocked ? `disabled title="${TagcastI18n.html("playlists.detail.reorderLimit")}"` : ""}>${TagcastI18n.html("playlists.detail.reorder")}</button><button class="button" data-playlist-add-queue>${TagcastI18n.html("playlists.detail.addQueue")}</button><button class="button danger" data-playlist-delete>${TagcastI18n.html("playlists.detail.delete")}</button></div><p>${TagcastI18n.html("common.count.tracks", {count: data.total})}${playlistDuration(data)} · ${TagcastI18n.html("playlists.detail.inOrder")}</p><div class="sticky-search">${clearableSearchInput("collection-search", `class="collection-search" maxlength="200" placeholder="${TagcastI18n.html("playlists.detail.search")}" aria-label="${TagcastI18n.html("playlists.detail.searchLabel")}"`, collectionsView.query)}</div>${collectionsView.query ? `<p role="status">${TagcastI18n.html("playlists.detail.matching", {count: matched})}</p>` : ""}${data.large ? `<p class="muted">${TagcastI18n.html("playlists.detail.largeNote")}</p>` : ""}<table class="album-tracks album-tracklist track-results"><thead><tr><th class="track-number"><span class="track-number-label">#</span></th><th>${TagcastI18n.html("playlists.detail.titleArtist")}</th><th>${TagcastI18n.html("playlists.detail.album")}</th><th class="track-time">${TagcastI18n.html("playlists.detail.time")}</th><th aria-label="${TagcastI18n.html("playlists.detail.actions")}"></th></tr></thead><tbody>${data.rows.map(t => `<tr data-row="${escapeHtml(t.id)}"><td class="track-number">${trackNumberControl(t, t.position + 1, `data-playlist-position="${escapeHtml(t.position)}"`, true)}</td><td><strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.artist)}</small></td><td><button class="text-action" data-album="${t.album_id}">${escapeHtml(t.album)}</button></td><td class="track-time">${trackDuration(t.length)}${trackFormatLabel(t)}</td><td><div class="playlist-track-actions">${queueButton(t.album_id, t)}${playlistRemoveButton(data, t)}</div></td></tr>`).join("") || `<tr><td colspan="5" class="muted">${TagcastI18n.html(collectionsView.query ? "playlists.detail.noMatches" : "playlists.detail.empty")}</td></tr>`}</tbody></table>${collectionPages(matched, 100)}`;
+  return `<button class="button small page-back" data-playlist-back>${TagcastI18n.html("playlists.page.back")}</button><div class="page-intro playlist-intro collection-header">${playlistEditableCover(data)}<div><div class="eyebrow">${TagcastI18n.html("playlists.detail.eyebrow")}</div><h1>${escapeHtml(data.name)}</h1>${data.description ? `<p>${escapeHtml(data.description)}</p>` : ""}<p class="collection-meta">${TagcastI18n.html("common.count.tracks", {count: data.total})}${playlistDuration(data)} · ${TagcastI18n.html("playlists.detail.inOrder")}</p>
+    <div class="album-detail-actions"><button class="button primary" data-playlist-play ${data.tracks.length ? "" : "disabled"}>▶ ${TagcastI18n.html(data.large ? "playlists.detail.playPage" : "playlists.detail.play")}</button><button type="button" class="button primary" data-playlist-shuffle ${data.tracks.length ? "" : "disabled"}>${TagcastI18n.html(data.large ? "playlists.detail.shufflePage" : "playlists.detail.shuffle")}</button><span class="page-menu-host"><button type="button" class="button icon-button" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="${TagcastI18n.html("playlists.detail.more")}" title="${TagcastI18n.html("playlists.detail.more")}">•••</button><span class="page-menu" role="menu" hidden><button type="button" role="menuitem" data-playlist-edit ${data.large ? `disabled title="${TagcastI18n.html("playlists.detail.editLimit")}"` : ""}>${TagcastI18n.html("playlists.detail.edit")}</button><button type="button" role="menuitem" data-playlist-reorder ${reorderBlocked ? `disabled title="${TagcastI18n.html("playlists.detail.reorderLimit")}"` : ""}>${TagcastI18n.html("playlists.detail.reorder")}</button><button type="button" role="menuitem" data-playlist-add-queue>${TagcastI18n.html("playlists.detail.addQueue")}</button><button type="button" role="menuitem" class="page-menu-danger" data-playlist-delete>${TagcastI18n.html("playlists.detail.delete")}</button></span></span></div></div></div><div class="sticky-search">${clearableSearchInput("collection-search", `class="collection-search" maxlength="200" placeholder="${TagcastI18n.html("playlists.detail.search")}" aria-label="${TagcastI18n.html("playlists.detail.searchLabel")}"`, collectionsView.query)}</div>${collectionsView.query ? `<p role="status">${TagcastI18n.html("playlists.detail.matching", {count: matched})}</p>` : ""}${data.large ? `<p class="muted">${TagcastI18n.html("playlists.detail.largeNote")}</p>` : ""}<table class="album-tracks album-tracklist track-results"><thead><tr><th class="track-number"><span class="track-number-label">#</span></th><th>${TagcastI18n.html("playlists.detail.titleArtist")}</th><th>${TagcastI18n.html("playlists.detail.album")}</th><th class="track-time">${TagcastI18n.html("playlists.detail.time")}</th><th aria-label="${TagcastI18n.html("playlists.detail.actions")}"></th></tr></thead><tbody>${data.rows.map(t => `<tr data-row="${escapeHtml(t.id)}"><td class="track-number">${trackNumberControl(t, t.position + 1, `data-playlist-position="${escapeHtml(t.position)}"`, true)}</td><td><strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.artist)}</small></td><td><button class="text-action" data-album="${t.album_id}">${escapeHtml(t.album)}</button></td><td class="track-time">${trackDuration(t.length)}${trackFormatLabel(t)}</td><td><div class="playlist-track-actions">${queueButton(t.album_id, t)}${playlistRemoveButton(data, t)}</div></td></tr>`).join("") || `<tr><td colspan="5" class="muted">${TagcastI18n.html(collectionsView.query ? "playlists.detail.noMatches" : "playlists.detail.empty")}</td></tr>`}</tbody></table>${collectionPages(matched, 100)}`;
 }
 
 // Draws loaded playlist data (catalogue, folder or playlist) without a request.
@@ -204,7 +211,7 @@ async function renderCollections() {
   favouriteAlbumContinuous.discardStale(state.details);
   if (!["playlists", "album-favourites"].includes(state.screen)) return;
   const page = $("#collections-page");
-  if (state.screen === "playlists") $("#breadcrumb").textContent = TagcastI18n.text("playlists.breadcrumb");
+  if (state.screen === "playlists") setBreadcrumb(screenTrail("playlists"));
   else renderFavouriteHub();
   if (!live() || state.loading) { page.innerHTML = collectionsUnavailable(); return; }
   collectionsView.details = state.details;
@@ -260,7 +267,7 @@ function markCollectionRows() {
 function repaintCollections() {
   if (!["playlists", "album-favourites"].includes(state.screen)) return;
   const page = $("#collections-page");
-  if (state.screen === "playlists") $("#breadcrumb").textContent = TagcastI18n.text("playlists.breadcrumb");
+  if (state.screen === "playlists") setBreadcrumb(screenTrail("playlists"));
   if (!live() || state.loading) { page.innerHTML = collectionsUnavailable(); return; }
   if (collectionsView.details !== state.details) return;
   const top = window.scrollY;
@@ -468,10 +475,7 @@ document.addEventListener("click", async event => {
       if (!current()) return;
       if (edit) return openPlaylistSave(rows, data);
       if (!rows.length || !localPlaybackAllowed()) return;
-      if (shuffle) for (let i = rows.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [rows[i], rows[j]] = [rows[j], rows[i]];
-      }
+      if (shuffle) shuffleQueueEntries(rows);
       player.shuffle = shuffle; player.queue = rows;
       player.index = play.hasAttribute("data-playlist-position") ? Math.max(0, (Number(play.dataset.playlistPosition) || 0) - (data.large ? data.offset : 0)) : 0;
       if (data.large && data.page_positions && play.hasAttribute("data-playlist-position")) player.index = Math.max(0, data.page_positions.indexOf(Number(play.dataset.playlistPosition)));

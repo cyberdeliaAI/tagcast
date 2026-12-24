@@ -30,3 +30,29 @@ test("main and sign-in sizes persist independently, using normal bounds, includi
   bounds={width:1000,height:700};save();assert.equal(windowSize(main,defaults,area).width,1000);
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(main,'utf8'))).sort(),['height','width']);
 });
+
+test("native window mode survives restart while hidden and player fullscreen are transient", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tagcast-window-mode-"));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const file = path.join(dir, "main.json"), options = {withMode:true};
+  const view = new EventEmitter();
+  let fullscreen = false, maximized = true, visible = true;
+  Object.assign(view, {isDestroyed:() => false, isVisible:() => visible,
+    isFullScreen:() => fullscreen, isMaximized:() => maximized, getNormalBounds:() => ({width:980,height:700})});
+  const save = rememberWindowSize(view, file, options);
+  const restored = () => windowSize(file, defaults, area, options);
+  save();
+  assert.equal(restored().mode, "maximized");
+  fullscreen = true;
+  view.emit("enter-html-full-screen"); save();
+  assert.equal(restored().mode, "maximized");
+  view.emit("leave-html-full-screen");
+  view.emit("enter-full-screen"); view.emit("close");
+  assert.equal(restored().mode, "fullscreen");
+  assert.equal(restored().width, 980);
+  visible = false; fullscreen = false; maximized = false; save();
+  assert.equal(restored().mode, "fullscreen");
+  visible = true; view.emit("leave-full-screen"); save();
+  assert.equal(restored().mode, undefined);
+  view.emit("closed");
+});

@@ -148,8 +148,10 @@ function gaplessRetire(g) {
 function gaplessCandidate(g, entry = g.current.entry) {
   const origin = gaplessAlbumEntry(entry), index = player.queue.indexOf(entry);
   if (index < 0 || !origin) return null;
-  if (player.repeat === "track") return {entry, wrap: false};
   const next = player.queue[index + 1], following = gaplessAlbumEntry(next);
+  const albumTimer = typeof sleepTimer !== "undefined" && sleepTimer.mode === "album";
+  if (albumTimer && (!next || !sleepTimer.albums.has(String(next.album.id)))) return null;
+  if (!albumTimer && player.repeat === "track") return {entry, wrap: false};
   if (following?.run === origin.run && following.index === origin.index + 1) return {entry: next, wrap: false};
   if (index + 1 < player.queue.length) return null;
   const first = player.repeat === "queue" ? player.queue.find(t => !t.upNext) : null, start = gaplessAlbumEntry(first);

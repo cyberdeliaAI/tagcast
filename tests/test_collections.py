@@ -176,6 +176,26 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             self.studio.collections.playback_profile(copy.copy(library))
 
+    def test_queue_rows_carry_only_the_stored_replay_gain(self):
+        library = self.studio.library
+        original = library.track_view
+
+        def view(track_id):
+            result = original(track_id)
+            if int(track_id) == 900:
+                result["replay_gain"] = -7.9  # As library.py parses iBroadcast's stored value.
+            return result
+
+        profile = self.studio.collections.playback_profile(library)
+        with patch.object(library, "track_view", side_effect=view):
+            for body in ({"tracks": ["900", "903"]},
+                         {"tracks": ["900", "903"], "restore": True, "profile": profile,
+                          "session": self.studio.playback_session}):
+                rows = self.studio.collections.queue_tracks(body)["tracks"]
+                self.assertEqual(rows[0]["replayGain"], -7.9)
+                self.assertNotIn("replayGain", rows[1])
+        self.assertEqual(mock_ibroadcast.STATE["writes"], [])
+
     def test_queue_restore_retains_details_from_loaded_metadata_only(self):
         library = self.studio.library
         profile = self.studio.collections.playback_profile(library)

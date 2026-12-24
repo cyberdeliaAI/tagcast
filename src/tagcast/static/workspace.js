@@ -9,11 +9,15 @@ try { navigationCollapsed = localStorage.getItem("tagcast-navigation-collapsed")
 function syncNavigationToggle() {
   const desktop = globalThis.matchMedia?.("(min-width: 761px)").matches ?? true;
   const closed = desktop && navigationCollapsed;
-  if (closed && $("#sidebar").contains?.(document.activeElement)) $("#navigation-toggle").focus({preventScroll: true});
-  $("#sidebar").hidden = closed;
+  const sidebar = $("#sidebar"), toggle = $("#navigation-toggle");
+  const host = desktop && !closed ? $(".sidebar-header") : $("#navigation-reopen-slot");
+  const restoreFocus = document.activeElement === toggle || (closed && sidebar.contains?.(document.activeElement));
+  sidebar.hidden = closed;
   document.body.classList.toggle("navigation-collapsed", closed);
-  $("#navigation-toggle").setAttribute("aria-expanded", String(!closed));
-  $("#navigation-toggle").setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (toggle.parentElement !== host) host.appendChild(toggle);
+  toggle.setAttribute("aria-expanded", String(!closed));
+  toggle.setAttribute("aria-label", TagcastI18n.text(closed ? "nav.menu.open" : "nav.menu.close"));
+  if (restoreFocus) (desktop ? toggle : $("#menu-toggle")).focus({preventScroll: true});
 }
 $("#navigation-toggle").addEventListener("click", () => {
   navigationCollapsed = !navigationCollapsed;
@@ -40,10 +44,11 @@ const workspaceSortGroups = {
 function syncWorkspaceSort(kind) {
   const host = $(`#${kind}-sort-buttons`), groups = workspaceSortGroups[kind];
   if (!host || !groups) return;
-  const current = browseChoiceInputs(kind).sort.value;
+  const current = kind === "albums" ? currentAlbumSort() : browseChoiceInputs(kind).sort.value;
   const labels = kind === "albums" ? albumSortLabels : artistSortLabels;
   const focused = host.contains?.(document.activeElement) ? document.activeElement.dataset.sortGroup : null;
   const markup = groups.map(([key, first, second, up, down], index) => {
+    if (kind === "albums" && state.artist && first === "artist") return "";
     const selected = [first, second].includes(current), next = current === first ? second : first;
     const random = kind === "albums" && first === "random";
     const label = random ? TagcastI18n.text("page.albums.randomOrderTitle") : labels[next];
@@ -113,7 +118,7 @@ function workspaceCredits(record) {
     phrase: entry.phrase ? ` · ${entry.phrase}` : ""})).join("; ");
 }
 function workspaceUploaded(value) {
-  return value && Number.isFinite(Date.parse(value)) ? TagcastI18n.dateTime(value) : "";
+  return value && Number.isFinite(Date.parse(value)) ? calendarDate(value, {time: /T\d/.test(String(value))}) : "";
 }
 function workspaceRating(records) {
   if (!records.length || records.some(record => !Number.isInteger(record.rating) || record.rating < 0 || record.rating > 5)) return "";
@@ -127,12 +132,12 @@ function renderWorkspaceDetails() {
   const tracks = album?.tracks || [], discs = album?.discs || (album ? [album] : []);
   const completeDuration = tracks.length && tracks.every(t => Number.isFinite(t.length) && t.length > 0);
   const completeSize = tracks.length && tracks.every(t => Number.isSafeInteger(t.size) && t.size > 0);
-  const bytes = value => Number.isSafeInteger(value) && value > 0 ? TagcastI18n.text("workspace.bytes", {value}) : "";
+  const bytes = value => Number.isSafeInteger(value) && value > 0 ? fileSize(value) : "";
   const albumRows = album ? [
     ["workspace.field.title", album.name], ["workspace.field.artist", workspaceNames(discs.flatMap(disc => albumArtistEntries(disc).map(entry => entry.name)))],
     ["workspace.field.year", album.year], ["workspace.field.tracks", album.tracks ? TagcastI18n.number(album.tracks.length) : album.track_count ? TagcastI18n.number(album.track_count) : ""],
     ["workspace.field.disc", workspaceNames(discs.map(disc => disc.disc ? TagcastI18n.number(disc.disc) : ""))],
-    ["workspace.field.duration", completeDuration ? trackDuration(tracks.reduce((sum, t) => sum + t.length, 0)) : ""],
+    ["workspace.field.duration", completeDuration ? clockTime(tracks.reduce((sum, t) => sum + t.length, 0)) : ""],
     ["workspace.field.genres", workspaceNames(tracks.length ? tracks.flatMap(t => t.genres || (t.genre ? [t.genre] : [])) : album.genres || [])],
     ["workspace.field.tags", workspaceNames(tracks.flatMap(t => (t.tags || []).map(tag => tag.name)))],
     ["workspace.field.rating", workspaceRating(discs)],
@@ -183,6 +188,7 @@ function syncWorkspacePanel() {
   $("#workspace-details").hidden = !details;
   $("#workspace-playlist").hidden = details;
   $(".now-playing-footer").hidden = details || (page && !player.queue.length);
+  $("#help-button").hidden = !pageHelpContext();
   $("#workspace-panel-toggle").hidden = page;
   $("#workspace-panel-toggle").setAttribute("aria-expanded", String(!panel.hidden && !page));
   panel.dataset.workspaceTab = details ? "details" : "playlist";
@@ -203,8 +209,6 @@ function setWorkspaceTab(tab, focus = false) {
   workspacePanel.tab = tab;
   syncWorkspacePanel();
   if (tab === "playlist") renderNowPlaying();
-  // Existing native reads retire their player context when it is no longer visible.
-  if (typeof renderLyrics === "function") renderLyrics("player");
   if (focus) $(`#workspace-tab-${tab}`).focus({preventScroll: true});
 }
 $("#workspace-panel-toggle").addEventListener("click", () => {

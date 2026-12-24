@@ -169,6 +169,10 @@ class ConnectionSecurityError(ApiError):
     """TLS validation failed; never work around certificate checks."""
 
 
+class DownloadBandwidthLimit(ApiError):
+    """The download service explicitly reported its bandwidth limit."""
+
+
 class UncertainWrite(ApiError):
     """A request may have been applied; never resend it without a fresh review."""
 
@@ -394,6 +398,9 @@ class StudioClient(ibroadcast.iBroadcast):
                     answer = json.loads(response.raw.read(4096, decode_content=True))
                 except (ValueError, UnicodeError):
                     answer = {}
+                if isinstance(answer, dict) and answer.get("bandwidth_limit") is True:
+                    response.close()
+                    raise DownloadBandwidthLimit("iBroadcast's download bandwidth limit has been reached. Try again later.")
                 # This service can reject a token in JSON with HTTP 200. Normalize
                 # only that explicit rejection for the existing shared refresh gate.
                 if isinstance(answer, dict) and answer.get("authenticated") is False:
@@ -1011,7 +1018,7 @@ class Studio:
             raise ApiError("Choose between 1 and 500 albums.")
         return [library.album_view(number(i)) for i in ids]
 
-    def search_tracks(self, query):
+    def search_tracks(self, query, order=None):
         query = str(query or "").strip()
         if len(query) > 200:
             raise ApiError("Use a shorter search.")
@@ -1019,7 +1026,9 @@ class Studio:
             library = self.library
         if library is None:
             library, _ = self._current(self._require_client())
-        return library.search_tracks(query)
+        if order == "latest":
+            return library.latest_tracks()
+        return library.search_tracks(query, relevance=order == "relevance")
 
     def favourites(self, query="", offset="0", limit="50"):
         query = str(query or "").strip()
@@ -1212,16 +1221,15 @@ class Studio:
             return {"results": [], "albums": fresh.album_index(), "editor_names": fresh.editor_names(), "created_artists": [],
                     "error": "", "message": "iBroadcast already has these values."}
 
-        failed, error = {}, ""
-        if fresh.album_writes_blocked and any(i["kind"] == "album" for i in plan["items"]):
-            blocked = [i for i in plan["items"] if i["kind"] == "album"]
-            failed.update({("album", i["id"]): "blocked" for i in blocked})
-            advice = COMBINE_SETS_MESSAGE if self.combine_sets else (
-                "The library still contains combined multi-disc albums. Reload after iBroadcast "
-                "has applied the setting change before editing album fields.")
-            error = (f"{advice} {len(blocked)} album "
-                     f"{'change was' if len(blocked) == 1 else 'changes were'} not sent; "
-                     "track changes were saved as usual.")
+        failed = {("album", i["id"]): "blocked" for i in plan["items"]
+                  if i["kind"] == "album" and fresh.album_metadata_blocked(i["album_id"])}
+        error = ""
+        if failed:
+            advice = COMBINE_SETS_MESSAGE if fresh.combine_sets else (
+                "Combine Multi-Disc Album Sets is already off. iBroadcast still reports combined disc data "
+                "for the affected albums. Reload the library before editing their album fields.")
+            count = len(failed)
+            error = f"{advice} {count} album {'change was' if count == 1 else 'changes were'} not sent."
         sendable = {**plan, "items": [i for i in plan["items"] if (i["kind"], i["id"]) not in failed]}
         needed = {name for i in sendable["items"] for name in patch_artist_names(i["patch"])}
 

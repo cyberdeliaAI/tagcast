@@ -1,10 +1,7 @@
 "use strict";
 
 // Presentation only: all buttons and seeking retain the same native audio element.
-const gaplessControls = {draft: null, spacious: false};
-function customTransportEnabled() {
-  return Boolean(gaplessTrial.active) || gaplessControls.spacious || Boolean(player.resumePending) || Boolean(audioRecoveryCurrent()) || Boolean(mp3BufferDuration());
-}
+const gaplessControls = {draft: null};
 function transportSelection() {
   const g = gaplessTrial.active;
   return {engine: g, segment: g ? g.current : player.queue[player.index], epoch: player.epoch};
@@ -13,22 +10,13 @@ function transportDraftCurrent(draft) {
   const current = transportSelection();
   return Boolean(draft && draft.engine === current.engine && draft.segment === current.segment && draft.epoch === current.epoch);
 }
-function gaplessClock(seconds) {
-  const n = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
-  const hours = Math.floor(n / 3600), minutes = Math.floor(n / 60) % 60;
-  return `${hours ? `${hours}:${String(minutes).padStart(2, "0")}` : Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+// The player's clock: elapsed time counts whole seconds, the length rounds like every other
+// duration in Tagcast, so a 157.9 s track reads 2:38 here and in the album table.
+function gaplessClock(seconds, total = false) {
+  return clockTime(Number.isFinite(seconds) ? Math.max(0, seconds) : 0, {elapsed: !total});
 }
 function gaplessRenderTransport() {
   const transport = $("#gapless-transport"), g = gaplessTrial.active;
-  const active = customTransportEnabled(), focused = document.activeElement;
-  const wasNative = focused === audio, wasCustom = transport.contains?.(focused);
-  transport.hidden = !active; audio.hidden = active;
-  $("#gapless-speed-field").hidden = !active;
-  if (!active) {
-    gaplessControls.draft = null;
-    if (wasCustom && !$("#player").hidden) audio.focus();
-    return;
-  }
   const failed = Boolean(audio.error);
   const recovery = audioRecoveryCurrent();
   const directMp3 = !failed && !g && currentMp3Buffer() && audio.readyState >= 2;
@@ -40,14 +28,14 @@ function gaplessRenderTransport() {
   const position = Math.max(0, Math.min(duration, preview ? draft.position : ready || directMp3 ? playerTrackPosition() : 0));
   const waiting = Boolean(recovery && recovery === audioRecovery.pending) || !player.resumePending && !failed && (g ? g.ready === false || Boolean(g.seekIntent) : !ready && !directMp3);
   transport.setAttribute("aria-busy", String(waiting));
-  $("#gapless-time").textContent = waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : `${gaplessClock(position)} / ${gaplessClock(duration)}`;
+  $("#gapless-time").textContent = waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : `${gaplessClock(position)} / ${gaplessClock(duration, true)}`;
   $("#gapless-time").title = waiting && g ? gaplessTrial.message : "";
   $("#transport-current").textContent = failed ? "—" : waiting ? TagcastI18n.text("gaplessSettings.transport.preparing") : gaplessClock(position);
   $(".transport-timeline").title = failed ? TagcastI18n.text("player.error.trackStatus") : "";
-  $("#transport-total").textContent = gaplessClock(duration);
+  $("#transport-total").textContent = gaplessClock(duration, true);
   const slider = $("#gapless-position"); slider.max = String(duration); slider.value = String(position);
   slider.disabled = !ready || Boolean(recovery?.restoring) || !Number.isFinite(duration) || duration <= 0;
-  const title = player.queue[player.index]?.title, times = {position: gaplessClock(position), duration: gaplessClock(duration)};
+  const title = player.queue[player.index]?.title, times = {position: gaplessClock(position), duration: gaplessClock(duration, true)};
   slider.setAttribute("aria-label", title ? TagcastI18n.text("gaplessSettings.transport.seekIn", {title}) : TagcastI18n.text("gaplessSettings.transport.seekCurrent"));
   slider.setAttribute("aria-valuetext", TagcastI18n.text(waiting ? "gaplessSettings.transport.preparingAt" : "gaplessSettings.transport.position", times));
   const button = $("#gapless-play"), paused = audioRecoveryPaused();
@@ -58,7 +46,7 @@ function gaplessRenderTransport() {
   $("#gapless-mute").setAttribute("aria-pressed", String(muted));
   $("#gapless-mute").setAttribute("aria-label", label); $("#gapless-mute").title = label;
   $("#gapless-speed").value = String(audio.playbackRate || 1);
-  if (wasNative && (ready || recovery)) button.focus();
+  slider.style.setProperty("--filled", `${duration ? position / duration * 100 : 0}%`);
 }
 function gaplessSeekInput() {
   const slider = $("#gapless-position"), selection = transportSelection();
@@ -84,11 +72,10 @@ $("#gapless-position").addEventListener("keydown", event => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) gaplessControls.draft = null;
 });
 $("#gapless-play").addEventListener("click", () => {
-  if (!customTransportEnabled() || $("#gapless-play").disabled) return;
+  if ($("#gapless-play").disabled) return;
   if (audioRecoveryPaused()) playSystemPlayback(); else pauseSystemPlayback();
 });
 $("#gapless-mute").addEventListener("click", () => {
-  if (!customTransportEnabled()) return;
   const unmute = audio.muted || audio.volume === 0;
   audio.muted = !unmute;
   if (unmute && audio.volume === 0) audio.volume = 1;
@@ -97,9 +84,9 @@ $("#gapless-mute").addEventListener("click", () => {
 $("#gapless-options").addEventListener("click", () => { openPlaybackOutput(); gaplessRenderTransport(); });
 $("#gapless-speed").addEventListener("change", event => {
   const speed = Number(event.target.value);
-  if (customTransportEnabled() && $("#audio-output-dialog").open && [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2].includes(speed)) audio.playbackRate = speed;
+  if ($("#audio-output-dialog").open && [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2].includes(speed)) audio.playbackRate = speed;
 });
 for (const name of ["timeupdate", "play", "pause", "playing", "seeking", "seeked", "durationchange", "ratechange", "volumechange", "emptied", "ended", "loadedmetadata", "error"]) audio.addEventListener(name, gaplessRenderTransport);
-// Labels follow a language change; an inactive transport is hidden and has nothing to redraw.
-TagcastI18n.subscribe(() => { if (customTransportEnabled()) gaplessRenderTransport(); });
+// Refresh the existing controls when the interface language changes.
+TagcastI18n.subscribe(gaplessRenderTransport);
 gaplessRenderTransport();

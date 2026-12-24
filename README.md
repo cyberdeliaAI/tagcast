@@ -23,16 +23,16 @@ files on your computer.
 ### Desktop app — no Python required
 
 Download the package for your computer from
-[Tagcast 1.9.9](https://github.com/cyberdeliaAI/tagcast/releases/tag/v1.9.9)
-([release notes](.github/release-notes/1.9.9.md)):
+[Tagcast 2.1.0](https://github.com/cyberdeliaAI/tagcast/releases/tag/v2.1.0)
+([release notes](.github/release-notes/2.1.0.md)):
 
 | System | Download | Start |
 |---|---|---|
-| macOS, Apple Silicon | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-macos-arm64.zip) | Move `Tagcast.app` to Applications and open it. |
-| macOS, Intel | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-macos-x64.zip) | Move `Tagcast.app` to Applications and open it. |
-| Windows, x64 | [Installer](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-windows-x64-setup.exe) · [portable ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-windows-x64.zip) | Run the installer, or extract the whole ZIP and open `Tagcast.exe`. |
-| Linux, x64 | [TAR.GZ](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-linux-x64.tar.gz) | Extract with permissions intact; run `./Tagcast` in the `Tagcast` folder. |
-| Debian / Ubuntu, x64 | [DEB](https://github.com/cyberdeliaAI/tagcast/releases/download/v1.9.9/tagcast-1.9.9-linux-amd64.deb) | Install with `sudo apt install ./tagcast-1.9.9-linux-amd64.deb`; open Tagcast from the app menu. |
+| macOS, Apple Silicon | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-macos-arm64.zip) | Move `Tagcast.app` to Applications and open it. |
+| macOS, Intel | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-macos-x64.zip) | Move `Tagcast.app` to Applications and open it. |
+| Windows, x64 | [Installer](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-windows-x64-setup.exe) · [portable ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-windows-x64.zip) | Run the installer, or extract the whole ZIP and open `Tagcast.exe`. |
+| Linux, x64 | [TAR.GZ](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-linux-x64.tar.gz) | Extract with permissions intact; run `./Tagcast` in the `Tagcast` folder. |
+| Debian / Ubuntu, x64 | [DEB](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-linux-amd64.deb) | Install with `sudo apt install ./tagcast-2.1.0-linux-amd64.deb`; open Tagcast from the app menu. |
 
 macOS needs **13 Ventura or newer**. Linux needs a graphical desktop and glibc 2.35
 or newer. Keep the complete package together. Each archive has a SHA-256 companion
@@ -115,10 +115,9 @@ MP3 128 kbps.
 
 ## See Tagcast in action
 
-![Pet Shop Boys in Now playing with album artwork, stereo meters, synchronised LRCLIB lyrics, the queue and compact player.](docs/screenshots/2026-11-11-interface/now-playing-lyrics-queue.png)
+![The Cowsills’ “On My Side” playing alongside synchronised lyrics, the play queue and the player bar.](docs/screenshots/2026-12-02-2.0.0/now-playing-lyrics-queue.png)
 
-*Now playing in Tagcast 1.7.0, captured on 11 November 2026. More screenshots are in
-the [Wiki gallery](https://github.com/cyberdeliaAI/tagcast/wiki/Screenshots).*
+*Now playing in Tagcast 2.0.0. Explore [ten screenshots of the redesigned interface](docs/screenshots/2026-12-02-2.0.0/README.md) or visit the [Wiki gallery](https://github.com/cyberdeliaAI/tagcast/wiki/Screenshots).*
 
 <a id="screenshots"></a>
 

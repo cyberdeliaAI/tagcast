@@ -8,7 +8,7 @@
 .player .gapless-mute svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .player .gapless-volume-cross,.player .gapless-mute[aria-pressed="true"] .gapless-volume-waves{display:none}
 .player .gapless-mute[aria-pressed="true"] .gapless-volume-cross{display:block}
-.gapless-speed-field{display:flex;align-items:center;gap:14px;margin:16px 0}
+.gapless-speed-field{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:16px 0}
 .gapless-speed-field select{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--white);color:var(--ink)}
 body.visual-player-open .player .gapless-transport{flex:0 1 600px}
 @media(max-width:1100px){body:not(.visual-player-open) .player .gapless-transport{grid-row:2;grid-column:1/4;width:100%;min-width:0;padding:0 6px;gap:4px}.player .gapless-time{font-size:10px}}

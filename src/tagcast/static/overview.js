@@ -7,12 +7,13 @@ const overview = {data: null, loading: false, error: null};
 // Display numbers only: English keeps 1,234, other languages use their own separators.
 const fmt = n => TagcastI18n.number(Number(n || 0));
 
-function bytes(n) {
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  let i = 0, v = Number(n || 0);
-  while (v >= 1000 && i < units.length - 1) { v /= 1000; i += 1; }
-  const whole = v >= 100 || i === 0, digits = whole ? 0 : 1;
-  return `${TagcastI18n.number(whole ? Math.round(v) : v, {useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits})} ${units[i]}`;
+const bytes = n => fileSize(Number(n || 0));
+
+function overviewRevisionDate(value) {
+  if (!value) return "—";
+  const stamp = String(value).trim().replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?: \(UTC\)| UTC)?$/, "$1T$2Z");
+  const parsed = Date.parse(stamp);
+  return Number.isFinite(parsed) ? TagcastI18n.dateTime(parsed, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : value;
 }
 
 function duration(seconds) {
@@ -27,6 +28,30 @@ const SCREEN_BREADCRUMBS = {"now-playing": "player.nowPlaying.heading", settings
   tracks: "overview.route.tracks", favourites: "overview.route.favourites", "recently-played": "overview.route.recentlyPlayed"};
 // Screens whose top bar text showScreen sets on its own; other screens render their own trail.
 const SCREEN_BREADCRUMB_OWNED = ["settings", "uploads", "downloads", "overview", "artists", "tracks", "recently-played", "now-playing"];
+
+// Browse kinds that are artist roles: they open under Artists, not Browse.
+const ARTIST_ROLE_KINDS = ["track-artists", "composers"];
+
+// The breadcrumb trail for a page; detail pages add their parent section as a link.
+function screenTrail(name) {
+  const artists = {label: TagcastI18n.text("nav.sidebar.artists"), hash: "#/artists"};
+  const browse = {label: TagcastI18n.text("nav.sidebar.browse"), hash: `#/${typeof browseHomeKind === "function" ? browseHomeKind() : "genres"}`};
+  if (name === "album-guide") return [browse, "1001 Albums"];
+  if (name === "browse") {
+    const parent = browseView.kind === "decades" ? "years" : browseView.kind;
+    const config = browseKinds[parent], role = ARTIST_ROLE_KINDS.includes(browseView.kind);
+    if (browseView.key === null) return [role ? artists.label : browse.label];
+    return [role ? artists : browse, {label: config.label, hash: `#/${parent}`}, browseGroupTitle()];
+  }
+  if (name === "artists") return [artists.label];
+  if (name === "albums") return state.artist ? [artists, state.artist] : [TagcastI18n.text("nav.sidebar.albums")];
+  if (name === "playlists" && typeof collectionsView !== "undefined" && collectionsView.playlist)
+    return [{label: TagcastI18n.text("nav.sidebar.playlists"), hash: "#/playlists"}, collectionsView.data?.name || TagcastI18n.text("nav.route.playlist")];
+  if (["favourites", "album-favourites", "artist-favourites"].includes(name)) return [TagcastI18n.text("nav.sidebar.favourites")];
+  if (name === "health") return [TagcastI18n.text("nav.sidebar.health")];
+  if (name === "search") return [TagcastI18n.text("search.global.label")];
+  return [screenBreadcrumb(name)];
+}
 
 function screenBreadcrumb(name) {
   if (name === "album-guide") return "1001 Albums";
@@ -87,12 +112,24 @@ function showScreen(name) {
   $("#show-favourites").classList.toggle("active", Object.values(favouriteViews).includes(name));
   $("#tracks-page").hidden = name !== "tracks";
   $("#browse-page").hidden = name !== "browse";
-  for (const kind of Object.keys(browseKinds)) $("#show-" + kind).classList.toggle("active", name === "browse" && browseView.kind === kind);
+  const kind = browseView.kind === "decades" ? "years" : browseView.kind;
+  for (const shortcutKind of Object.keys(browseKinds)) {
+    if (shortcutKind !== "decades") $("#show-" + shortcutKind).classList.toggle("active", name === "browse" && shortcutKind === kind);
+  }
   $("#show-overview").classList.toggle("active", name === "overview");
   $("#all-albums").classList.toggle("active", name === "albums" && !state.artist);
-  $("#show-artists").classList.toggle("active", name === "artists");
+  const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(kind);
+  const shortcut = name === "browse" ? $("#show-" + kind) : $("#show-album-guide");
+  $("#show-artists").classList.toggle("active", name === "artists" || (artistRole && shortcut.hidden) || (name === "albums" && Boolean(state.artist)));
+  $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut.hidden);
+  $("#health-page").hidden = name !== "health";
+  $("#health-cleanup-actions").hidden = name !== "health" || !live();
+  $("#search-page").hidden = name !== "search";
+  $("#show-health").classList.toggle("active", name === "health");
   $("#show-tracks").classList.toggle("active", name === "tracks");
-  $("#breadcrumb").textContent = screenBreadcrumb(name);
+  document.body.dataset.screen = name;
+  setBreadcrumb(screenTrail(name));
+  if (typeof renderSectionTabs === "function") renderSectionTabs();
   if (["playlists", "album-favourites"].includes(name) && typeof renderCollections === "function") renderCollections();
   renderFavouriteHub();
   if (name === "overview") loadOverview();
@@ -104,17 +141,15 @@ function showScreen(name) {
 }
 
 function overviewDisconnected() {
-  $("#overview-page").innerHTML = `${intro(TagcastI18n.html("overview.intro.disconnected"))}${serviceStatusPanel()}`;
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.disconnected"));
 }
 
 function overviewLoading() {
-  return `${intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`)}${serviceStatusPanel()}`;
+  return intro(`<span class="spinner"></span>${TagcastI18n.html("overview.intro.loading")}`);
 }
 
 function overviewFailed(error) {
-  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)})) + serviceStatusPanel();
-  renderServiceStatus();
+  $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)}));
 }
 
 async function loadOverview() {
@@ -136,7 +171,7 @@ async function loadOverview() {
 }
 
 function intro(subtitle) {
-  return `<section class="page-intro"><div><div class="eyebrow">${TagcastI18n.html("overview.intro.eyebrow")}</div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
+  return `<section class="page-intro"><div><h1>${TagcastI18n.html("overview.intro.heading")}<span>.</span></h1><p>${subtitle}</p></div></section>`;
 }
 
 function statTile(label, value, note = "") {
@@ -146,16 +181,18 @@ function statTile(label, value, note = "") {
 function renderOverview({account: a, stats: s}) {
   const plan = a.premium ? escapeHtml(`Premium${a.subscription?.frequency ? ` · ${a.subscription.frequency}` : ""}`) : TagcastI18n.html("overview.intro.freeAccount");
   const user = a.username ? escapeHtml(a.username) : TagcastI18n.html("overview.intro.yourAccount");
-  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: a.lastmodified || "—"})}`)
+  $("#overview-page").innerHTML = intro(`${user} <span aria-hidden="true">·</span> ${plan} <span aria-hidden="true">·</span> ${TagcastI18n.html("overview.intro.libraryChanged", {date: overviewRevisionDate(a.lastmodified)})}`)
     + `<div class="kpi-row">${[
-      statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), TagcastI18n.html("overview.count.tracks", {count: Number(s.tracks || 0)})),
+      // Albums count merged disc sets once, as on the Albums page; the note names the discs behind them.
+      statTile(TagcastI18n.html("overview.stats.albums"), fmt(s.albums), Number(s.album_discs) > Number(s.albums)
+        ? TagcastI18n.html("overview.stats.albumDiscs", {discs: Number(s.album_discs), tracks: TagcastI18n.text("overview.count.tracks", {count: Number(s.tracks || 0)})})
+        : TagcastI18n.html("overview.count.tracks", {count: Number(s.tracks || 0)})),
       statTile(TagcastI18n.html("overview.stats.albumArtists"), fmt(s.album_artists), TagcastI18n.html("overview.stats.trackArtists", {count: Number(s.track_artists || 0)})),
       statTile(TagcastI18n.html("overview.stats.playlists"), s.playlists == null ? "—" : fmt(s.playlists), s.playlists == null ? TagcastI18n.html("overview.stats.playlistsPending") : ""),
       statTile(TagcastI18n.html("overview.stats.plays"), fmt(a.plays), TagcastI18n.html("overview.stats.playsNote")),
       statTile(TagcastI18n.html("overview.stats.size"), bytes(s.size)), statTile(TagcastI18n.html("overview.stats.playingTime"), duration(s.length)),
     ].join("")}</div>
-    ${serviceStatusPanel()}<div class="overview-grid">${healthCard(s)}${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
-  renderServiceStatus();
+    <div class="overview-grid">${accountCard(a)}${formatsCard(s)}${uploadsCard(s)}${topCard(s)}</div>`;
 }
 
 // The visible Overview state again, from memory: no request, no change to the data.
@@ -163,7 +200,7 @@ function renderOverviewPage() {
   if (!live()) overviewDisconnected();
   else if (overview.error) overviewFailed(overview.error);
   else if (overview.data) renderOverview(overview.data);
-  else { $("#overview-page").innerHTML = overviewLoading(); renderServiceStatus(); }
+  else $("#overview-page").innerHTML = overviewLoading();
 }
 
 // ---- metadata health: meters that open the matching filter ----------------------
@@ -176,7 +213,7 @@ function healthCard(s) {
     ["artist_image", "overview.health.artistImage", "overview.health.artistImageMissing", "artist_image"],
     ["cover", "overview.health.cover", "overview.health.coverMissing", "cover"],
   ];
-  return `<section class="card"><h2>${TagcastI18n.html("overview.health.heading")}</h2><button class="button small" data-cleanup-open>${TagcastI18n.html("overview.health.cleanup")}</button> <button type="button" class="button small" data-artist-cleanup-open>${TagcastI18n.html("artistCleanup.open")}</button><p class="muted">${TagcastI18n.html("overview.health.intro")}</p>${rows.map(([key, labelKey, missingKey, filter]) => {
+  return `<section class="card"><h2>${TagcastI18n.html("overview.health.heading")}</h2><p class="muted">${TagcastI18n.html("overview.health.intro")}</p>${rows.map(([key, labelKey, missingKey, filter]) => {
     const h = s.health[key] || {missing: 0, total: 0}, done = h.total ? (h.total - h.missing) / h.total : 1, digits = done < 1 && done > 0.995 ? 2 : 1;
     // The meter keeps a machine-readable value; the visible percentage follows the language.
     const pct = (done * 100).toFixed(digits), label = TagcastI18n.html(labelKey);
@@ -242,9 +279,10 @@ function uploadsCard(s) {
   const years = s.uploads;
   if (!years.length) return `<section class="card"><h2>${TagcastI18n.html("overview.uploads.heading")}</h2><p class="muted">${TagcastI18n.html("overview.uploads.empty")}</p></section>`;
   const max = Math.max(1, ...years.map(y => y.tracks)), peak = years.find(y => y.tracks === max);
-  const ticks = [0, max / 2, max].map(v => Math.round(v));
+  // Round axis values (0, 50,000, 100,000…); the bars scale to the top tick, not the peak.
+  const ticks = niceTicks(max), scale = ticks.at(-1);
   return `<section class="card"><h2>${TagcastI18n.html("overview.uploads.heading")}</h2><p class="muted">${TagcastI18n.html("overview.uploads.intro")}</p>
-    <div class="columns-chart"><div class="col-axis">${ticks.reverse().map(t => `<span>${fmt(t)}</span>`).join("")}</div><div class="cols">${years.map(y => `<div class="col" tabindex="0" data-tip="${escapeHtml(y.year)}|${TagcastI18n.html("overview.count.tracks", {count: Number(y.tracks || 0)})}"><span class="col-bar" style="height:${y.tracks ? Math.max(1, y.tracks / max * 100) : 0}%">${y === peak ? `<b>${fmt(y.tracks)}</b>` : ""}</span></div>`).join("")}</div><span></span><div class="col-years">${years.map(y => `<span>${y.year}</span>`).join("")}</div></div>
+    <div class="columns-chart"><div class="col-axis">${ticks.reverse().map(t => `<span>${fmt(t)}</span>`).join("")}</div><div class="cols">${years.map(y => `<div class="col" tabindex="0" data-tip="${escapeHtml(y.year)}|${TagcastI18n.html("overview.count.tracks", {count: Number(y.tracks || 0)})}"><span class="col-bar" style="height:${y.tracks ? Math.max(1, y.tracks / scale * 100) : 0}%">${y === peak ? `<b>${fmt(y.tracks)}</b>` : ""}</span></div>`).join("")}</div><span></span><div class="col-years">${years.map(y => `<span>${y.year}</span>`).join("")}</div></div>
     <details class="table-view"><summary>${TagcastI18n.html("overview.uploads.table")}</summary><table><thead><tr><th>${TagcastI18n.html("overview.uploads.year")}</th><th>${TagcastI18n.html("overview.uploads.tracks")}</th></tr></thead><tbody>${years.map(y => `<tr><td>${y.year}</td><td>${fmt(y.tracks)}</td></tr>`).join("")}</tbody></table></details></section>`;
 }
 
@@ -288,7 +326,7 @@ document.addEventListener("click", event => {
       $("#artists-search").value = ""; $("#artists-filter").value = "no_image"; artistBrowse.page = 0;
       showArtistBrowse(); return;
     }
-    $("#filter").value = health.dataset.health; $("#search").value = ""; state.artist = null; state.page = 0;
+    setAlbumArtistScope(null); $("#filter").value = health.dataset.health; $("#search").value = ""; state.page = 0;
     showScreen("albums"); render(); return;
   }
   const artist = event.target.closest("[data-overview-artist]");
@@ -302,7 +340,7 @@ document.addEventListener("click", event => {
 // A language change redraws the visible Overview and top bar label from memory. Open
 // details stay open; nothing is fetched and the service status timer keeps running.
 TagcastI18n.subscribe(() => {
-  if (SCREEN_BREADCRUMB_OWNED.includes(state.screen)) $("#breadcrumb").textContent = screenBreadcrumb(state.screen);
+  if (SCREEN_BREADCRUMB_OWNED.includes(state.screen)) setBreadcrumb(screenTrail(state.screen));
   if (state.screen !== "overview") return;
   const page = $("#overview-page"), details = () => [...(page.querySelectorAll?.("details") || [])];
   const open = details().map(node => node.open);
