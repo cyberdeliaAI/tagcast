@@ -12,9 +12,7 @@ function resetAlbumSplit() {
 }
 
 function albumSplitCurrent(request) {
-  const view = albumSplitDraft;
-  return request === view.request && view.session === state.connection.playback_session
-    && view.details === state.details && live();
+  return request === albumSplitDraft.request && ownerCurrent(albumSplitDraft) && live();
 }
 
 function albumSplitStatus(message, working = false) {
@@ -32,7 +30,7 @@ async function openAlbumSplit(sourceId = albumView.id) {
   const album = state.details.get(String(sourceId));
   if (!album || !shelfIds(albumView.id).includes(String(sourceId))) return;
   const view = albumSplitDraft, request = ++view.request;
-  Object.assign(view, {session: state.connection.playback_session, details: state.details,
+  Object.assign(view, {...libraryOwner(),
     albumId: albumView.id, selection: null, review: null, chosen: new Set(), target: null, reading: false,
     focus: $("#album-split").open ? view.focus : document.activeElement, scroll: window.scrollY || 0});
   $("#album-split-content").innerHTML = "";
@@ -195,3 +193,6 @@ $("#album-split").addEventListener("click", event => {
   const open = event.target.closest("#album-split-open");
   if (open) { $("#album-split").close(); openAlbum(open.dataset.target); }
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {resetAlbumSplit});

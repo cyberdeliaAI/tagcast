@@ -27,3 +27,6 @@ document.addEventListener("keydown", event => {
   event.preventDefault?.(); event.stopPropagation?.();
   setPageMenu(open, false, true);
 }, true);
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {closePageMenus});

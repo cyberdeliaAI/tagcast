@@ -17,7 +17,7 @@ function resetPlaylistOrder(restoreFocus = false) {
 
 function playlistOrderCurrent(draft = playlistOrder.draft) {
   return draft && playlistOrder.draft === draft && draft.generation === playlistOrder.generation
-    && draft.details === state.details && draft.session === state.connection.playback_session
+    && ownerCurrent(draft)
     && live() && !state.loading && state.screen === "playlists"
     && collectionsView.playlist === draft.id && $("#playlist-order").open;
 }
@@ -34,7 +34,7 @@ function openPlaylistOrder() {
   playlistOrder.generation += 1; playlistOrder.focus = document.activeElement;
   const draft = {id: data.id, name: data.name, before_token: data.before_token,
     before: data.before.slice(), order: data.before.map((_, i) => i), rows: new Map(),
-    details: state.details, session: state.connection.playback_session, generation: playlistOrder.generation,
+    ...libraryOwner(), generation: playlistOrder.generation,
     offset: Math.min(collectionsView.offset, Math.floor((data.before.length - 1) / 100) * 100),
     query: "", matches: null, request: 0, loading: false, busy: false, sent: false, error: "", message: "", move: null};
   playlistOrder.draft = draft;
@@ -262,3 +262,6 @@ document.addEventListener("drop", event => {
 document.addEventListener("dragend", () => { playlistOrder.drag = null; clearPlaylistOrderDrop(); });
 $("#playlist-order").addEventListener("cancel", event => { event.preventDefault(); closePlaylistOrder(); });
 $("#playlist-order").addEventListener("close", () => { if (!$("#playlist-order").open && playlistOrder.draft) resetPlaylistOrder(); });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {resetPlaylistOrder});

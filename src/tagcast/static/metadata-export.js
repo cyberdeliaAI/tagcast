@@ -77,7 +77,7 @@ async function prepareMetadataExport(format) {
   const view = metadataExportView;
   if (!live() || state.loading || !state.connection.playback_session || view.busy || !["json", "csv"].includes(format)) return;
   clearTimeout(view.timer);
-  Object.assign(view, {details: state.details, session: state.connection.playback_session,
+  Object.assign(view, {...libraryOwner(),
     job: null, error: "", busy: true, request: view.request + 1});
   const request = view.request;
   renderMetadataExport();
@@ -149,3 +149,6 @@ document.addEventListener("change", event => {
 TagcastI18n.subscribe(() => {
   if (state.screen === "settings" && document.querySelector("#metadata-export-actions")) renderMetadataExport();
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {metadataExportPanel, metadataExportView, renderMetadataExport, resumeMetadataExport, syncMetadataExport});

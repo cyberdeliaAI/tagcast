@@ -20,7 +20,7 @@ function artistStatsText() {
 async function loadArtistAppearances(entry, ids) {
   entry.loading = true;
   const current = () => artistAppearances === entry
-    && entry.albums === state.albums && entry.details === state.details && entry.session === state.connection.playback_session;
+    && entry.albums === state.albums && ownerCurrent(entry);
   try {
     const matches = new Set();
     for (let offset = 0; offset < ids.length; offset += 100) {

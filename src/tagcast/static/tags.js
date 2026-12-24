@@ -14,8 +14,7 @@ function resetTags() {
 }
 
 function tagCurrent(request) {
-  return request === tagDraft.request && tagDraft.details === state.details
-    && tagDraft.session === state.connection.playback_session && live();
+  return request === tagDraft.request && ownerCurrent(tagDraft) && live();
 }
 
 function tagLinks(tags) {
@@ -40,7 +39,7 @@ function trackTagControls(album, track) {
 function beginTagDialog(action, origin = null) {
   const view = tagDraft;
   view.request += 1; view.listRequest += 1; clearTimeout(tagSearchTimer);
-  Object.assign(view, {details: state.details, session: state.connection.playback_session, action,
+  Object.assign(view, {...libraryOwner(), action,
     target: null, selection: null, origin, tag: null, body: null, rows: [], changes: new Map(), query: "", offset: 0, total: 0, restore: true});
   if (!$("#tag-dialog").open) {
     view.focus = document.activeElement; view.scroll = window.scrollY || 0;

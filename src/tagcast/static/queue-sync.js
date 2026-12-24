@@ -111,8 +111,7 @@ function queueSyncRowsMatch(rows, ids, insert, nextCount) {
 
 function queueSyncMetadataCurrent(view) {
   const restored = queueSync.restored;
-  return restored?.details === state.details && restored.session === state.connection.playback_session
-    && restored.snapshot === view.library_snapshot;
+  return ownerCurrent(restored) && restored.snapshot === view.library_snapshot;
 }
 
 async function restoreQueue(view, resume = false, metadataOnly = false) {

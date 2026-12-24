@@ -106,8 +106,7 @@ async function removePausedImport(saved) {
 }
 
 function csvImportCurrent(request = csvImport.request) {
-  return request === csvImport.request && csvImport.details === state.details
-    && csvImport.session === state.connection.playback_session && live() && $("#playlist-import").open;
+  return request === csvImport.request && ownerCurrent(csvImport) && live() && $("#playlist-import").open;
 }
 
 function renderCsvDiscard() {
@@ -521,3 +520,6 @@ $("#playlist-import").addEventListener("close", () => {
   if (data && live() && session === state.connection.playback_session) api("/api/playlist-import/discard", {id: data.id, session}).catch(() => {});
   if (created && live() && session === state.connection.playback_session) showCollections("playlists", created);
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {csvImportCurrent, openPausedImports, openPlaylistImport, openPlaylistUrlImport, requestClosePlaylistImport, resetPlaylistImport});

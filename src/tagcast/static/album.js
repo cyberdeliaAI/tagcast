@@ -248,19 +248,20 @@ async function openAlbum(id, found = "", discoveryArtist = null) {
   albumView.discoveryArtist = state.screen === "albums" && discoveryArtist === state.artist ? discoveryArtist : null;
   if (albumView.id !== ids[0]) albumView.trash = null;
   albumView.id = ids[0]; albumView.found = String(found); albumView.failure = null;
-  const request = ++albumView.request, details = state.details;
+  const request = ++albumView.request;
+  const current = stillCurrent(albumView, {when: () => state.screen === "album"});
   albumView.loading = true;
   showScreen("album");
   window.scrollTo?.({top: 0});
   $("#album-page").innerHTML = `<p class="empty" role="status"><span class="spinner"></span>${TagcastI18n.html("album.loading")}</p>`;
   try {
     const albums = await albumDetails(ids);
-    if (request !== albumView.request || details !== state.details || state.screen !== "album") return;
+    if (!current()) return;
     if (albums.length !== ids.length) throw viewFailure("errors.album.missing");
     albumView.loading = false;
     renderAlbumView();
   } catch (error) {
-    if (request !== albumView.request || details !== state.details || state.screen !== "album") return;
+    if (!current()) return;
     if (error.status === 401) { state.connection.connected = false; updateChrome(); }
     albumView.failure = {error, id: String(id), request};
     renderAlbumFailure();

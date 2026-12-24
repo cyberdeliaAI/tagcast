@@ -56,8 +56,8 @@ async function restoreQueueMemory() {
   queueMemory.attempted = session;
   const saved = readQueueMemory(profile); if (!saved) return;
   queueMemory.pending = details;
-  const current = () => queueMemoryOwner() && profile === queueMemory.profile && session === queueMemory.session
-    && details === state.details && details === queueMemory.pending && epoch === player.epoch && !player.queue.length;
+  const current = stillCurrent(null, {when: () => queueMemoryOwner() && profile === queueMemory.profile
+    && session === queueMemory.session && details === queueMemory.pending && epoch === player.epoch && !player.queue.length});
   const restored = [];
   try {
     for (let offset = 0; offset < saved.entries.length; offset += 1000) {

@@ -150,7 +150,7 @@ function localBrowse() {
 }
 
 async function loadBrowse() {
-  const request = ++browseView.request, details = state.details;
+  const request = ++browseView.request, details = state.details, current = stillCurrent(browseView);
   browseView.query = $("#browse-search").value.trim();
   browseView.moreLoading = false; browseView.moreError = null;
   browseView.details = details; browseView.error = ""; browseView.rows = []; browseView.albumIds = new Set(); browseView.total = 0; browseView.loaded = false;
@@ -172,7 +172,7 @@ async function loadBrowse() {
           offset: String(continuousBrowseEnabled() ? 0 : browseView.page * browseView.pageSize), limit: String(continuousBrowseEnabled() ? browseContinuous().batch : browseView.pageSize), sort: browseView.key === null ? browseView.sort : "az"});
         if (browseView.key !== null) params.set("key", browseView.key);
         const data = await api(`/api/browse?${params}`);
-        if (request !== browseView.request || details !== state.details) return;
+        if (!current()) return;
         browseView.rows = data.groups || [];
         browseView.albumIds = new Set(data.album_ids || []);
         if (!data.group) { browseView.total = data.total || 0; browseView.page = Math.floor((data.offset || 0) / browseView.pageSize); }
@@ -184,13 +184,13 @@ async function loadBrowse() {
       const target = browseContinuous().pendingCount || browseContinuous().batch;
       while (browseView.rows.length < target && browseView.rows.length < browseView.total) {
         const rows = await fetchBrowseMore();
-        if (request !== browseView.request || details !== state.details) return;
+        if (!current()) return;
         browseView.rows.push(...rows);
       }
     }
     browseView.membershipQuery = browseView.query; browseView.loaded = true;
   } catch (error) {
-    if (request !== browseView.request || details !== state.details) return;
+    if (!current()) return;
     // An Error, shown through TagcastI18n.errorText() so a language change can show it again.
     browseView.error = error.status === 404 ? viewFailure("errors.nav.browse_outdated") : error;
     if (error.status === 401) { state.connection.connected = false; updateChrome(); }
@@ -215,9 +215,9 @@ async function fetchBrowseMore() {
 async function loadMoreBrowseGroups() {
   if (!continuousBrowseEnabled() || browseAlbumGroup() || browseView.moreLoading
     || !browseView.loaded || browseView.loading || !live()) return;
-  const request = browseView.request, details = state.details, controller = browseContinuous();
-  const current = () => request === browseView.request && details === state.details
-    && state.screen === "browse" && controller === browseContinuous() && continuousBrowseEnabled();
+  const controller = browseContinuous();
+  const current = stillCurrent(browseView, {when: () => state.screen === "browse" && controller === browseContinuous()
+    && continuousBrowseEnabled()});
   browseView.moreLoading = true; browseView.moreError = null;
   controller.auto = false;
   controller.message = `<span role="status">${TagcastI18n.html("common.loading")}</span>`;

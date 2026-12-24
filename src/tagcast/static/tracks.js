@@ -132,11 +132,11 @@ function renderTrackResultActions() {
 async function playTrackResults(shuffle) {
   if (!trackResultsReady()) return;
   if (!localPlaybackAllowed()) return toast(TagcastI18n.text("player.queue.useDevices"));
-  const results = trackSearch.results, session = state.connection.playback_session;
+  const results = trackSearch.results;
   cancelRandomPlay();
   const epoch = ++player.epoch;
-  const current = () => epoch === player.epoch && session === state.connection.playback_session
-    && results === trackSearch.results && trackResultsReady() && localPlaybackAllowed();
+  const current = stillCurrent(null, {when: () => epoch === player.epoch && results === trackSearch.results
+    && trackResultsReady() && localPlaybackAllowed()});
   try {
     const entries = await selectedQueueTracks(results.map(t => t.id), current);
     if (!current()) return;
@@ -162,10 +162,10 @@ function showTracks(page = trackSearch.page) {
 async function playFoundTrack(trackId, albumId) {
   if (!live()) return;
   if (player.queue[player.index]?.id === trackId) { if (audioRecoveryPaused()) playSystemPlayback(); else pauseSystemPlayback(); return; }
-  const details = state.details, epoch = player.epoch;
+  const epoch = player.epoch, current = stillCurrent(null, {when: () => epoch === player.epoch});
   try {
     await albumDetails(shelfIds(albumId));
-    if (details !== state.details || epoch !== player.epoch || !live()) return;
+    if (!current()) return;
     const album = playableAlbum(albumId);
     if (!album?.tracks.some(t => String(t.id) === trackId)) throw viewFailure("errors.album.track_moved");
     playTracks(album, trackId);

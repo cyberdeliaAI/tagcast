@@ -241,3 +241,6 @@ const uploadCheck = (() => {
   });
   return {render, reset, run};
 })();
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {uploadCheck});

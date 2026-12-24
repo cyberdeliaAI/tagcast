@@ -78,11 +78,9 @@ const uploadComparison = (() => {
     if (!musicUploadsReady() || v.busy || !v.data?.job || musicUploadsActive() || saving || checking) return;
     const match = pageMatches(v.data).find(m => m.index === index);
     if (match?.outcome !== "both") return;
-    const old = match.candidates[0], details = state.details;
-    const request = ++v.request;
+    const old = match.candidates[0], request = ++v.request;
     v.busy = true; v.error = ""; renderMusicUploads();
-    const current = () => v.request === request && session === state.connection.playback_session
-      && musicUploadsReady() && details === state.details && !saving && !checking;
+    const current = stillCurrent(v, {when: () => musicUploadsReady() && !saving && !checking});
     try {
       const review = await api("/api/uploads/review-copies", {session, album: old.album_id, track: old.id});
       if (!current() || state.screen !== "uploads") return;
@@ -112,3 +110,6 @@ const uploadComparison = (() => {
   });
   return {detail, controls};
 })();
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {uploadComparison});

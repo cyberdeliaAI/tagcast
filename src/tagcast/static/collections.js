@@ -57,8 +57,7 @@ async function toggleAlbumFavourite(ids) {
   if (!ids.length || !ids.every(id => state.details.has(id))) return;
   const before = ids.map(id => state.albumFavourites.has(id)), favourite = !before.every(Boolean);
   const focused = document.activeElement?.getAttribute?.("data-album-favourite") === ids.join(",");
-  const details = state.details, session = state.connection.playback_session;
-  const current = () => details === state.details && session === state.connection.playback_session && live();
+  const {details, session} = libraryOwner(), current = stillCurrent();
   // Status texts are kept as functions, so a later repaint shows them in the current language.
   const update = {ids, value: favourite, details, session, pending: true, error: false, status: () => TagcastI18n.text("playlists.albumFavourite.saving")};
   collectionsView.rating = null; collectionsView.favourite = update; collectionsView.busy = true; renderAlbumView();
@@ -86,10 +85,9 @@ async function rateAlbum(ids, rating) {
   if (document.querySelector("dialog[open]")) { toast(TagcastI18n.text("playlists.album.closeReview")); return; }
   const discs = ids.map(id => state.details.get(id));
   if (!discs.every(Boolean)) return;
-  const before = discs.map(d => d.rating || 0), details = state.details, session = state.connection.playback_session;
+  const before = discs.map(d => d.rating || 0), {details, session} = libraryOwner(), current = stillCurrent();
   const stars = `[data-album-rating="${ids.join(",")}"]`, returnFocus = holdControlFocus(`${stars}[data-value="${rating}"]`, stars);
   const update = {ids, value: rating, details, session, pending: true, status: () => TagcastI18n.text("playlists.albumRating.saving"), error: false};
-  const current = () => details === state.details && session === state.connection.playback_session && live();
   collectionsView.favourite = null; collectionsView.rating = update;
   collectionsView.busy = true;
   renderAlbumView();
@@ -124,12 +122,10 @@ async function rateAlbum(ids, rating) {
 
 async function openAlbumPlaylist(id, cardTrigger = null) {
   if (!live() || state.loading || collectionsView.busy || document.querySelector("dialog[open]")) return;
-  const details = state.details, session = state.connection.playback_session, screen = state.screen;
+  const screen = state.screen, route = location.hash;
   const request = ++playlistDraft.request;
-  const route = location.hash;
-  const current = () => request === playlistDraft.request && details === state.details
-    && session === state.connection.playback_session && live() && !state.loading && state.screen === screen
-    && (cardTrigger ? cardTrigger.isConnected && location.hash === route : screen === "album" && albumView.id === id);
+  const current = stillCurrent(playlistDraft, {idle: true, when: () => state.screen === screen
+    && (cardTrigger ? cardTrigger.isConnected && location.hash === route : screen === "album" && albumView.id === id)});
   try {
     const ids = shelfIds(id), discs = await albumDetails(ids);
     if (!current() || document.querySelector("dialog[open]")) return;
@@ -150,8 +146,7 @@ async function selectedQueueTracks(ids, current, context = {}) {
 
 async function openTrackPlaylist(albumId, trackId) {
   if (!live() || state.loading || collectionsView.busy || document.querySelector("dialog[open]")) return;
-  const request = ++playlistDraft.request, details = state.details, session = state.connection.playback_session;
-  const current = () => request === playlistDraft.request && details === state.details && session === state.connection.playback_session && live();
+  const request = ++playlistDraft.request, current = stillCurrent(playlistDraft);
   try {
     const rows = await selectedQueueTracks([Number(trackId)], current);
     if (!current()) return;
@@ -221,18 +216,18 @@ async function renderCollections() {
     if (renderAlbumFavourites(page) && typeof syncHistory === "function") syncHistory();
     return;
   }
-  const request = ++collectionsView.request, details = state.details;
+  const request = ++collectionsView.request, current = stillCurrent(collectionsView);
   collectionsView.loading = true;
   if (!collectionsView.data) page.innerHTML = playlistsLoading();
   try {
     const data = await api(`/api/playlists?${collectionsView.playlist ? `id=${encodeURIComponent(collectionsView.playlist)}${collectionsView.query ? `&q=${encodeURIComponent(collectionsView.query)}` : ""}` : `q=${encodeURIComponent(collectionsView.query)}&browse=1`}&offset=${collectionsView.offset}`);
-    if (request !== collectionsView.request || details !== state.details || state.screen !== "playlists") return;
+    if (!current() || state.screen !== "playlists") return;
     collectionsView.data = data; collectionsView.error = null;
     if (Object.hasOwn(data, "playlists_count")) updatePlaylistCount(data.playlists_count);
     renderPlaylistPage(data);
     markPlaying();
     if (typeof syncHistory === "function") syncHistory();
-  } catch (error) { if (request === collectionsView.request && details === state.details) { collectionsView.error = error; page.innerHTML = collectionsError(error); } }
+  } catch (error) { if (current()) { collectionsView.error = error; page.innerHTML = collectionsError(error); } }
   finally {
     if (request === collectionsView.request) {
       collectionsView.loading = false;
@@ -284,22 +279,22 @@ TagcastI18n.subscribe(repaintCollections);
 async function openPlaylistSave(tracks = [], edit = null, destination = null, revised = null) {
   if (!live() || collectionsView.busy) return;
   if (typeof invalidatePlaylistFolder === "function") invalidatePlaylistFolder();
-  const request = ++playlistDraft.request, details = state.details, session = state.connection.playback_session;
-  playlistDraft.details = details; playlistDraft.session = session; playlistDraft.body = null; playlistDraft.selected = edit;
+  const request = ++playlistDraft.request, current = stillCurrent(playlistDraft, {when: () => $("#playlist-dialog").open});
+  Object.assign(playlistDraft, libraryOwner()); playlistDraft.body = null; playlistDraft.selected = edit;
   const unique = [...new Map(tracks.map(t => [String(t.id), t])).values()];
   $("#playlist-dialog-title").textContent = TagcastI18n.text(edit ? "playlists.save.titleEdit" : "playlists.save.titleAdd");
   $("#playlist-dialog-content").innerHTML = `<p>${TagcastI18n.html("playlists.save.loading")}</p>`;
   $("#playlist-dialog").showModal();
   try {
     const choices = edit ? {playlists: []} : destination ? {playlists: [await api(`/api/playlists?id=${encodeURIComponent(destination)}`)]} : await api("/api/playlists");
-    if (request !== playlistDraft.request || details !== state.details || session !== state.connection.playback_session || !$("#playlist-dialog").open) return;
+    if (!current()) return;
     playlistDraft.tracks = unique;
     playlistDraft.choices = choices.playlists;
     const repeated = unique.length !== tracks.length;
     const summary = edit ? `${TagcastI18n.html("playlists.save.positions", {count: Number(edit.stored_total ?? edit.total ?? tracks.length)})} · ${TagcastI18n.html("playlists.save.editTracks", {count: unique.length})}`
       : TagcastI18n.html(repeated ? "playlists.save.summaryRepeated" : "playlists.save.summary", {count: unique.length});
     $("#playlist-dialog-content").innerHTML = `<form id="playlist-form">${edit ? "" : `<label>${TagcastI18n.html("playlists.save.destination")} <select name="destination"><option value="new">${TagcastI18n.html("playlists.save.newPrivate")}</option>${choices.playlists.map(p => `<option value="${p.id}" ${destination === p.id ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}</select></label><div class="clearable-field"><label for="playlist-destination-query">${TagcastI18n.html("playlists.save.findLabel")}</label>${clearableSearchInput("playlist-destination-query", 'name="playlist_query" maxlength="200"')}</div><button type="button" class="button small" data-playlist-find>${TagcastI18n.html("playlists.save.find")}</button>`}<label>${TagcastI18n.html("playlists.save.name")} <input name="name" maxlength="200" value="${escapeHtml(revised?.name ?? edit?.name ?? "")}"></label><label>${TagcastI18n.html("playlists.save.description")} <textarea name="description" maxlength="2000">${escapeHtml(revised?.description ?? edit?.description ?? "")}</textarea></label><p>${summary}</p><div class="playlist-review-tracks">${unique.map((t, i) => `<label class="checkline"><input type="checkbox" name="track" value="${t.id}" ${!revised || revised.selected.includes(String(t.id)) ? "checked" : ""}> ${i + 1}. ${escapeHtml(t.title)} · ${escapeHtml(t.artist)}</label>`).join("")}</div><div class="dialog-footer"><button type="button" class="button" data-close="playlist-dialog">${TagcastI18n.html("common.cancel")}</button><button class="button primary">${TagcastI18n.html("playlists.save.prepare")}</button></div></form>`;
-  } catch (error) { if (request === playlistDraft.request && details === state.details && session === state.connection.playback_session) $("#playlist-dialog-content").innerHTML = collectionsError(error); }
+  } catch (error) { if (current()) $("#playlist-dialog-content").innerHTML = collectionsError(error); }
 }
 
 function playlistRemoveButton(data, track) {
@@ -315,7 +310,7 @@ function openPlaylistTrackRemove(position) {
   if (!track || !Number.isInteger(position) || Number(data.before?.[position]) !== Number(track.id)) return;
   if (typeof invalidatePlaylistFolder === "function") invalidatePlaylistFolder();
   playlistDraft.request += 1;
-  Object.assign(playlistDraft, {details: state.details, session: state.connection.playback_session, selected: null,
+  Object.assign(playlistDraft, {...libraryOwner(), selected: null,
     body: {action: "remove-track", playlist: data.id, position, track: Number(track.id), approved: true,
       before_token: data.before_token, before_name: data.name, session: state.connection.playback_session}});
   $("#playlist-dialog-title").textContent = TagcastI18n.text("playlists.remove.title");
@@ -327,17 +322,18 @@ function openPlaylistTrackRemove(position) {
 async function openPlaylistDelete(id) {
   if (!live() || collectionsView.busy || document.querySelector("dialog[open]")) return;
   if (typeof invalidatePlaylistFolder === "function") invalidatePlaylistFolder();
-  const request = ++playlistDraft.request, details = state.details, session = state.connection.playback_session;
-  Object.assign(playlistDraft, {details, session, body: null, selected: null});
+  playlistDraft.request += 1;
+  const current = stillCurrent(playlistDraft, {when: () => $("#playlist-dialog").open});
+  Object.assign(playlistDraft, libraryOwner(), {body: null, selected: null});
   $("#playlist-dialog-title").textContent = TagcastI18n.text("playlists.delete.title");
   $("#playlist-dialog-content").innerHTML = `<p>${TagcastI18n.html("playlists.delete.loading")}</p>`;
   $("#playlist-dialog").showModal();
   try {
     const data = await api(`/api/playlists?id=${encodeURIComponent(id)}`);
-    if (request !== playlistDraft.request || details !== state.details || session !== state.connection.playback_session || !$("#playlist-dialog").open) return;
+    if (!current()) return;
     playlistDraft.body = {action: "delete", playlist: data.id, ...(data.before_token ? {before_token: data.before_token} : {before: data.before}), before_name: data.name, confirm_delete: true};
     $("#playlist-dialog-content").innerHTML = `<h3>${escapeHtml(data.name)}</h3><p>${TagcastI18n.html("playlists.delete.count", {count: data.total})}</p><div class="warn-box">${TagcastI18n.html("playlists.delete.warning")}</div><div class="dialog-footer"><button class="button" data-close="playlist-dialog">${TagcastI18n.html("playlists.delete.keep")}</button><button class="button danger primary" data-playlist-save>${TagcastI18n.html("playlists.delete.title")}</button></div>`;
-  } catch (error) { if (request === playlistDraft.request && details === state.details) $("#playlist-dialog-content").innerHTML = collectionsError(error); }
+  } catch (error) { if (current()) $("#playlist-dialog-content").innerHTML = collectionsError(error); }
 }
 
 async function reviewPlaylist(form) {
@@ -368,7 +364,7 @@ async function reviewPlaylist(form) {
     const labels = {name: "playlists.save.name", description: "playlists.save.description"}, empty = TagcastI18n.html("playlists.review.empty");
     textReview = `<h3>${escapeHtml(edit.name)}</h3><p>${TagcastI18n.html("playlists.review.details")}</p>${Object.entries(fields).map(([key, value]) => `<div class="playlist-text-change"><strong>${TagcastI18n.html(labels[key])}</strong><div class="playlist-text-before"><span class="muted">${TagcastI18n.html("playlists.review.before")}</span><p>${edit[key] ? escapeHtml(edit[key]) : empty}</p></div><div><span class="muted">${TagcastI18n.html("playlists.review.after")}</span><p>${value ? escapeHtml(value) : empty}</p></div></div>`).join("")}`;
   }
-  if (request !== playlistDraft.request || playlistDraft.details !== state.details || playlistDraft.session !== state.connection.playback_session) { toast(TagcastI18n.text("playlists.review.changed")); return; }
+  if (request !== playlistDraft.request || !ownerCurrent(playlistDraft)) { toast(TagcastI18n.text("playlists.review.changed")); return; }
   playlistDraft.formValues = {name: form.elements.name.value, description: form.elements.description.value,
     selected: [...selected], destination};
   playlistDraft.body = body;
@@ -379,8 +375,8 @@ async function reviewPlaylist(form) {
 
 async function savePlaylistDraft() {
   if (!playlistDraft.body || collectionsView.busy || !$("#playlist-dialog").open) return;
-  const body = playlistDraft.body, details = playlistDraft.details, session = playlistDraft.session, request = playlistDraft.request;
-  const current = () => request === playlistDraft.request && details === state.details && session === state.connection.playback_session;
+  const body = playlistDraft.body, request = playlistDraft.request, {details, session, mode} = playlistDraft;
+  const current = () => request === playlistDraft.request && ownerCurrent({details, session, mode});
   if (!current()) { toast(TagcastI18n.text("playlists.save.connectionChanged")); return; }
   const saveButton = $("[data-playlist-save]");
   collectionsView.busy = true; saveButton.disabled = true;
@@ -462,7 +458,7 @@ document.addEventListener("click", async event => {
   if (target.closest("[data-playlist-revise]")) openPlaylistSave(playlistDraft.tracks, playlistDraft.selected, playlistDraft.formValues?.destination === "new" ? null : playlistDraft.formValues?.destination, playlistDraft.formValues);
   const play = target.closest("[data-playlist-play], [data-playlist-shuffle], [data-playlist-position], [data-playlist-edit]");
   if (play && collectionsView.data) {
-    const data = collectionsView.data, details = state.details, session = state.connection.playback_session;
+    const data = collectionsView.data;
     const edit = play.hasAttribute("data-playlist-edit"), shuffle = play.hasAttribute("data-playlist-shuffle");
     if (!live() || state.loading || data.is_folder) return;
     if (!edit) {
@@ -470,8 +466,7 @@ document.addEventListener("click", async event => {
       cancelRandomPlay(); player.epoch += 1;
     }
     const epoch = player.epoch;
-    const current = () => details === state.details && session === state.connection.playback_session
-      && epoch === player.epoch && live() && !state.loading;
+    const current = stillCurrent(null, {idle: true, when: () => epoch === player.epoch});
     try {
       const rows = await selectedQueueTracks(data.tracks, current);
       if (!current()) return;

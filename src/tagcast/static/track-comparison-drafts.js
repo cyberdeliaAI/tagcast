@@ -82,13 +82,13 @@ async function openComparisonDraftEditor() {
   const patches = comparisonDraftPatches();
   if (!Object.keys(patches).length) return;
   const originals = structuredClone(comparisonDraft.originals), snapshot = comparisonDraft.snapshot;
-  const details = state.details, session = state.connection.playback_session;
+  const current = stillCurrent();
   comparisonDraft.transferring = true;
   $("#track-comparison").close();
   try {
     await openEditor(originals.map(a => String(a.id)), {onlineSuggestions: false});
     if (!$("#editor").open || !editing) return;
-    if (details !== state.details || session !== state.connection.playback_session
+    if (!current()
         || snapshot !== comparisonDraftSnapshot(editing.originals)
         || snapshot !== comparisonDraftSnapshot(originals.map(a => state.details.get(String(a.id)) || {}))) {
       $("#editor").close(); toast(comparisonDraftText("replaced")); return;

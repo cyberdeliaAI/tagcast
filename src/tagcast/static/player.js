@@ -111,8 +111,7 @@ function beginPlaybackWatch(active = false) {
 }
 
 function playbackWatchCurrent(watch) {
-  return watch && playReporting.enabled && playbackLibraryReady() && watch.details === state.details
-    && watch.session === state.connection.playback_session;
+  return watch && playReporting.enabled && playbackLibraryReady() && ownerCurrent(watch);
 }
 
 function samplePlayback() {
@@ -333,7 +332,7 @@ function startListeningQueue(entries, shuffle = false, radioBatches = null) {
   if (shuffle) shuffleQueueEntries(entries);
   player.shuffle = shuffle;
   player.queue = entries;
-  player.radio = radioBatches && {queue: entries, details: state.details, session: state.connection.playback_session, batches: radioBatches};
+  player.radio = radioBatches && {queue: entries, ...libraryOwner(), batches: radioBatches};
   player.index = 0;
   playCurrent();
 }
@@ -433,19 +432,20 @@ async function playRandomAlbum(albums) {
   const choices = alternatives.length ? alternatives : eligible;
   if (!choices.length) return;
   const selected = choices[Math.floor(Math.random() * choices.length)];
-  const ids = shelfIds(selected.id), details = state.details;
+  const ids = shelfIds(selected.id);
   const request = ++player.randomRequest, epoch = ++player.epoch;
+  const current = stillCurrent(null, {when: () => request === player.randomRequest && epoch === player.epoch});
   player.randomLoading = true; updateRandomControls();
   try {
     const discs = await albumDetails(ids);
-    if (request !== player.randomRequest || epoch !== player.epoch || details !== state.details || !live()) return;
+    if (!current()) return;
     if (discs.length !== ids.length || !state.albums.some(a => String(a.id) === String(selected.id))) throw playbackFailure("errors.player.album_unavailable");
     const album = joinDiscs(discs);
     if (!album.tracks.length) throw playbackFailure("errors.player.album_empty");
     playTracks(album, undefined, false, {random: true});
     toast(TagcastI18n.text("player.random.playing", {album: album.name, artist: album.artist}));
   } catch (error) {
-    if (request === player.randomRequest && details === state.details) toast(TagcastI18n.text("player.random.failed", {error: TagcastI18n.errorText(error)}));
+    if (current()) toast(TagcastI18n.text("player.random.failed", {error: TagcastI18n.errorText(error)}));
   } finally {
     if (request === player.randomRequest) { player.randomLoading = false; updateRandomControls(); }
   }
@@ -775,19 +775,19 @@ function appendToQueue(album, trackId = null, next = false) {
 
 function addToQueue(albumId, trackId = null, next = false) {
   if (!live() || state.loading) return Promise.resolve();
-  const generation = queueGeneration(), details = state.details;
+  const generation = queueGeneration(), current = stillCurrent(null, {when: () => generation === queueGeneration()});
   // Preserve click order even when different album details finish loading out of order.
   const task = player.pending.then(async () => {
-    if (generation !== queueGeneration() || details !== state.details || !live()) return;
+    if (!current()) return;
     try {
       if (!state.albums.some(a => String(a.id) === String(albumId))) throw TagcastI18n.failure("queue.album_missing");
       await albumDetails(shelfIds(albumId));
-      if (generation !== queueGeneration() || details !== state.details || !live()) return;
+      if (!current()) return;
       const album = playableAlbum(albumId);
       if (!album) throw TagcastI18n.failure("queue.album_unloaded");
       appendToQueue(album, trackId, next);
     } catch (error) {
-      if (generation === queueGeneration() && details === state.details) toast(TagcastI18n.text("player.queue.addFailed", {error: TagcastI18n.errorText(error)}));
+      if (current()) toast(TagcastI18n.text("player.queue.addFailed", {error: TagcastI18n.errorText(error)}));
     }
   });
   player.pending = task;
@@ -809,17 +809,17 @@ async function playCardAlbum(id) {
   if (!live() || state.loading || !state.albums.some(a => String(a.id) === String(id))) return;
   if (typeof localPlaybackAllowed === "function" && !localPlaybackAllowed()) { toast(TagcastI18n.text("player.queue.useDevices")); return; }
   cancelRandomPlay();
-  const details = state.details, epoch = ++player.epoch, ids = shelfIds(id);
+  const epoch = ++player.epoch, ids = shelfIds(id), current = stillCurrent(null, {when: () => epoch === player.epoch});
   try {
     const discs = await albumDetails(ids);
-    if (epoch !== player.epoch || details !== state.details || !live()) return;
+    if (!current()) return;
     if (discs.length !== ids.length || !state.albums.some(a => String(a.id) === String(id))) throw playbackFailure("errors.player.album_unavailable");
     const album = joinDiscs(discs);
     if (!album.tracks.length) throw playbackFailure("errors.player.album_empty");
     playTracks(album);
     return true;
   } catch (error) {
-    if (epoch === player.epoch && details === state.details) toast(TagcastI18n.text("player.album.playFailed", {error: TagcastI18n.errorText(error)}));
+    if (current()) toast(TagcastI18n.text("player.album.playFailed", {error: TagcastI18n.errorText(error)}));
   }
 }
 
@@ -979,12 +979,11 @@ function step(delta) {
 function clearQueueWithUndo() {
   if (!player.queue.length || !localPlaybackAllowed()) return;
   const queue = player.queue.slice(), index = player.index, position = playerTrackPosition();
-  const playing = !audio.paused, pending = player.resumePending, details = state.details;
-  const session = state.connection.playback_session;
+  const playing = !audio.paused, pending = player.resumePending, current = stillCurrent(null, {idle: true});
   stopPlayer();
   const epoch = player.epoch, emptyQueue = player.queue;
   toast(TagcastI18n.text("player.queue.cleared"), () => {
-    if (!live() || state.loading || session !== state.connection.playback_session || details !== state.details
+    if (!current() || !live()
         || epoch !== player.epoch || emptyQueue !== player.queue || player.queue.length || !localPlaybackAllowed()) return;
     player.queue = queue;
     player.epoch += 1;

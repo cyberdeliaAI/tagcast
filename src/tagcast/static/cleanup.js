@@ -42,11 +42,11 @@ async function openCleanup() {
 }
 
 async function fetchCleanup() {
-  const request = ++cleanupView.request, details = state.details;
+  const request = ++cleanupView.request, details = state.details, current = stillCurrent(cleanupView);
   clearTimeout(cleanupView.timer);
   try {
     const data = await api(`/api/cleanup?offset=${cleanupView.offset}&limit=25`);
-    if (request !== cleanupView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     const changed = data.id !== cleanupView.data?.id;
     cleanupView.data = data;
     if (!cleanupView.category) cleanupView.category = data.category || "genres";
@@ -154,11 +154,12 @@ const repaintCleanup = () => keepFocusWhile($("#cleanup"), renderCleanup);
 async function fetchGenreLabels() {
   if (!live() || cleanupView.category !== "genre-labels") return;
   const request = ++cleanupView.labelRequest, details = state.details;
+  const current = stillCurrent(null, {when: () => request === cleanupView.labelRequest && cleanupView.category === "genre-labels"});
   cleanupView.labelsBusy = true;
   repaintCleanup();
   try {
     const data = await api(`/api/cleanup/labels?q=${encodeURIComponent(cleanupView.labelQuery)}&offset=${cleanupView.labelOffset}&limit=50`);
-    if (request !== cleanupView.labelRequest || details !== state.details || cleanupView.category !== "genre-labels" || !live()) return;
+    if (!current()) return;
     cleanupView.labels = data;
   } catch (error) {
     if (request === cleanupView.labelRequest) $("#cleanup-status").textContent = TagcastI18n.errorText(error);
@@ -183,12 +184,12 @@ async function cleanupAction(action) {
   if (action === "start" && cleanupView.draftChanged) return;
   cleanupView.busy = true;
   renderCleanup();
-  const details = state.details, request = ++cleanupView.request;
+  const details = state.details, request = ++cleanupView.request, current = stillCurrent(cleanupView);
   setActionStatus("#cleanup-status", TagcastI18n.text(action === "preview" ? "cleanup.progress.preview" : action === "start" ? "cleanup.progress.start" : "cleanup.progress.stop"), true);
   clearTimeout(cleanupView.timer);
   try {
     const data = await api(`/api/cleanup/${action}`, action === "preview" ? {category, ...rule} : {id: cleanupView.data.id, excluded: [...cleanupView.excluded]});
-    if (request !== cleanupView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     cleanupView.data = data;
     cleanupView.offset = 0;
     if (action === "preview") { cleanupView.excluded.clear(); cleanupView.draftChanged = false; }

@@ -114,10 +114,10 @@ function syncTrackRatings(tracks) {
 
 async function refreshPlayerRatings() {
   if (!live() || !player.album) return;
-  const details = state.details, epoch = favourites.epoch;
+  const epoch = favourites.epoch, current = stillCurrent(null, {when: () => epoch === favourites.epoch});
   try {
     const albums = await albumDetails(shelfIds(player.album.id));
-    if (epoch !== favourites.epoch || details !== state.details) return;
+    if (!current()) return;
     syncTrackRatings(albums.flatMap(a => a.tracks));
     updateFavouriteControls();
   } catch { /* existing playback continues; a write still checks the current rating */ }
@@ -290,14 +290,13 @@ function updateRecentlyPlayedControls() {
 }
 
 async function loadRecentlyPlayed(refresh = false) {
-  const request = ++recentlyPlayed.request, details = state.details, session = state.connection.playback_session;
+  const request = ++recentlyPlayed.request, details = state.details;
   recentlyPlayed.details = details; recentlyPlayed.error = "";
   if (!live() || !playReporting.enabled || state.loading) {
     recentlyPlayed.rows = []; recentlyPlayed.total = 0; renderRecentlyPlayed(); return;
   }
   recentlyPlayed.loading = true; renderRecentlyPlayed();
-  const current = () => request === recentlyPlayed.request && details === state.details
-    && session === state.connection.playback_session && live() && playReporting.enabled;
+  const current = stillCurrent(recentlyPlayed, {when: () => playReporting.enabled});
   try {
     const data = await api(`/api/recently-played?q=${encodeURIComponent($("#recently-played-search").value.trim())}&offset=${recentlyPlayed.page * recentlyPlayed.pageSize}&limit=${recentlyPlayed.pageSize}${refresh ? "&refresh=1" : ""}`);
     if (!current()) return;

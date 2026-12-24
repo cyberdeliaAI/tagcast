@@ -42,3 +42,6 @@ function albumSideCards(album, discs, formats) {
   const summary = open ? TagcastI18n.html("album.checks.toFix", {count: open}) : TagcastI18n.html("album.checks.allGood");
   return `${details}<section class="album-side-card"><h2>${TagcastI18n.html("album.checks.heading")} <span class="muted album-checks-summary">${summary}</span></h2><ul class="album-checks">${checks.map(row).join("")}</ul></section>`;
 }
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {albumSideCards});

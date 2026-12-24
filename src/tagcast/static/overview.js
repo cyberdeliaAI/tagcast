@@ -153,8 +153,8 @@ function overviewFailed(error) {
 }
 
 function refreshOverviewLibrary() {
-  if (overview.details !== state.details || overview.session !== state.connection.playback_session) {
-    Object.assign(overview, {details: state.details, session: state.connection.playback_session,
+  if (!ownerCurrent(overview)) {
+    Object.assign(overview, {...libraryOwner(),
       data: null, loading: false, error: null});
     $("#overview-page").classList.remove("refreshing");
   }
@@ -165,9 +165,9 @@ async function loadOverview() {
   const page = $("#overview-page");
   if (!live()) { overviewDisconnected(); return; }
   const details = state.details, session = state.connection.playback_session;
-  if (overview.loading && overview.details === details && overview.session === session) return;
+  if (overview.loading && ownerCurrent(overview)) return;
   overview.details = details; overview.session = session;
-  const current = () => live() && state.details === details && state.connection.playback_session === session;
+  const current = stillCurrent();
   overview.loading = true;
   page.classList.add("refreshing");
   if (!overview.data) { overview.error = null; page.innerHTML = overviewLoading(); }

@@ -40,7 +40,7 @@ async function analyseArtistCleanup(offset = 0) {
   const dialog = $("#artist-cleanup"), button = $("#artist-cleanup-analyse");
   if (!dialog.open || !live() || button.disabled) return;
   const request = ++artistCleanupView.request, details = state.details;
-  const current = () => request === artistCleanupView.request && details === state.details && dialog.open && live();
+  const current = stillCurrent(artistCleanupView, {when: () => dialog.open});
   const moveFocus = dialog.contains(document.activeElement);
   button.disabled = true;
   setActionStatus("#artist-cleanup-status", TagcastI18n.text("artistCleanup.loading"), true);
@@ -104,3 +104,6 @@ $("#artist-cleanup").addEventListener("close", () => {
 $("#editor").addEventListener("close", () => {
   if ($("#artist-cleanup").open && artistCleanupView.data && artistCleanupView.details !== state.details) artistCleanupChanged();
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {resetArtistCleanup});

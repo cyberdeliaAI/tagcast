@@ -74,15 +74,14 @@ function playlistFolderPage(data) {
 function invalidatePlaylistFolder() { folderDraft.request += 1; folderDraft.body = null; }
 
 function folderDraftCurrent(request = folderDraft.request) {
-  return request === folderDraft.request && folderDraft.details === state.details
-    && folderDraft.session === state.connection.playback_session && live();
+  return request === folderDraft.request && ownerCurrent(folderDraft) && live();
 }
 
 async function openPlaylistFolder(action, memberId = null) {
   if (!live() || collectionsView.busy || saving || checking) return;
   const request = ++folderDraft.request, data = collectionsView.data;
   playlistDraft.request += 1;
-  Object.assign(folderDraft, {details: state.details, session: state.connection.playback_session,
+  Object.assign(folderDraft, {...libraryOwner(),
     body: null, data: null, action, query: "", offset: 0, selected: new Map()});
   $("#playlist-dialog-title").textContent = TagcastI18n.text(action === "create" ? "playlistTools.folderDialog.createTitle" : "playlistTools.folderDialog.title");
   $("#playlist-dialog-content").innerHTML = `<p role="status" class="operation-status" data-working="true">${TagcastI18n.html("playlistTools.folderDialog.preparing")}</p>`;
@@ -171,12 +170,11 @@ function openPlaylistCover() {
   const data = collectionsView.data;
   if (!data || data.is_folder || !live() || collectionsView.busy || document.querySelector("dialog[open]")) return;
   openArtwork({target: "playlist", id: data.id, label: data.name, current: data.artwork,
-    before_token: data.before_token, details: state.details, session: state.connection.playback_session});
+    before_token: data.before_token, ...libraryOwner()});
 }
 
 async function savePlaylistCover(target, option) {
-  const current = () => target === art.target && target.details === state.details
-    && target.session === state.connection.playback_session && live();
+  const current = () => target === art.target && ownerCurrent(target) && live();
   if (!current() || collectionsView.busy || art.submitted) return;
   const status = $("#art-status");
   art.submitted = true; collectionsView.busy = true;

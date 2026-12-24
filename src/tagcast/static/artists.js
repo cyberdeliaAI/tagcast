@@ -129,7 +129,7 @@ async function rateArtist(rating) {
   const before = nativeArtistRatings(selection), details = state.details;
   // message: an interface text key; error: the failure, shown through TagcastI18n.errorText().
   const update = {name: selection.name, details, session: selection.session, value: rating, pending: true, error: null, message: "artists.rating.saving"};
-  const current = () => live() && details === state.details && selection.session === state.connection.playback_session;
+  const current = stillCurrent();
   artistProfile.rating = update; collectionsView.busy = true; renderArtistProfile();
   try {
     const response = await api("/api/artist-rating", {...selection, before, rating});
@@ -161,10 +161,10 @@ async function rateArtist(rating) {
 }
 
 async function loadArtistBiography(selection, key, entry) {
-  const details = state.details, revision = artistProfile.revision;
+  const revision = artistProfile.revision;
   entry.checkedAt = Date.now();
-  const current = () => live() && !state.loading && details === state.details && selection.session === state.connection.playback_session
-    && revision === artistProfile.revision && artistProfile.enabled && artistProfile.entries.get(key) === entry;
+  const current = stillCurrent(null, {idle: true, when: () => revision === artistProfile.revision && artistProfile.enabled
+    && artistProfile.entries.get(key) === entry});
   const visible = () => current() && state.screen === "albums" && state.artist === selection.name;
   try {
     const cached = await api("/api/artist-biography", selection);

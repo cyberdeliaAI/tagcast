@@ -2,7 +2,7 @@
 
 // Run the actual page scripts with a small DOM stand-in; no browser or network.
 const assert = require("node:assert/strict");
-const {readFileSync} = require("node:fs");
+const {readFileSync, readdirSync} = require("node:fs");
 const path = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
@@ -13157,7 +13157,7 @@ test("Artwork error fallbacks use CSP-compatible capture handlers",async()=>{
     else assert.equal(removed,1);
     if(action==='album') assert.equal(removedClass,'has-art');
   }
-  for(const file of ['app.js','artwork.js','artists.js','browse.js','lookup.js'])
+  for(const file of readdirSync(staticDir).filter(name=>name.endsWith('.js')))
     assert.doesNotMatch(readFileSync(path.join(staticDir,file),'utf8'),/onerror=/);
 });
 
@@ -16483,7 +16483,7 @@ test("reloading from Settings asks before it drops an unsaved editor draft", asy
 
 test("every dialog has an accessible name", () => {
   const html = readFileSync(path.join(staticDir, "index.html"), "utf8");
-  const generated = ["app.js", "artwork.js", "first-setup.js", "trash.js"].map(file => readFileSync(path.join(staticDir, file), "utf8")).join("");
+  const generated = ["editor.js", "review.js", "history.js", "connection.js", "saving.js", "artwork.js", "first-setup.js", "trash.js"].map(file => readFileSync(path.join(staticDir, file), "utf8")).join("");
   const dialogs = [...html.matchAll(/<dialog\b[^>]*>/g)].map(([tag]) => tag);
   assert.ok(dialogs.length > 20);
   for (const tag of dialogs) {

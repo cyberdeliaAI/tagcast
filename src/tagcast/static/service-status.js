@@ -93,3 +93,6 @@ document.addEventListener("visibilitychange", syncServiceStatusPage);
 document.addEventListener("click", event => {
   if (event.target.closest("[data-service-refresh]") && state.screen === "health") refreshServiceStatus(true);
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {renderServiceStatus, syncServiceStatusPage});

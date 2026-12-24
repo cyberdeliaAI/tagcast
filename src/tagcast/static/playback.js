@@ -142,9 +142,9 @@ async function changePlaybackOutput(choose, id = "") {
   const capabilities = playbackOutputCapabilities();
   if (!capabilities.sink || (choose && !capabilities.choose)) return;
   if (!choose && id && !playbackOutput.devices.some(device => device.deviceId === id)) return;
-  const opened = playbackOutput.opened, details = state.details, epoch = player.epoch;
-  const current = () => opened === playbackOutput.opened && details === state.details
-    && epoch === player.epoch && $("#audio-output-dialog").open && systemPlaybackTrack();
+  const opened = playbackOutput.opened, epoch = player.epoch;
+  const current = stillCurrent(null, {when: () => opened === playbackOutput.opened && epoch === player.epoch
+    && $("#audio-output-dialog").open && systemPlaybackTrack()});
   playbackOutput.busy = true;
   $("#audio-output-error").textContent = "";
   renderPlaybackOutput();

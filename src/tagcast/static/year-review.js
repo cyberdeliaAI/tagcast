@@ -61,23 +61,24 @@ function yearReviewRow(row, combined, busy) {
 async function fetchYearReview(analyse = false, preserveView = false) {
   if (yearReviewView.busy || !live() || cleanupView.category !== "years") return;
   const request = ++yearReviewView.request, details = state.details, focus = document.activeElement?.id;
+  const current = stillCurrent(yearReviewView);
   yearReviewView.busy = true; renderYearReview();
   setActionStatus("#cleanup-status", TagcastI18n.text(analyse ? "yearReview.progress.analyse" : "yearReview.progress.read"), true);
   try {
     const query = new URLSearchParams({id: yearReviewView.data?.id || "", q: yearReviewView.query,
       category: yearReviewView.category, offset: yearReviewView.offset});
     let data = await api(analyse ? "/api/year-review/analyse" : `/api/year-review?${query}`, analyse ? {} : undefined);
-    if (request !== yearReviewView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     if (analyse && preserveView && (yearReviewView.query || yearReviewView.category !== "differences" || yearReviewView.offset)) {
       query.set("id", data.id);
       data = await api(`/api/year-review?${query}`);
     }
-    if (request !== yearReviewView.request || details !== state.details || !live()) return;
+    if (!current()) return;
     yearReviewView.data = data; yearReviewView.details = details; yearReviewView.offset = data.offset;
     if (analyse && !preserveView) { yearReviewView.query = ""; yearReviewView.category = "differences"; }
     setActionStatus("#cleanup-status", "");
   } catch (error) {
-    if (request !== yearReviewView.request || details !== state.details) return;
+    if (!current()) return;
     if (error.status === 409) yearReviewView.data = null;
     setActionStatus("#cleanup-status", TagcastI18n.errorText(error));
   } finally {
@@ -106,12 +107,12 @@ async function chooseYearReview(id, direction) {
   if (!row) return;
   const year = direction === "album-to-tracks" ? row.album_year : Number(document.querySelector(`[data-year-review-choice="${id}"]`)?.value);
   if (!yearReviewKnown(year)) { setActionStatus("#cleanup-status", TagcastI18n.text("yearReview.chooseKnown")); return; }
-  const request = ++yearReviewView.request, details = state.details, report = yearReviewView.data;
+  const request = ++yearReviewView.request, details = state.details, report = yearReviewView.data, current = stillCurrent(yearReviewView);
   yearReviewView.busy = true; renderYearReview();
   setActionStatus("#cleanup-status", TagcastI18n.text("yearReview.progress.prepare"), true);
   try {
     const choice = await api("/api/year-review/choice", {id: yearReviewView.data.id, album: id, direction, year});
-    if (request !== yearReviewView.request || details !== state.details || !live() || !$("#cleanup").open) return;
+    if (!current() || !$("#cleanup").open) return;
     const scope = typeof nav !== "undefined" ? nav.scope : 0;
     await openEditor(row.ids);
     if (details !== state.details || report !== yearReviewView.data || !live() || (typeof nav !== "undefined" && scope !== nav.scope)) return;
@@ -230,3 +231,6 @@ $("#cleanup").addEventListener("keydown", event => {
 $("#cleanup").addEventListener("close", () => {
   yearReviewView.request += 1; yearReviewView.busy = false; yearReviewView.returnTo = null; setActionStatus("#cleanup-status", "");
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {acceptedYearReviewSave, beginYearReviewSave, finishedYearReviewSave, renderYearReview, resetYearReview});

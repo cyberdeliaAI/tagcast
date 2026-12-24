@@ -81,7 +81,7 @@ function renderGlobalSearch() {
   const host = $("#search-results");
   if (!host || state.screen !== "search") return;
   const query = globalSearch.query, words = globalSearchWords(query);
-  if (globalSearch.details !== state.details || globalSearch.session !== state.connection.playback_session) {
+  if (!ownerCurrent(globalSearch)) {
     resetSearchResults();
     runGlobalSearch();
     return;
@@ -131,14 +131,15 @@ function renderGlobalSearch() {
 
 function resetSearchResults(saved = {}) {
   globalSearch.request += 1;
-  Object.assign(globalSearch, {details: state.details, session: state.connection.playback_session,
+  Object.assign(globalSearch, {...libraryOwner(),
     tracks: [], total: 0, people: [], loading: false, waiting: state.loading, error: null, snapshot: saved.snapshot || "",
     artistLimit: saved.artistLimit || SEARCH_PAGE_SIZE, albumLimit: saved.albumLimit || SEARCH_PAGE_SIZE, trackLimit: saved.trackLimit || SEARCH_PAGE_SIZE});
 }
 
 async function runGlobalSearch() {
-  const {query, details, session} = globalSearch, request = ++globalSearch.request;
-  const current = () => request === globalSearch.request && details === state.details && session === state.connection.playback_session;
+  const {query} = globalSearch;
+  globalSearch.request += 1;
+  const current = stillCurrent(globalSearch);
   globalSearch.waiting = state.loading;
   globalSearch.error = null;
   if (query.length < 2 || !globalSearchWords(query).length || state.loading) { renderGlobalSearch(); return; }
@@ -219,3 +220,6 @@ document.addEventListener("click", async event => {
   if (songs) { $("#tracks-search").value = songs.dataset.globalSearchSongs; showTracks(0); }
 });
 TagcastI18n.subscribe(() => renderGlobalSearch());
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {globalSearch, renderGlobalSearch, showGlobalSearch});

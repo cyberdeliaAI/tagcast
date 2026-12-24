@@ -10,8 +10,7 @@ function emptyTrashPanel() {
 
 function emptyTrashCurrent(request) {
   const view = emptyTrashView;
-  return request === view.request && !view.invalidated && live() && !state.loading
-    && view.session === state.connection.playback_session && view.details === state.details;
+  return request === view.request && !view.invalidated && ownerCurrent(view) && live() && !state.loading;
 }
 
 function resetEmptyTrashReview() {
@@ -142,3 +141,6 @@ $("#empty-trash").addEventListener("close", () => {
   setActionStatus("#empty-trash-status", ""); if (emptyTrashView.focus?.isConnected) emptyTrashView.focus.focus();
   else document.querySelector("[data-empty-trash-open]")?.focus();
 });
+
+// What the classic page scripts use; every other name stays private to this module.
+Object.assign(globalThis, {emptyTrashHistoryMarkup, emptyTrashPanel, resetEmptyTrashReview, updateEmptyTrashControls});
