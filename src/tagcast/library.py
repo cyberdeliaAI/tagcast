@@ -389,6 +389,11 @@ class Library:
                 and album_members[source] < album_members[next(iter(containers))]}
             members = {t: [a for a in albums if a not in self._contained_albums]
                        for t, albums in members.items()}
+            # A foreign membership affects both the visible container and the
+            # original disc, including source rows hidden by the view.
+            combined_albums = set(parents)
+            for containers in parents.values():
+                combined_albums.update(containers)
             # Current iBroadcast can also rewrite every track's album_id to the
             # container, encoding disc/track as 101..199, 201..299, etc. Recognize
             # only complete multi-block patterns; a lone native track 101 is not one.
@@ -408,16 +413,23 @@ class Library:
                     if len(groups) >= 2 and set(groups) == set(range(1, max(groups) + 1)) \
                             and all(values == set(range(1, max(values) + 1)) for values in groups.values()):
                         encoded.update({(album_id, t): value for t, value in positions.items()})
+                        combined_albums.add(album_id)
             self._encoded_positions = encoded
-            self._combined_view = bool(encoded) or any(number(self.tracks[t].get("album_id")) != a
-                                      for t, albums in members.items() for a in albums)
+            self._combined_albums = combined_albums
             self._membership = members
         return self._membership
 
     @property
     def combined_view(self):
         self.track_containers
-        return self._combined_view
+        return bool(self._combined_albums)
+
+    def album_combined_view(self, album_id):
+        self.track_containers
+        return album_id in self._combined_albums
+
+    def album_metadata_blocked(self, album_id):
+        return bool(self.combine_sets) or self.album_combined_view(album_id)
 
     @property
     def album_writes_blocked(self):
@@ -523,9 +535,9 @@ class Library:
             "tracks": tracks,
             "uploaded_at": max((t["uploaded_at"] for t in tracks), default=""),
             "tags_loaded": self.tags_loaded,
-            "combined_view": any(t["album_id"] != str(album_id) for t in tracks),
+            "combined_view": self.album_combined_view(album_id),
             "combine_sets": bool(self.combine_sets),
-            "album_writes_blocked": self.album_writes_blocked,
+            "album_writes_blocked": self.album_metadata_blocked(album_id),
         }
 
     def track_view(self, track_id):
@@ -638,6 +650,7 @@ class Library:
             "artist_image": self.artist_image(album.get("artist_id")),
             "artist_artwork_id": number(self.artists.get(number(album.get("artist_id")), {})
                                         .get("artwork_id")),
+            **({"combined_view": True} if self.album_combined_view(album_id) else {}),
             "track_count": len(track_ids),
             "upload_dates": list(self._upload_dates[album_id]),
             "uploaded_at": latest_upload,
@@ -689,7 +702,7 @@ class Library:
 
     def album_set_key(self, album_id):
         """A conservative display grouping; dates and year are not release identifiers."""
-        if self.album_writes_blocked:
+        if self.album_metadata_blocked(album_id):
             return ("native-container", album_id)
         album = self.albums[album_id]
         if album_id not in self._upload_dates:
@@ -1216,6 +1229,7 @@ def plan_save(library, changes):
         raise LibraryError(f"Save at most {MAX_CHANGES:,} records at a time.")
 
     items, seen, album_artists, conflicts = [], set(), None, []
+    combine_sets = bool(library.combine_sets)
     for change in changes:
         if not isinstance(change, dict):
             raise LibraryError("Invalid change.")
@@ -1253,9 +1267,14 @@ def plan_save(library, changes):
                 and change["sourceTrack"] != library.tracks[item_id].get("track"):
             raise ConflictError("The track's stored position changed. Reload and review again.")
         context = change.get("libraryView")
-        if context is not None and context != {"combine_sets": bool(library.combine_sets),
-                                               "combined_view": library.combined_view}:
-            raise ConflictError("The multi-disc setting or library view changed. Reload and review again.")
+        album_combined_view = library.album_combined_view(album_id)
+        if context is not None:
+            # Persisted drafts from older versions carry the library-wide flag.
+            expected = ({"combine_sets": combine_sets, "combined_view": library.combined_view}
+                        if isinstance(context, dict) and "combined_view" in context else
+                        {"combine_sets": combine_sets, "album_combined_view": album_combined_view})
+            if context != expected:
+                raise ConflictError("The multi-disc setting or album view changed. Reload and review again.")
         names = {library.artist_name(i) for i in library.album_artist_ids(library.albums[album_id])}
         album_artists = names if album_artists is None else album_artists.intersection(names)
 
@@ -1264,8 +1283,12 @@ def plan_save(library, changes):
             if not isinstance(values, dict) or "after" not in values or "before" not in values:
                 raise LibraryError("Every field needs a before and after value.")
             after = _clean_value(key, values["after"])
-            if kind == "track" and key == "track" and library.album_writes_blocked and after != now[key]:
-                raise LibraryError("Turn off Combine Multi-Disc Album Sets and reload before changing track numbers.")
+            if kind == "track" and key == "track" and after != now[key]:
+                if combine_sets:
+                    raise LibraryError("Turn off Combine Multi-Disc Album Sets and reload before changing track numbers.")
+                if album_combined_view:
+                    raise LibraryError("Combine Multi-Disc Album Sets is already off. iBroadcast still reports "
+                                       "combined disc data for this album. Reload before changing track numbers.")
             if key == "credits":
                 for entry in after:
                     artist_id = entry["artist_id"]
@@ -1298,10 +1321,11 @@ def plan_save(library, changes):
                        for e in credits):
                     raise LibraryError("An album artist cannot also appear in the additional album artists.")
             item = {"kind": kind, "id": item_id, "album_id": album_id,
-                    "label": now.get("name") or now.get("title"), "patch": patch}
+                    "label": now.get("name") or now.get("title"), "patch": patch,
+                    "combined_view": album_combined_view}
             if kind == "track":
                 item["source_album_id"] = number(now["album_id"])
-                if library.album_writes_blocked:
+                if combine_sets or album_combined_view:
                     item["native_track"] = library.tracks[item_id].get("track")
             if "composers" in patch:  # other extra artists (featured, ...) stay as they are
                 item["keep"] = [e for e in library.extra_artists(library.tracks[item_id])
@@ -1323,7 +1347,7 @@ def plan_save(library, changes):
         "items": items,
         "artists": {name: artist_id for name, artist_id in names.items() if artist_id is not None},
         "new_artists": [name for name, artist_id in names.items() if artist_id is None],
-        "library_view": {"combine_sets": bool(library.combine_sets), "combined_view": library.combined_view},
+        "combine_sets": combine_sets,
     }
 
 
@@ -1410,8 +1434,8 @@ def verify(library, plan, artist_ids, failed=None):
         else:
             try:
                 now = library.current(item["kind"], item["id"])
-                same_view = plan.get("library_view", {}) == {
-                    "combine_sets": bool(library.combine_sets), "combined_view": library.combined_view}
+                same_view = (plan["combine_sets"] == bool(library.combine_sets)
+                             and item["combined_view"] == library.album_combined_view(item["album_id"]))
                 membership = item["kind"] != "track" or (
                     number(now["album_id"]) == item.get("source_album_id", number(now["album_id"]))
                     and library.active_track_album(item["id"]) == item["album_id"]

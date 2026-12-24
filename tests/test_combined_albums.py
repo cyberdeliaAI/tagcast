@@ -143,8 +143,26 @@ def test_numeric_combined_title_review_never_sends_or_rewrites_track_number():
 def test_flag_off_numbers_are_not_decoded_but_transitional_combined_shape_is_guarded():
     library = Library(numeric_combined(flag=False))
     assert library.combined_view and library.album_writes_blocked
+    assert library.album_view(10)['album_writes_blocked']
+    assert library.album_summary(10)['combined_view']
+    assert not library.album_view(11)['album_writes_blocked']
     assert library.track_view(105)['track'] == library.track_view(105)['display_track'] == 201
     assert not library.track_view(105)['encoded_disc']
+
+
+def test_review_and_read_back_depend_on_the_target_album_with_combining_off():
+    library = Library(combined(rows=True, flag=False))
+    assert library.album_view(91)['album_writes_blocked']  # A retained original disc is protected too.
+    edit = change('track', 102, 11, track=(1, 2))
+    edit.update(sourceAlbumId='11', libraryView={'combine_sets': False, 'album_combined_view': False})
+    plan = plan_save(library, [edit])
+    after = {**raw(), 'combine_sets': False}
+    after['library']['tracks']['102'][5] = 2
+    assert verify(Library(after), plan, {})[0]['status'] == 'saved'
+    after['library']['tracks']['102'][1] = 99
+    assert verify(Library(after), plan, {})[0]['status'] == 'unverified'
+    with pytest.raises(ConflictError):
+        plan_save(Library(after), [edit])
 
 
 def test_single_or_ambiguous_hundred_numbers_are_not_assumed_to_be_disc_encoding():

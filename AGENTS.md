@@ -514,10 +514,12 @@ their shared browsing/player state; a fast local response can otherwise race the
   A complete source row nested in exactly one larger container is not another visible album;
   ambiguous membership fails closed. Display original disc groups inside native containers,
   and do not apply Tagcast's separate-disc grouping to that view.
-  Album-field/track-number writes, splitting, merging and album-artist cleanup stay blocked
-  when either the setting is on or the response still has combined membership. A lagging
-  combined response with the setting off must not be reused as the final cache. Read-back
-  validates view and original membership; uncertainty never triggers a resend. The separate
+  With the setting on, album-field/track-number writes stay blocked across the library.
+  With it off, those writes stay blocked for albums with combined data, including implicated
+  original discs. Review and read-back use the target album's view. Splitting, merging and
+  album-artist cleanup still require an uncombined library. A lagging combined response with
+  the setting off must not be reused as the final cache. Track read-back validates original
+  membership; uncertainty never triggers a resend. The separate
   multi-disc advice banner is dismissible per account/browser and never hides save guards.
 - With that setting off, the album lists and the album page show the discs of a
   set (same title, album artist, album year and active-track upload-date set, different disc numbers) as one album
