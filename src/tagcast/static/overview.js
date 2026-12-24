@@ -3,7 +3,7 @@
 // Overview: your iBroadcast account, the collection in numbers, metadata health (each
 // row opens the matching album or album artist filter) and what you play most.
 
-const overview = {data: null, loading: false, error: null};
+const overview = {data: null, loading: false, error: null, details: null, session: null};
 // Display numbers only: English keeps 1,234, other languages use their own separators.
 const fmt = n => TagcastI18n.number(Number(n || 0));
 
@@ -114,14 +114,14 @@ function showScreen(name) {
   $("#browse-page").hidden = name !== "browse";
   const kind = browseView.kind === "decades" ? "years" : browseView.kind;
   for (const shortcutKind of Object.keys(browseKinds)) {
-    if (shortcutKind !== "decades") $("#show-" + shortcutKind).classList.toggle("active", name === "browse" && shortcutKind === kind);
+    if (shortcutKind !== "decades") $("#show-" + shortcutKind)?.classList.toggle("active", name === "browse" && shortcutKind === kind);
   }
   $("#show-overview").classList.toggle("active", name === "overview");
   $("#all-albums").classList.toggle("active", name === "albums" && !state.artist);
   const artistRole = name === "browse" && ARTIST_ROLE_KINDS.includes(kind);
   const shortcut = name === "browse" ? $("#show-" + kind) : $("#show-album-guide");
   $("#show-artists").classList.toggle("active", name === "artists" || (artistRole && shortcut.hidden) || (name === "albums" && Boolean(state.artist)));
-  $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut.hidden);
+  $("#show-browse").classList.toggle("active", ((name === "browse" && !artistRole) || name === "album-guide") && shortcut?.hidden !== false);
   $("#health-page").hidden = name !== "health";
   $("#health-cleanup-actions").hidden = name !== "health" || !live();
   $("#search-page").hidden = name !== "search";
@@ -152,22 +152,37 @@ function overviewFailed(error) {
   $("#overview-page").innerHTML = intro(TagcastI18n.html("overview.intro.failed", {error: TagcastI18n.errorText(error)}));
 }
 
+function refreshOverviewLibrary() {
+  if (overview.details !== state.details || overview.session !== state.connection.playback_session) {
+    Object.assign(overview, {details: state.details, session: state.connection.playback_session,
+      data: null, loading: false, error: null});
+    $("#overview-page").classList.remove("refreshing");
+  }
+  if (state.screen === "overview" && live() && !state.loading && !overview.data && !overview.error) loadOverview();
+}
+
 async function loadOverview() {
   const page = $("#overview-page");
   if (!live()) { overviewDisconnected(); return; }
-  if (overview.loading) return;
+  const details = state.details, session = state.connection.playback_session;
+  if (overview.loading && overview.details === details && overview.session === session) return;
+  overview.details = details; overview.session = session;
+  const current = () => live() && state.details === details && state.connection.playback_session === session;
   overview.loading = true;
   page.classList.add("refreshing");
   if (!overview.data) { overview.error = null; page.innerHTML = overviewLoading(); }
   try {
-    overview.data = await api("/api/overview");
+    const data = await api("/api/overview");
+    if (!current()) return;
+    overview.data = data;
     overview.error = null;
     renderOverview(overview.data);
   } catch (error) {
+    if (!current()) return;
     if (error.status === 401) { state.connection.connected = false; updateChrome(); }
     overview.error = error;
     overviewFailed(error);
-  } finally { overview.loading = false; page.classList.remove("refreshing"); }
+  } finally { if (current()) { overview.loading = false; page.classList.remove("refreshing"); } }
 }
 
 function intro(subtitle) {
@@ -205,7 +220,7 @@ function renderOverviewPage() {
 
 // ---- metadata health: meters that open the matching filter ----------------------
 
-function healthCard(s) {
+function healthCard(health) {
   const rows = [
     ["genre", "overview.health.genre", "overview.health.genreMissing", "genre"],
     ["combined", "overview.health.combined", "overview.health.combinedMissing", "combined"],
@@ -214,7 +229,7 @@ function healthCard(s) {
     ["cover", "overview.health.cover", "overview.health.coverMissing", "cover"],
   ];
   return `<section class="card"><h2>${TagcastI18n.html("overview.health.heading")}</h2><p class="muted">${TagcastI18n.html("overview.health.intro")}</p>${rows.map(([key, labelKey, missingKey, filter]) => {
-    const h = s.health[key] || {missing: 0, total: 0}, done = h.total ? (h.total - h.missing) / h.total : 1, digits = done < 1 && done > 0.995 ? 2 : 1;
+    const h = health[key] || {missing: 0, total: 0}, done = h.total ? (h.total - h.missing) / h.total : 1, digits = done < 1 && done > 0.995 ? 2 : 1;
     // The meter keeps a machine-readable value; the visible percentage follows the language.
     const pct = (done * 100).toFixed(digits), label = TagcastI18n.html(labelKey);
     const shown = TagcastI18n.html("overview.health.percent", {percent: TagcastI18n.number(done * 100, {useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits})});

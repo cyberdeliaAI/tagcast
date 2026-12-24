@@ -301,6 +301,7 @@ class Library:
         self._stats = None
         self._latest_tracks = None
         self._search = None
+        self._last_ranked_search = None
         self._search_lock = Lock()
         self._favourites = None
         self._favourite_count = None
@@ -737,9 +738,8 @@ class Library:
         rows = [self.track_row(track_id, album_id) for _, track_id, album_id in self._latest_tracks]
         return {"tracks": rows, "total": len(rows)}
 
-    def search_tracks(self, query, limit=MAX_TRACK_RESULTS, *, relevance=False):
-        """Active tracks whose title, artist, album or composers hold every word of the query,
-        in album order within each requested relevance group. The index is snapshot-local."""
+    def search_tracks(self, query, limit=MAX_TRACK_RESULTS, *, relevance=False, offset=0, paged=False):
+        """Search this snapshot. Only the requested window is expanded into track metadata."""
         words = fold(query).split()
         if not words:
             return {"tracks": [], "total": 0}
@@ -747,10 +747,33 @@ class Library:
             with self._search_lock:
                 if self._search is None:
                     self._search = self._search_index()
+        rows, people = self._search
         phrase = " ".join(words)
+        if paged:
+            # One query per snapshot. Pages share ordered row references, never expanded tracks.
+            with self._search_lock:
+                if not self._last_ranked_search or self._last_ranked_search[:2] != (phrase, relevance):
+                    matches, _ = self._matching_tracks(rows, words, phrase, relevance)
+                    self._last_ranked_search = (phrase, relevance, matches)
+                matches = self._last_ranked_search[2]
+            found, total = matches[offset:offset + limit], len(matches)
+        else:
+            found, total = self._matching_tracks(rows, words, phrase, relevance, limit)
+            found = found[:limit]
+        result = {"tracks": [self.track_row(row[-2], row[-1]) for row in found], "total": total}
+        if paged:
+            result["snapshot"] = self.queue_snapshot
+            if not offset:
+                result["people"] = [{"name": name, "roles": roles} for label, name, roles in people
+                                    if all(word in label for word in words)]
+        return result
+
+    @staticmethod
+    def _matching_tracks(rows, words, phrase, relevance, limit=None):
         groups = [[] for _ in range(6)]
         total = 0
-        for haystack, title, artists, album_title, track_id, album_id in self._search:
+        for row in rows:
+            haystack, title, artists, album_title, _, _ = row
             if not all(word in haystack for word in words):
                 continue
             rank = 0
@@ -767,14 +790,13 @@ class Library:
                     rank = 5
                 else:
                     rank = 4
-            if len(groups[rank]) < limit:
-                groups[rank].append((track_id, album_id))
+            if limit is None or len(groups[rank]) < limit:
+                groups[rank].append(row)
             total += 1
-        found = [pair for group in groups for pair in group][:limit]
-        return {"tracks": [self.track_row(*pair) for pair in found], "total": total}
+        return [row for group in groups for row in group], total
 
     def _search_index(self):
-        rows, names = [], {}
+        rows, names, roles = [], {}, {}
 
         def name(artist_id):  # artist names repeat a lot: fold each one once
             if artist_id not in names:
@@ -790,7 +812,14 @@ class Library:
                 track = self.tracks[track_id]
                 track_title = fold(track.get("title"))
                 credits = self.extra_artists(track)
-                artists = tuple(dict.fromkeys([name(number(track.get("artist_id"))), *album_names,
+                primary = number(track.get("artist_id"))
+                if primary:
+                    roles.setdefault(primary, set()).add("track")
+                for credit in credits:
+                    role = credit.get("type")
+                    if role in (None, "", "artist", "band", "composer"):
+                        roles.setdefault(credit["artist_id"], set()).add("composer" if role == "composer" else "track")
+                artists = tuple(dict.fromkeys([name(primary), *album_names,
                                                *(name(e["artist_id"]) for e in credits
                                                  if e.get("type") != "composer")]))
                 words = " ".join([track_title, title, *artists,
@@ -798,7 +827,8 @@ class Library:
                 rows.append((order + (number(track.get("track")) or 9999, track_title, track_id),
                              words, track_title, artists, title, track_id, album_id))
         rows.sort(key=lambda row: row[0])
-        return [row[1:] for row in rows]
+        people = [(name(i), self.artist_name(i), sorted(values)) for i, values in roles.items()]
+        return [row[1:] for row in rows], people
 
     def track_row(self, track_id, album_id):
         """One search result: the track plus the album it is on."""
@@ -883,6 +913,13 @@ class Library:
                 group["albums"] = len({self._browse_albums[a] for _, a in group["ids"]})
             self._browse_indexes[kind] = groups
             return groups
+
+    def artist_appearance_album_ids(self, artist_ids):
+        """Find displayed albums with an exact performer credit, even on a later disc."""
+        groups = self._browse_index("track-artists")
+        albums = {self._browse_albums[album_id] for artist_id in artist_ids
+                  for _, album_id in groups.get(artist_id, {}).get("ids", ())}
+        return [str(album_id) for album_id in sorted(albums)]
 
     def browse(self, kind, key=None, query="", offset=0, limit=50, sort="az"):
         """Paginated groups, matching album IDs, or bounded upload-group tracks.

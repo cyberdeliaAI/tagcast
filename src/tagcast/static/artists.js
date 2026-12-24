@@ -247,9 +247,9 @@ function randomArtistGroups(groups) {
 }
 
 function filteredArtistGroups(all = artistGroups()) {
-  const query = $("#artists-search").value.toLocaleLowerCase().trim(), filter = $("#artists-filter").value;
+  const query = foldText($("#artists-search").value), filter = $("#artists-filter").value;
   const ordered = $("#artists-sort").value === "random" ? randomArtistGroups(all) : all;
-  const groups = ordered.filter(entry => entry[0].toLocaleLowerCase().includes(query)
+  const groups = ordered.filter(entry => foldText(entry[0]).includes(query)
     && (filter !== "no_image" || noArtistImage(entry)) && (filter !== "favourites" || favouriteArtistGroup(entry[1])));
   return $("#artists-sort").value === "random" ? groups : orderArtistGroups(groups, $("#artists-sort").value);
 }
@@ -285,9 +285,9 @@ function artistCard([name, group]) {
 function renderFavouriteArtists() {
   if (state.screen !== "artist-favourites") return;
   renderFavouriteHub();
-  const query = $("#favourite-artists-search").value.toLocaleLowerCase().trim();
+  const query = foldText($("#favourite-artists-search").value);
   const all = artistGroups().filter(([, group]) => favouriteArtistGroup(group));
-  const groups = query ? all.filter(([name]) => name.toLocaleLowerCase().includes(query)) : all;
+  const groups = query ? all.filter(([name]) => foldText(name).includes(query)) : all;
   orderArtistGroups(groups, $("#favourite-artists-sort").value);
   const size = favouriteArtists.pageSize, max = Math.max(0, Math.ceil(groups.length / size) - 1);
   favouriteArtists.page = Math.max(0, Math.min(favouriteArtists.page, max));
@@ -362,6 +362,16 @@ function showArtistBrowse() {
   renderArtistBrowse();
   window.scrollTo?.({top: 0});
 }
+
+const artistDisplayToggle = $("#artists-display-toggle");
+try {
+  artistDisplayToggle.setAttribute("aria-expanded", String(localStorage.getItem("tagcast-artist-display-open") === "true"));
+} catch { /* use the collapsed default when storage is unavailable */ }
+artistDisplayToggle.addEventListener("click", () => {
+  const open = artistDisplayToggle.getAttribute("aria-expanded") !== "true";
+  artistDisplayToggle.setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("tagcast-artist-display-open", String(open)); } catch { /* private/full storage */ }
+});
 
 $("#show-artists").addEventListener("click", showArtistBrowse);
 $("#artists-search-clear").addEventListener("click", () => {

@@ -261,7 +261,8 @@ class Handler(SimpleHTTPRequestHandler):
             ids = [i for i in (parse_qs(url.query).get("ids") or [""])[0].split(",") if i]
             self._run(lambda: {"albums": self.studio.album_details(ids)})
         elif url.path == "/api/tracks":
-            self._run(lambda: self.studio.search_tracks(query.get("q"), query.get("order")))
+            self._run(lambda: self.studio.search_tracks(query.get("q"), query.get("order"),
+                                                      query.get("offset"), query.get("limit")))
         elif url.path == "/api/queue-sync":
             self._run(self.studio.queue_sync.view)
         elif url.path == "/api/playlists":
@@ -311,6 +312,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._run(lambda: self.studio.browse(query.get("kind"), query.get("key"), query.get("q"),
                                                query.get("offset", "0"), query.get("limit", "50"),
                                                query.get("sort", "az")))
+        elif url.path == "/api/artist/appearances":
+            self._run(lambda: self.studio.artist_appearances(query.get("ids", "")))
         elif url.path == "/callback":
             self._callback(parse_qs(url.query))
         elif url.path.startswith("/api/"):
@@ -343,7 +346,11 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cleanup/stop": lambda b: self.studio.cleanup.cancel(b.get("id")),
             "/api/year-review/analyse": lambda b: self.studio.year_review.analyse(),
             "/api/year-review/choice": self.studio.year_review.choice,
+            "/api/uploads/check": self.studio.music_uploads.check,
+            "/api/uploads/cancel-check": self.studio.music_uploads.cancel_check,
             "/api/uploads/prepare": self.studio.music_uploads.prepare,
+            "/api/uploads/choose": self.studio.music_uploads.choose,
+            "/api/uploads/review-copies": self.studio.music_uploads.review_copies,
             "/api/uploads/start": self.studio.music_uploads.start,
             **{f"/api/uploads/{action}": lambda body, action=action: self.studio.music_uploads.control(action, body)
                for action in ("pause", "resume", "stop", "clear")},

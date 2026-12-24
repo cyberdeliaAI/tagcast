@@ -1,5 +1,5 @@
 "use strict";
-const {contextBridge, ipcRenderer} = require("electron");
+const {contextBridge, ipcRenderer, webUtils} = require("electron");
 const listen = (channel, callback) => {
   const listener = (_event, value) => callback(value);
   ipcRenderer.on(channel, listener);
@@ -50,8 +50,27 @@ window.addEventListener("DOMContentLoaded", () => {
   publish();
 });
 
+// Resolve only files from a real drop on the visible Uploads target. Never
+// accept a renderer-provided file or expose the event or webUtils to the page.
+let uploadDrop = null;
+window.addEventListener("drop", event => {
+  const zone = event.target?.closest?.("#music-upload-drop");
+  if (!event.isTrusted || !zone || !uploadDrop || window.top !== window) return;
+  event.preventDefault();
+  if (zone.closest("fieldset")?.disabled || !zone.getClientRects().length) return;
+  const files = event.dataTransfer?.files;
+  if (!files?.length) return;
+  const invalid = {code: "desktop.picker_limit"};
+  if (files.length > 100) return uploadDrop(invalid);
+  let paths;
+  try { paths = Array.from(files, file => webUtils.getPathForFile(file)); }
+  catch { return uploadDrop({code: "desktop.picker_unavailable"}); }
+  if (paths.some(path => !path || path.length > 4096 || /[\r\n\0]/.test(path))) return uploadDrop(invalid);
+  uploadDrop({paths});
+});
 contextBridge.exposeInMainWorld("tagcastUploads", {
-  choose: kind => ipcRenderer.invoke("uploads:choose", kind)
+  choose: kind => ipcRenderer.invoke("uploads:choose", kind),
+  onDrop: callback => { uploadDrop = typeof callback === "function" ? callback : null; }
 });
 
 // Fixed updater actions only. No URL, local path or installer command crosses IPC.

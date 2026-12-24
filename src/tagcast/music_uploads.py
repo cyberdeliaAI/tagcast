@@ -11,6 +11,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import upload_check, upload_comparison
 from . import uploads as engine
 from .library import ConflictError, LibraryError
 
@@ -26,6 +27,8 @@ PREPARATION_ERRORS = {
     "duplicates": "iBroadcast's list of uploaded files could not be read. No files were uploaded. Try preparing again later.",
     "scan": "The selected files or folders could not be scanned. Check file access and choose at most 1,000 audio files.",
     "hash": "The selected files could not be checked. Check file access and available space in Tagcast's settings folder.",
+    "compare": "The library comparison could not be completed. Reload the library and prepare again.",
+    "stale": "The iBroadcast library changed. Reload the library and prepare again to compare the latest files.",
     "recent": "Too many recent uploads are still missing from iBroadcast's file list. Check their results in iBroadcast before starting a new upload session. No files were uploaded.",
 }
 
@@ -51,6 +54,10 @@ class MusicUploads:
         self.recent = {}  # Account/session-bound MD5 outcomes, never persisted.
         self.review = None
         self.preparing = False
+        self.checking = None
+        self.matches = {}
+        self.copy_review = None
+        self.review_snapshot = None
         self.phase = self.error = ""
         self.checked = self.total = self.ignored = 0
 
@@ -73,7 +80,7 @@ class MusicUploads:
                 and upload_authorized(owner[0])
 
     def _busy(self):
-        return self.preparing or (self.job is not None and self.job.state in ACTIVE)
+        return self.checking is not None or self.preparing or (self.job is not None and self.job.state in ACTIVE)
 
     def _remember_job(self):
         # Called under Studio.lock only after the current job is terminal. Its
@@ -112,10 +119,16 @@ class MusicUploads:
         for row in rows:
             row["note"] = safe(row["note"])
         page = max(0, min(page, max(0, (len(rows) - 1) // PAGE_SIZE)))
+        start = page * PAGE_SIZE
+        for index in range(start, min(start + PAGE_SIZE, len(rows))):
+            if match := self.matches.get(index):
+                rows[index]["comparison"] = dict(match, index=index)
         return {"preparing": self.preparing, "phase": self.phase, "error": self.error,
                 "checked": self.checked, "total": self.total, "ignored": self.ignored,
                 "review": self.review[0] if self.review else None,
                 "summary": engine.plan_summary(self.items), "job": job,
+                "comparisons": len(self.matches),
+                "replacements": sum(m["choice"] == "replace" for m in self.matches.values()),
                 "page": page, "pages": max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE),
                 "items": rows[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]}
 
@@ -126,9 +139,27 @@ class MusicUploads:
             raise LibraryError("Choose a valid uploads page.") from None
         with self.lock:
             self._bind(self._context(session))
-            return self._view(page)
+            view = self._view(page)
+            library, owner, generation = self.studio.library, self.owner, self.generation
+            if not self.job or self._busy() or not view["replacements"]:
+                return view
+            items, snapshot = self.items, self.review_snapshot
+        # Membership indexes can be expensive on a newly reloaded library.
+        for row in view["items"]:
+            match = row.get("comparison")
+            if match and match["choice"] == "replace":
+                item = items[match["index"]]
+                if item.status == engine.SENT and snapshot == library.queue_snapshot:
+                    match["outcome"] = "waiting"
+                else:
+                    match["outcome"] = upload_comparison.receipt(library, item, match)
+        with self.lock:
+            if not self._valid(owner, generation) or self.studio.library is not library or self.items is not items:
+                raise ConflictError("The upload results changed. Reopen Uploads.")
+        return view
 
-    def prepare(self, body):
+    @staticmethod
+    def _paths(body):
         roots = body.get("paths")
         if not isinstance(roots, list) or not 1 <= len(roots) <= MAX_ROOTS \
                 or any(not isinstance(p, str) or not p.strip() or len(p) > 4096
@@ -137,6 +168,57 @@ class MusicUploads:
         paths = [Path(p).expanduser() for p in roots]
         if any(not p.is_absolute() for p in paths):
             raise LibraryError("Choose complete local file or folder paths.")
+        return paths
+
+    def check(self, body):
+        """One local read on this request thread. Never creates or consumes a review."""
+        paths = self._paths(body)
+        key = body.get("check")
+        if not isinstance(key, str) or not 1 <= len(key) <= 100:
+            raise LibraryError("Choose a valid album check.")
+        with self.lock:
+            owner = self._context(body.get("session"))
+            self._bind(owner)
+            if self._busy() or self.review or self.job or self.items:
+                raise ConflictError("Return to the file selection before checking albums.")
+            generation, library = self.generation, self.studio.library
+            stop = threading.Event()
+            self.checking = key, stop
+
+        def current():
+            with self.lock:
+                return (not stop.is_set() and self._valid(owner, generation)
+                        and library is self.studio.library)
+
+        try:
+            result = upload_check.inspect(paths, stop, current, MAX_FILES)
+            if not current():
+                raise engine.Stopped()
+            rows = [row for album in result["albums"] for disc in album["discs"]
+                    for row in disc["tracks"]]
+            upload_comparison.compare(library, rows, current)
+            if not current():
+                raise engine.Stopped()
+            return result
+        except engine.Stopped:
+            raise ConflictError("The album check stopped. Check the selection again.") from None
+        except (engine.UploadError, OSError, ValueError):
+            raise LibraryError("Check file access or choose a smaller selection.",
+                               code="uploads.check_failed") from None
+        finally:
+            with self.lock:
+                if self.checking == (key, stop):
+                    self.checking = None
+
+    def cancel_check(self, body):
+        with self.lock:
+            if self._context(body.get("session")) == self.owner and self.checking \
+                    and self.checking[0] == body.get("check"):
+                self.checking[1].set()
+            return {}
+
+    def prepare(self, body):
+        paths = self._paths(body)
         with self.lock:
             owner = self._context(body.get("session"))
             self._bind(owner)
@@ -147,6 +229,7 @@ class MusicUploads:
             generation = self.generation
             self.stop = stop = threading.Event()
             self.items, self.job, self.review, self.error = [], None, None, ""
+            self.matches, self.copy_review = {}, None
             self.library = self.studio.library
             self.preparing, self.phase = True, "Checking upload permission and supported file types…"
             self.checked = self.total = self.ignored = 0
@@ -167,6 +250,7 @@ class MusicUploads:
                 if not valid():
                     return
                 self.transfer = transfer
+                library = self.library
             # Existing JSON transport supplies its shared OAuth refresh gate.
             # This status read is read-only; reject its result if the captured
             # session changed while the request was in flight.
@@ -178,6 +262,13 @@ class MusicUploads:
             if not extensions:
                 stage = "missing_types"
                 raise engine.UploadError("iBroadcast did not provide its supported audio file types.")
+            # Reuse the status request already made by preparation. Avoid comparing
+            # to a snapshot known to be stale even if there are no matches in it.
+            native = status.get("status")
+            revision = native.get("lastmodified") if isinstance(native, dict) else None
+            if revision and library.lastmodified and str(revision) != library.lastmodified:
+                stage = "stale"
+                raise engine.UploadError("Library changed.")
             stage = "duplicates"
             with self.lock:
                 if not valid():
@@ -229,12 +320,20 @@ class MusicUploads:
                         item.status, item.note = engine.UPLOADED, (
                             "Accepted by iBroadcast earlier in this upload session, but not listed yet. "
                             "It is not sent again.")
+            stage = "compare"
+            with self.lock:
+                if not valid():
+                    return
+                self.phase = "Comparing track tags and file formats with the loaded library…"
+            matches = upload_comparison.plan(library, items, stop, valid)
             stage = "recent"
-            if len(recent) + sum(item.status == engine.NEW for item in items) > MAX_RECENT_UPLOADS:
+            if len(recent) + sum(item.status in (engine.NEW, upload_comparison.KEPT) for item in items) > MAX_RECENT_UPLOADS:
                 raise engine.UploadError("Recent upload outcome limit reached.")
             with self.lock:
                 if valid():
                     self.items = items
+                    self.matches = matches
+                    self.review_snapshot = library.queue_snapshot
                     self.review = (secrets.token_urlsafe(24), time.monotonic() + REVIEW_LIFETIME)
                     self.phase = "Review ready. No music has been uploaded."
         except engine.Stopped:
@@ -261,19 +360,108 @@ class MusicUploads:
         value = self.studio._read(name)
         return value if isinstance(value, dict) and isinstance(value.get("files", {}), dict) else None
 
-    def start(self, body):
+    def _review_owner(self, body):
+        owner = self._context(body.get("session"))
+        if owner != self.owner or self._busy() or not self.review \
+                or not secrets.compare_digest(str(body.get("review", "")), self.review[0]) \
+                or time.monotonic() > self.review[1] or self.library is not self.studio.library:
+            raise ConflictError("This upload review is no longer current. Prepare again.")
+        return owner
+
+    def choose(self, body):
+        """Only change the displayed, eligible matches. Rotate stale tab tokens."""
+        with self.lock:
+            self._review_owner(body)
+            page, indices, choice = body.get("page"), body.get("indices"), body.get("choice")
+            if type(page) is not int or page < 0 or not isinstance(indices, list) \
+                    or not 1 <= len(indices) <= PAGE_SIZE or any(
+                        type(i) is not int or i // PAGE_SIZE != page or i not in self.matches
+                        for i in indices) or len(set(indices)) != len(indices):
+                raise LibraryError("Choose tracks from the current upload review.")
+            for i in indices:
+                advice = self.matches[i]["advice"]
+                if choice not in ("keep", "send" if advice == "manual" else "replace") \
+                        or (len(indices) > 1 and choice != "keep" and advice != "upgrade"):
+                    raise LibraryError("Review this upload choice separately.")
+            for i in indices:
+                self.matches[i]["choice"] = choice
+                self.items[i].status = upload_comparison.KEPT if choice == "keep" else engine.NEW
+            self.review = secrets.token_urlsafe(24), self.review[1]
+            return self._view(page)
+
+    def review_copies(self, body):
+        """Review one album's verified old copies after an explicit library reload."""
         with self.lock:
             owner = self._context(body.get("session"))
-            if owner != self.owner or self._busy() or not self.review \
-                    or not secrets.compare_digest(str(body.get("review", "")), self.review[0]) \
-                    or time.monotonic() > self.review[1] or self.library is not self.studio.library:
-                raise ConflictError("This upload review is no longer current. Prepare again.")
+            if owner != self.owner or not self.job or self._busy():
+                raise ConflictError("Reopen the completed upload before reviewing copies.")
+            generation, library, job = self.generation, self.studio.library, self.job
+            if self.review_snapshot == library.queue_snapshot:
+                raise ConflictError("Reload the library to verify both copies first.")
+            pairs = [(self.items[i], m) for i, m in self.matches.items()
+                     if m["choice"] == "replace" and m["candidates"][0]["album_id"] == body.get("album")]
+        pairs = [(item, m) for item, m in pairs if upload_comparison.receipt(library, item, m) == "both"]
+        pairs.sort(key=lambda pair: pair[1]["candidates"][0]["id"] != body.get("track"))
+        pairs = pairs[:500]
+        old_ids = [m["candidates"][0]["id"] for _, m in pairs]
+        new_ids = [str(item.track_id) for item, _ in pairs]
+        if not pairs or len(set(old_ids + new_ids)) != 2 * len(pairs) \
+                or body.get("track") not in old_ids:
+            raise ConflictError("Reload the library to verify both copies first.")
+        token = secrets.token_urlsafe(24)
+        with self.lock:
+            if not self._valid(owner, generation) or self.studio.library is not library or self.job is not job:
+                raise ConflictError("The upload results changed. Reopen Uploads.")
+            self.copy_review = (token, time.monotonic() + REVIEW_LIFETIME, job, library.queue_snapshot,
+                                library.combine_sets, pairs)
+        return {"token": token, "album": body["album"], "old": old_ids, "new": new_ids}
+
+    def verify_copies(self, client, body, wanted):
+        """Consume once and require a fresh read of both sides under Studio.save_lock."""
+        conflict = ConflictError("The reviewed copies changed. Reload the library and review again.")
+        with self.lock:
+            owner = self._context(body.get("session"))
+            if not self.copy_review or owner != self.owner or owner[0] is not client:
+                raise conflict
+            token, deadline, job, snapshot, combine, pairs = self.copy_review
+            expected = {int(m["candidates"][0]["id"]): (int(m["candidates"][0]["album_id"]),
+                        m["candidates"][0]["title"][:300]) for _, m in pairs}
+            if body.get("upload_review") != token or job is not self.job or wanted != expected \
+                    or time.monotonic() > deadline or snapshot != self.studio.library.queue_snapshot:
+                raise conflict
+            self.copy_review = None
+            generation = self.generation
+        fresh, _ = self.studio._current(client, refresh=True)
+        if fresh.combine_sets != combine or any(upload_comparison.receipt(fresh, item, match) != "both"
+                                                for item, match in pairs):
+            raise conflict
+        with self.lock:
+            if not self._valid(owner, generation) or self.job is not job or fresh is not self.studio.library:
+                raise conflict
+        return {int(m["candidates"][0]["id"]): (item, m) for item, m in pairs}
+
+    def start(self, body):
+        with self.lock:
+            owner = self._review_owner(body)
             if not any(item.status == engine.NEW for item in self.items):
                 raise LibraryError("There are no new files to upload in this selection.")
+            revision, combined = self.library.lastmodified, bool(self.library.combine_sets)
+            compared = [self.items[i] for i, m in self.matches.items() if m["choice"] != "keep"]
             self.review, self.library = None, None  # consume before any audio can leave
             generation = self.generation
             stop = self.stop
+
+            def guard():
+                if not any(item.status == engine.QUEUED for item in compared):
+                    return True
+                current, account = self.studio._remote_state(owner[0])
+                with self.lock:
+                    return bool(revision and current == revision and account == owner[1]
+                                and combined == bool(self.studio.combine_sets)
+                                and self._valid(owner, generation) and not stop.is_set())
+
             self.job = engine.UploadJob(engine.UploadService(owner[0]), self.items,
+                                        before_send=guard if compared else None,
                                         valid=lambda: not stop.is_set() and self._valid(owner, generation))
             self._jobs = [job for job in self._jobs if job._thread and job._thread.is_alive()]
             self._jobs.append(self.job)
@@ -299,12 +487,15 @@ class MusicUploads:
                     raise ConflictError("Stop the current upload task first.")
                 self._remember_job()
                 self.items, self.job, self.review, self.library = [], None, None, None
+                self.matches, self.copy_review = {}, None
                 self.error = self.phase = ""
             else:
                 raise LibraryError("Choose an available upload action.")
             return self._view()
 
     def _stop(self):
+        if self.checking:
+            self.checking[1].set()
         self.stop.set()
         transfer, job = self.transfer, self.job
         if not transfer and not job:
@@ -336,7 +527,10 @@ class MusicUploads:
     def close(self):
         with self.lock:
             self._stop()
+            self.checking = None
             self.generation += 1
+            self.review_snapshot = None
+            self.matches, self.copy_review = {}, None
             self.owner = self.library = self.review = self.job = self.transfer = None
             self.items = []
             self.recent = {}

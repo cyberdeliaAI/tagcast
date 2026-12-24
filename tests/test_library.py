@@ -349,6 +349,18 @@ class RecentlyPlayedTests(unittest.TestCase):
 
 
 class BrowseTests(unittest.TestCase):
+    def test_artist_appearances_use_performer_ids_and_the_displayed_disc_set(self):
+        data = raw()
+        albums, tracks = data["library"]["albums"], data["library"]["tracks"]
+        tracks["map"].update(artists_additional=8, artists_additional_map={"artist_id": 0, "phrase": 1, "type": 2})
+        albums["11"][4] = 2
+        albums["13"] = ["Other artist", 5, [105], 1992, 1]
+        tracks["105"] = ["Artist A in the title", 13, 5, 1992, "Jazz", 1, False, 0]
+        tracks["102"].append([[4, "feat.", "artist"], [6, "", "composer"]])
+        library = Library(data)
+        self.assertEqual(library.artist_appearance_album_ids(["4"]), ["10", "12", "13"])
+        self.assertEqual(library.artist_appearance_album_ids(["6", "99"]), [])
+
     def test_track_artists_use_ids_and_exact_names_not_substring_matches(self):
         data = raw()
         data["library"]["artists"]["4"] = ["Björk; Guest"]
@@ -649,6 +661,24 @@ class SearchTests(unittest.TestCase):
         limited = library.search_tracks("madness", relevance=True, limit=1)
         self.assertEqual((limited["total"], limited["tracks"][0]["id"]), (4, "3"))
         self.assertEqual(library.search_tracks("madness", limit=1)["tracks"][0]["title"], "Aristillus")
+
+    def test_every_search_hit_is_reachable_once_across_page_and_playback_limits(self):
+        for count in (199, 200, 201, 1000, 1001, 1250):
+            with self.subTest(count=count):
+                ids = list(range(1, count + 1))
+                tracks = {str(i): {"title": "Synthetic", "album_id": 10, "artist_id": 4,
+                                   "track": i} for i in ids}
+                library = Library({"library": {"tracks": tracks, "artists": {"4": {"name": "Björk"}},
+                                  "albums": {"10": {"name": "Test", "artist_id": 4, "tracks": ids}}}})
+                found = []
+                for offset in range(0, count, 200):
+                    page = library.search_tracks("synthetic", 200, offset=offset, relevance=True, paged=True)
+                    self.assertEqual(page["total"], count)
+                    self.assertEqual(page["snapshot"], library.queue_snapshot)
+                    self.assertLessEqual(len(page["tracks"]), 200)
+                    found.extend(int(row["id"]) for row in page["tracks"])
+                self.assertEqual(found, ids)
+                self.assertEqual(len(library.search_tracks("synthetic")["tracks"]), min(count, 1000))
 
     def test_recent_tracks_uses_only_dated_active_tracks_and_caps_the_snapshot(self):
         from datetime import date, timedelta

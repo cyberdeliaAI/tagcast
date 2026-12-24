@@ -1795,6 +1795,9 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(studio.search_tracks("")["tracks"], [])
         with self.assertRaises(client.ApiError):
             studio.search_tracks("x" * 201)
+        for offset, limit in ((-1, 200), (0, 0), (0, 201), ("invalid", 50)):
+            with self.subTest(offset=offset, limit=limit), self.assertRaises(client.ApiError):
+                studio.search_tracks("Kate", offset=offset, limit=limit)
 
     def test_undo_restores_covers_and_explains_tracks_that_had_none(self):
         mock_ibroadcast.STATE["tracks"][901]["artwork_id"] = 0

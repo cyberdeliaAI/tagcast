@@ -8,6 +8,7 @@ function applyMusicUploadSettings(data) {
   const v = musicUploadsView;
   v.enabled = data.music_uploads === true;
   v.authorized = data.music_uploads_authorized === true;
+  if (!v.enabled) uploadCheck.reset();
   updateMusicUploadPermission();
   if (typeof applySidebarLayout === "function") applySidebarLayout();
   if (state.screen === "uploads") syncMusicUploadsPage();
@@ -64,11 +65,19 @@ function musicUploadMarkup() {
     <p class="muted" ${label("uploads.form.intro")}</p>
     <form id="music-upload-form"><fieldset id="music-upload-selection">
       ${native ? `<div class="downloads-buttons"><button type="button" class="button" data-music-upload-choose="files" ${label("uploads.form.chooseFiles")}</button><button type="button" class="button" data-music-upload-choose="folder" ${label("uploads.form.chooseFolder")}</button><span id="music-upload-chosen" class="muted">${TagcastI18n.html("uploads.selection.none")}</span></div>` : ""}
+      ${native && window.tagcastUploads.onDrop ? `<div id="music-upload-drop" ${label("uploads.check.drop")}</div>` : ""}
       <details id="music-upload-path-details" ${native ? "" : "open"}><summary ${label("uploads.form.paths")}</summary>
         <label class="field" ${label("uploads.form.pathsLabel")}<textarea id="music-upload-paths" rows="4" required spellcheck="false" placeholder="${TagcastI18n.html("uploads.form.pathsPlaceholder")}" data-i18n-attr="placeholder=uploads.form.pathsPlaceholder" aria-describedby="music-upload-path-help"></textarea><small id="music-upload-path-help" ${label("uploads.form.pathsHelp")}</small></label>
       </details>
-      <div class="downloads-buttons"><button type="submit" class="button primary" id="music-upload-prepare" ${label("uploads.form.prepare")}</button></div>
+      <div class="downloads-buttons">
+        <button type="button" class="button" id="music-upload-check" aria-describedby="upload-check-note" ${label("uploads.check.action")}</button>
+        <button type="submit" class="button primary" id="music-upload-prepare" ${label("uploads.form.prepare")}</button>
+      </div>
+      <p class="muted" id="upload-check-note" ${label("uploads.check.note")}</p>
     </fieldset></form>
+    <div id="upload-check-busy" hidden><span id="upload-check-status" role="status"></span>
+      <button type="button" class="button small" id="upload-check-stop" ${label("uploads.results.stop")}</button></div>
+    <section id="upload-check-report" aria-labelledby="upload-check-heading" hidden></section>
     <details class="uploads-guide"><summary ${label("uploads.guide.heading")}</summary>
       <p ${label("uploads.guide.preparation")}</p>
       <p ${label("uploads.guide.tags")}</p>
@@ -87,6 +96,14 @@ function musicUploadMarkup() {
         <button type="button" class="button" id="music-upload-reload" hidden ${label("common.reloadLibrary")}</button>
       </div></div>
       <p id="music-upload-phase" role="status"></p><p class="muted" id="music-upload-summary"></p>
+      <section id="upload-match-summary" hidden>
+        <strong id="upload-match-count" role="status"></strong>
+        <p id="upload-match-note" class="muted"></p>
+        <div class="downloads-buttons">
+          <button type="button" class="button small" id="upload-match-upgrade" ${label("uploads.match.pageUpgrade")}</button>
+          <button type="button" class="button small" id="upload-match-keep" ${label("uploads.match.pageKeep")}</button>
+        </div>
+      </section>
       <progress id="music-upload-progress" hidden aria-label="${TagcastI18n.html("uploads.results.progress")}" data-i18n-attr="aria-label=uploads.results.progress"></progress>
       <p class="muted uploads-current" id="music-upload-current" hidden></p>
       <p class="warning-text" id="music-upload-uncertain" hidden ${label("uploads.results.uncertain")}</p>
@@ -97,12 +114,12 @@ function musicUploadMarkup() {
 }
 
 // Status codes from the server and the interface text keys shown for them.
-const musicUploadLabels = {new: "uploads.status.new", uploaded: "uploads.status.alreadyUploaded", duplicate: "uploads.status.duplicate",
+const musicUploadLabels = {new: "uploads.status.new", kept: "uploads.match.kept", uploaded: "uploads.status.alreadyUploaded", duplicate: "uploads.status.duplicate",
   too_large: "uploads.status.tooLarge", empty: "uploads.status.empty", unreadable: "uploads.status.unreadable", unsupported: "uploads.status.unsupported", not_regular: "uploads.status.notRegular",
   queued: "uploads.status.queued", sending: "uploads.status.sending", sent: "uploads.status.uploaded", confirmed: "uploads.status.uploaded",
   failed: "uploads.status.failed", uncertain: "uploads.status.uncertain", stopped: "uploads.status.stopped", not_sent: "uploads.status.notSent"};
 // The same statuses counted in the summary line ("3 too large").
-const musicUploadCountLabels = {new: "uploads.summary.new", uploaded: "uploads.summary.alreadyUploaded", duplicate: "uploads.summary.duplicate",
+const musicUploadCountLabels = {new: "uploads.summary.new", kept: "uploads.match.keptCount", uploaded: "uploads.summary.alreadyUploaded", duplicate: "uploads.summary.duplicate",
   too_large: "uploads.summary.tooLarge", empty: "uploads.summary.empty", unreadable: "uploads.summary.unreadable", unsupported: "uploads.summary.unsupported", not_regular: "uploads.summary.notRegular",
   queued: "uploads.summary.queued", sending: "uploads.summary.sending",
   failed: "uploads.summary.failed", uncertain: "uploads.summary.uncertain", stopped: "uploads.summary.stopped", not_sent: "uploads.summary.notSent"};
@@ -114,7 +131,7 @@ function musicUploadStatusLabel(status) {
 function musicUploadComplete(data) {
   const counts = data?.job?.counts || {};
   return Boolean(data?.job?.state === "done" && !data.error && (counts.sent || counts.confirmed)
-    && Object.entries(counts).every(([status, n]) => !n || ["sent", "confirmed", "uploaded", "duplicate"].includes(status)));
+    && Object.entries(counts).every(([status, n]) => !n || ["sent", "confirmed", "uploaded", "duplicate", "kept"].includes(status)));
 }
 
 function musicUploadSummary(data) {
@@ -128,7 +145,7 @@ function musicUploadSummary(data) {
     ...(data.ignored ? [TagcastI18n.text("uploads.summary.ignored", {count: Number(data.ignored)})] : [])].join(" · ");
 }
 
-function musicUploadFileRows(items, active, expanded = new Set()) {
+function musicUploadFileRows(items, active, expanded = new Set(), editable = false) {
   const groups = [];
   for (const item of items) {
     const slash = item.label.lastIndexOf("/"), folder = item.label.slice(0, Math.max(0, slash));
@@ -138,7 +155,7 @@ function musicUploadFileRows(items, active, expanded = new Set()) {
     let note = item.note || "";
     if (success) note = TagcastI18n.text(item.verified ? "uploads.file.verified" : active ? "uploads.file.checkFollows"
       : note.startsWith("Not verified:") ? "uploads.file.checkUnavailable" : "uploads.file.checkPending");
-    const row = `<li class="uploads-file"><div class="uploads-file-info"><strong>${escapeHtml(name)}</strong><small>${bytes(item.size)}</small>${note ? problem ? `<p class="uploads-file-note">${escapeHtml(note)}</p>` : `<details data-upload-file="${escapeHtml(item.label)}" ${expanded.has(item.label) ? "open" : ""}><summary>${TagcastI18n.html("uploads.file.details")}</summary><p>${escapeHtml(note)}</p></details>` : ""}</div><span class="uploads-file-status${success ? " is-uploaded" : problem ? " is-problem" : ""}">${musicUploadStatusLabel(item.status)}</span></li>`;
+    const row = `<li class="uploads-file"><div class="uploads-file-info"><strong>${escapeHtml(name)}</strong><small>${bytes(item.size)}</small>${uploadComparison.detail(item.comparison, editable)}${note ? problem ? `<p class="uploads-file-note">${escapeHtml(note)}</p>` : `<details data-upload-file="${escapeHtml(item.label)}" ${expanded.has(item.label) ? "open" : ""}><summary>${TagcastI18n.html("uploads.file.details")}</summary><p>${escapeHtml(note)}</p></details>` : ""}</div><span class="uploads-file-status${success ? " is-uploaded" : problem ? " is-problem" : ""}">${musicUploadStatusLabel(item.status)}</span></li>`;
     if (groups.at(-1)?.folder !== folder) groups.push({folder, rows: []});
     groups.at(-1).rows.push(row);
   }
@@ -149,7 +166,43 @@ function updateMusicUploadSelection() {
   const count = $("#music-upload-paths").value.split(/\r?\n/).filter(p => p.trim()).length;
   const chosen = $("#music-upload-chosen");
   if (chosen) chosen.textContent = count ? TagcastI18n.text("uploads.selection.chosen", {count}) : TagcastI18n.text("uploads.selection.none");
+  $("#music-upload-check").disabled = !count;
 }
+
+function musicUploadPaths() {
+  return $("#music-upload-paths").value.split(/\r?\n/).map(p => p.trim()).filter(Boolean);
+}
+
+function addMusicUploadPaths(paths) {
+  const field = $("#music-upload-paths");
+  const combined = [...new Set([...field.value.split(/\r?\n/).filter(Boolean), ...paths])];
+  if (combined.length > 100) throw TagcastI18n.failure("desktop.picker_limit");
+  uploadCheck.reset();
+  field.value = combined.join("\n");
+  updateMusicUploadSelection();
+}
+
+for (const type of ["dragover", "dragleave", "drop"]) {
+  $("#uploads-page").addEventListener(type, event => {
+    const zone = event.target.closest?.("#music-upload-drop");
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.toggle("over", type === "dragover" && !$("#music-upload-selection").disabled);
+  });
+}
+window.tagcastUploads?.onDrop?.(result => {
+  const v = musicUploadsView;
+  if (state.screen !== "uploads" || !musicUploadsReady() || v.session !== state.connection.playback_session
+      || v.busy || musicUploadsActive() || v.data?.review || $("#music-upload-setup").hidden) return;
+  try {
+    if (result.code) throw TagcastI18n.failure(result.code);
+    if (!result.paths?.length) return;
+    addMusicUploadPaths(result.paths);
+    v.error = "";
+    $("#music-upload-check").focus({preventScroll: true});
+  } catch (error) { v.error = TagcastI18n.errorText(error); }
+  renderMusicUploads();
+});
 
 function focusMusicUploadPaths() {
   $("#music-upload-path-details").open = true;
@@ -162,7 +215,7 @@ function musicUploadPhase(data) {
   const job = data.job;
   if (!job) return data.phase;
   const counts = job.counts;
-  const needsChecking = Object.keys(counts).some(key => counts[key] && !["sent", "confirmed", "uploaded", "duplicate"].includes(key));
+  const needsChecking = Object.keys(counts).some(key => counts[key] && !["sent", "confirmed", "uploaded", "duplicate", "kept"].includes(key));
   const label = TagcastI18n.text(job.state === "paused" ? counts.sending ? "uploads.phase.pausing" : "uploads.phase.paused"
     : job.state === "done" ? needsChecking ? "uploads.phase.toCheck" : "uploads.phase.complete"
     : job.state === "stopped" ? "uploads.phase.stopped" : job.state === "failed" ? "uploads.phase.failed" : "uploads.phase.uploading");
@@ -172,6 +225,7 @@ function musicUploadPhase(data) {
 function renderMusicUploads() {
   if (state.screen !== "uploads") return;
   const v = musicUploadsView, page = $("#uploads-page");
+  if (!musicUploadsReady()) uploadCheck.reset();
   if (state.loading) {
     v.initialized = false;
     page.innerHTML = musicUploadsIntro() + `<p role="status">${TagcastI18n.html("uploads.page.waiting")}</p>`;
@@ -193,6 +247,8 @@ function renderMusicUploads() {
   // Keep the form DOM/draft, but let the review or results take the main place.
   $("#music-upload-setup").hidden = results;
   $("#music-upload-results").hidden = !results;
+  if (results) uploadCheck.reset();
+  uploadCheck.render();
   updateMusicUploadSelection();
   if (!d) return;
   const job = d.job, counts = job?.counts || d.summary.counts;
@@ -212,17 +268,20 @@ function renderMusicUploads() {
   $("#music-upload-current").textContent = job?.current || "";
   $("#music-upload-uncertain").hidden = !counts.uncertain;
   // Byte progress changes frequently; it does not change a file row or its Details.
-  const list = $("#music-upload-files"), signature = JSON.stringify([d.items.map(({label, size, status, note, verified}) => ({label, size, status, note, verified})), active, TagcastI18n.language]);
+  const list = $("#music-upload-files"), signature = JSON.stringify([d.items.map(({label, size, status, note, verified, comparison}) => ({label, size, status, note, verified, comparison})), active, Boolean(d.review), TagcastI18n.language]);
   if (list.dataset.items !== signature) {
     const expanded = new Set([...list.querySelectorAll("details[open]")].map(node => node.dataset.uploadFile));
     const focused = document.activeElement?.closest?.("#music-upload-files details")?.dataset.uploadFile;
-    list.innerHTML = musicUploadFileRows(d.items, active, expanded);
+    const choice = document.activeElement?.closest?.("[data-upload-choice]")?.id;
+    list.innerHTML = musicUploadFileRows(d.items, active, expanded, Boolean(d.review));
+    if (choice) $(`#${choice}`)?.focus({preventScroll: true});
     list.dataset.items = signature;
     if (focused) {
       const detail = [...list.querySelectorAll("details")].find(node => node.dataset.uploadFile === focused);
       if (detail) detail.querySelector("summary").focus({preventScroll: true}); else v.focus = true;
     }
   }
+  uploadComparison.controls(d, locked);
   v.page = d.page;
   $("#music-upload-page").textContent = `${d.page + 1} / ${d.pages}`;
   $("#music-upload-pagination").hidden = d.pages <= 1;
@@ -245,6 +304,7 @@ function renderMusicUploads() {
 
 function syncMusicUploadsPage() {
   const v = musicUploadsView;
+  if (state.screen !== "uploads" || !musicUploadsReady() || v.session !== state.connection.playback_session) uploadCheck.reset();
   clearTimeout(v.timer); v.timer = null;
   if (v.session !== state.connection.playback_session) {
     v.session = state.connection.playback_session || ""; v.request++; v.data = null;
@@ -279,6 +339,7 @@ async function loadMusicUploads() {
 async function musicUploadAction(action, body = {}) {
   const v = musicUploadsView;
   if (!musicUploadsReady() || v.busy) return;
+  if (action === "prepare" || action === "clear") uploadCheck.reset();
   const session = state.connection.playback_session, request = ++v.request;
   v.busy = true; v.error = ""; clearTimeout(v.timer); renderMusicUploads();
   try {
@@ -297,7 +358,10 @@ async function musicUploadAction(action, body = {}) {
 }
 
 document.addEventListener("input", event => {
-  if (event.target.id === "music-upload-paths") updateMusicUploadSelection();
+  if (event.target.id === "music-upload-paths") {
+    uploadCheck.reset();
+    updateMusicUploadSelection();
+  }
 });
 document.addEventListener("invalid", event => {
   if (event.target.id === "music-upload-paths") focusMusicUploadPaths();
@@ -307,7 +371,7 @@ $("#show-uploads").addEventListener("click", () => showScreen("uploads"));
 $("#uploads-page").addEventListener("submit", event => {
   if (event.target.id !== "music-upload-form") return;
   event.preventDefault();
-  const paths = $("#music-upload-paths").value.split(/\r?\n/).map(p => p.trim()).filter(Boolean);
+  const paths = musicUploadPaths();
   musicUploadsView.page = 0;
   musicUploadAction("prepare", {paths});
 });
@@ -323,7 +387,7 @@ document.addEventListener("click", async event => {
   if (action) return musicUploadAction(action.dataset.musicUploadAction, {review: musicUploadsView.data?.review});
   const paging = target.closest("[data-music-upload-page]");
   if (paging) { musicUploadsView.page += Number(paging.dataset.musicUploadPage); return loadMusicUploads(); }
-  if (target.id === "music-upload-reload") { loadLive(); return; }
+  if (target.id === "music-upload-reload") { loadLive(Boolean(musicUploadsView.data?.replacements)); return; }
   const choose = target.closest("[data-music-upload-choose]");
   if (!choose || !musicUploadsReady() || musicUploadsActive() || musicUploadsView.busy) return;
   const session = state.connection.playback_session, v = musicUploadsView;
@@ -335,10 +399,9 @@ document.addEventListener("click", async event => {
     // The desktop picker reports a code beside its English message, so the error is shown translated.
     if (result.error) throw Object.assign(new Error(result.error), typeof result.code === "string" ? {code: result.code} : {});
     if (Array.isArray(result.paths) && result.paths.length) {
-      const field = $("#music-upload-paths");
-      field.value = [...new Set([...field.value.split(/\r?\n/).filter(Boolean), ...result.paths])].join("\n");
+      addMusicUploadPaths(result.paths);
       if (v.data?.review) { await api("/api/uploads/clear", {session}); v.data = null; }
-      updateMusicUploadSelection(); picked = true;
+      picked = true;
     }
   } catch (error) { if (session === state.connection.playback_session) v.error = TagcastI18n.errorText(error); }
   finally {

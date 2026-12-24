@@ -13,6 +13,7 @@ const HELP_TOPICS = {
   ]},
   uploads: {title: "help.uploads.title", scope: "#uploads-page", steps: [
     ["help.uploads.prepare.title", "help.uploads.prepare.body", ["#music-upload-form"]],
+    ["uploads.check.action", "uploads.check.note", ["#music-upload-check", "#upload-check-report"]],
     ["help.uploads.review.title", "help.uploads.review.body", ["#music-upload-results"]],
     ["help.uploads.progress.title", "help.uploads.progress.body", ["#music-upload-phase"]],
   ]},

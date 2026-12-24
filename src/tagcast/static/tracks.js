@@ -8,9 +8,6 @@ const trackSearch = {query: "", results: [], total: 0, page: 0, request: 0, load
   error: "", details: null, pageSize: storedPageSize("tagcast-tracks-per-page") || 50};
 let trackSearchTimer;
 
-// As on the server: case, accents and spacing don't count ("bjork" finds "Björk").
-const foldText = value => String(value || "").normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase().split(/\s+/).filter(Boolean).join(" ");
-
 // Preserve library order within equal relevance or upload-date groups.
 function localTracks(query, order = "") {
   const phrase = foldText(query), words = phrase.split(" "), found = [];

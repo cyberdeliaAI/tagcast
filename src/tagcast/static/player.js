@@ -214,6 +214,7 @@ function hideVisualPlayer() {
   if (typeof renderLyricsCoverBackground === "function") renderLyricsCoverBackground();
   $("#visual-player").hidden = true;
   document.body.classList.remove("visual-player-open");
+  repositionVisibleToast();
   $("#player-stage").removeAttribute("role");
   $("#player-stage").removeAttribute("aria-modal");
   $("#player-stage").removeAttribute("aria-label");
@@ -247,6 +248,7 @@ function openVisualPlayer() {
   stage.setAttribute("role", "dialog"); stage.setAttribute("aria-modal", "true");
   stage.setAttribute("aria-label", TagcastI18n.text("player.nowPlaying.heading"));
   document.body.classList.add("visual-player-open");
+  repositionVisibleToast();
   $("#visual-player").hidden = false;
   setVisualPlayerStatus(null);
   $("#player-fullscreen").setAttribute("aria-expanded", "true");
@@ -676,8 +678,9 @@ function renderNowPlaying() {
   $("#now-playing-current").innerHTML = track ? `<div class="now-playing-cover">${cover(album)}</div>
     <div class="now-playing-info">${page ? "" : `<h3>${escapeHtml(track.title)}</h3>`}<p class="now-playing-artist">${page && track.artist !== album.artist ? performerLinks(track) : albumArtistLinks(album)}</p>
     <p class="listening-album"><button class="text-action" data-album="${escapeHtml(album.id)}">${escapeHtml(album.name)}</button>${page && album.artist !== track.artist ? ` <span aria-hidden="true"> · </span><span class="listening-album-artist">${albumArtistLinks(album)}</span>` : ""}</p>
-    ${page ? listeningTrackMetadata(track) : ""}<div id="listening-meter" class="listening-meter" hidden role="img" aria-label="${TagcastI18n.html("listening.meter.label")}"></div>
-    ${page ? `<div class="now-playing-track-actions"><button class="button small" data-listening-edit="${escapeHtml(track.id)}" data-listening-album="${escapeHtml(album.id)}" ${!live() || state.loading ? "disabled" : ""}>${TagcastI18n.html("listening.track.edit")}</button><button class="button small" data-playlist-track="${escapeHtml(track.id)}" data-playlist-source="${escapeHtml(album.id)}">${TagcastI18n.html("listening.track.playlist")}</button></div>` : ""}</div>` : emptyPage ? listeningEmptyState() : `<p class="empty">${TagcastI18n.html(player.queue.length ? "player.nowPlaying.chooseQueued" : "player.nowPlaying.empty")}</p>`;
+    ${page ? listeningTrackMetadata(track) : ""}
+    ${page ? `<div class="now-playing-track-actions"><button class="button small" data-listening-edit="${escapeHtml(track.id)}" data-listening-album="${escapeHtml(album.id)}" ${!live() || state.loading ? "disabled" : ""}>${TagcastI18n.html("listening.track.edit")}</button><button class="button small" data-playlist-track="${escapeHtml(track.id)}" data-playlist-source="${escapeHtml(album.id)}">${TagcastI18n.html("listening.track.playlist")}</button></div>` : ""}
+    <div id="listening-meter" class="listening-meter" hidden role="img" aria-label="${TagcastI18n.html("listening.meter.label")}"></div></div>` : emptyPage ? listeningEmptyState() : `<p class="empty">${TagcastI18n.html(player.queue.length ? "player.nowPlaying.chooseQueued" : "player.nowPlaying.empty")}</p>`;
   if (typeof renderListeningExtras === "function") renderListeningExtras(track, focused);
   $("#now-playing-count").textContent = page && track ? TagcastI18n.text("listening.queue.position", {position: player.index + 1, count: player.queue.length}) : TagcastI18n.text("player.queue.count", {count: player.queue.length});
   $("#queue-save").hidden = !page;

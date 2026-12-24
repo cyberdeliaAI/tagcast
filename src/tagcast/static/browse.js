@@ -11,6 +11,7 @@ const browseKinds = Object.fromEntries(Object.entries({
   genres: {label: "nav.sidebar.genres", subtitle: "browse.genres.subtitle", search: "browse.genres.search", sort: "browse.genres.sort", count: "browse.genres.count"},
   tags: {label: "nav.sidebar.tags", subtitle: "browse.tags.subtitle", search: "browse.tags.search", sort: "browse.tags.sort", count: "browse.tags.count"},
   years: {label: "nav.sidebar.releaseYear", subtitle: "browse.years.subtitle", search: "browse.years.search", sort: "browse.years.sort", count: "browse.years.count"},
+  compilations: {label: "browse.compilations", subtitle: "browse.compilations.subtitle", search: "browse.detail.search", sort: "browse.detail.sortLabel", count: "browse.count.albums"},
   "latest-uploads": {label: "browse.latestUploads", subtitle: "browse.latestUploads.subtitle", search: "page.albums.searchPlaceholder", sort: "browse.detail.sortLabel", count: "browse.count.albums"},
   "upload-folders": {label: "nav.sidebar.uploadFolders", subtitle: "browse.uploadFolders.subtitle", search: "browse.uploadFolders.search", sort: "browse.uploadFolders.sort", count: "browse.uploadFolders.count"},
   uploaded: {label: "nav.sidebar.dateUploaded", subtitle: "browse.uploaded.subtitle", search: "browse.uploaded.search", sort: "browse.uploaded.sort", count: "browse.uploaded.count"},
@@ -65,8 +66,9 @@ const browseGroupContinuous = new Map(Object.keys(browseKinds).map(kind => {
   return [kind, controller];
 }));
 function browseContinuous() {
-  return browseView.key !== null ? browseAlbumContinuous : browseGroupContinuous.get(browseView.kind);
+  return browseAlbumGroup() ? browseAlbumContinuous : browseGroupContinuous.get(browseView.kind);
 }
+function browseAlbumGroup() { return browseView.key !== null || browseView.kind === "compilations"; }
 for (const controller of [browseAlbumContinuous, ...browseGroupContinuous.values()]) {
   controller.isActive = () => browseContinuous() === controller && browseView.loaded && !browseView.loading && !state.loading;
 }
@@ -163,20 +165,22 @@ async function loadBrowse() {
         return words.every(word => text.includes(word));
       }).sort(SORTS.uploaded_newest);
       browseView.total = browseView.rows.length;
-    } else if (!live()) localBrowse();
-    else {
-      const params = new URLSearchParams({kind: browseView.kind, q: browseView.query,
-        offset: String(continuousBrowseEnabled() ? 0 : browseView.page * browseView.pageSize), limit: String(continuousBrowseEnabled() ? browseContinuous().batch : browseView.pageSize), sort: browseView.key === null ? browseView.sort : "az"});
-      if (browseView.key !== null) params.set("key", browseView.key);
-      const data = await api(`/api/browse?${params}`);
-      if (request !== browseView.request || details !== state.details) return;
-      browseView.rows = data.groups || [];
-      browseView.albumIds = new Set(data.album_ids || []);
-      if (!data.group) { browseView.total = data.total || 0; browseView.page = Math.floor((data.offset || 0) / browseView.pageSize); }
-      if (data.group) browseView.label = data.group.label;
+    } else if (browseView.kind !== "compilations") {
+      if (!live()) localBrowse();
+      else {
+        const params = new URLSearchParams({kind: browseView.kind, q: browseView.query,
+          offset: String(continuousBrowseEnabled() ? 0 : browseView.page * browseView.pageSize), limit: String(continuousBrowseEnabled() ? browseContinuous().batch : browseView.pageSize), sort: browseView.key === null ? browseView.sort : "az"});
+        if (browseView.key !== null) params.set("key", browseView.key);
+        const data = await api(`/api/browse?${params}`);
+        if (request !== browseView.request || details !== state.details) return;
+        browseView.rows = data.groups || [];
+        browseView.albumIds = new Set(data.album_ids || []);
+        if (!data.group) { browseView.total = data.total || 0; browseView.page = Math.floor((data.offset || 0) / browseView.pageSize); }
+        if (data.group) browseView.label = data.group.label;
+      }
     }
     // Restore only the previously revealed overview prefix for browser Back, never all groups.
-    if (live() && browseView.kind !== "latest-uploads" && browseView.key === null && continuousBrowseEnabled()) {
+    if (live() && browseView.kind !== "latest-uploads" && !browseAlbumGroup() && continuousBrowseEnabled()) {
       const target = browseContinuous().pendingCount || browseContinuous().batch;
       while (browseView.rows.length < target && browseView.rows.length < browseView.total) {
         const rows = await fetchBrowseMore();
@@ -209,7 +213,7 @@ async function fetchBrowseMore() {
 }
 
 async function loadMoreBrowseGroups() {
-  if (!continuousBrowseEnabled() || browseView.key !== null || browseView.moreLoading
+  if (!continuousBrowseEnabled() || browseAlbumGroup() || browseView.moreLoading
     || !browseView.loaded || browseView.loading || !live()) return;
   const request = browseView.request, details = state.details, controller = browseContinuous();
   const current = () => request === browseView.request && details === state.details
@@ -284,10 +288,12 @@ function shuffledAlbumIds(albums) {
 
 // All matching albums, before pagination or the decade's random display sample.
 function browseAlbums() {
-  if (browseView.key === null || !browseView.loaded || browseView.loading || browseView.error
+  if (!browseAlbumGroup() || !browseView.loaded || browseView.loading || browseView.error
     || browseView.details !== state.details || state.loading) return [];
   const words = foldText(browseView.query).split(" ").filter(Boolean);
-  return albumShelf().filter(a => itemIds(a).some(id => browseView.albumIds.has(id))
+  const member = browseView.kind === "compilations" ? a => a.artist.trim().toLowerCase() === "various artists"
+    : a => itemIds(a).some(id => browseView.albumIds.has(id));
+  return albumShelf().filter(a => member(a)
     && (uploadBrowseKind() || words.every(w => foldText([a.name, a.artist, ...a.genres].join(" ")).includes(w))));
 }
 
@@ -310,6 +316,7 @@ function renderBrowse() {
   if (state.screen !== "browse") return;
   if (!state.loading && !browseView.loading && (browseView.details !== state.details || !browseView.loaded && !browseView.error)) { loadBrowse(); return; }
   const config = browseKinds[browseView.kind], detail = browseView.key !== null;
+  const albumGroup = browseAlbumGroup();
   const latest = browseView.kind === "latest-uploads";
   const uploads = uploadBrowseKind(), uploadDetail = uploads && detail;
   $("#browse-page").dataset.kind = browseView.kind;
@@ -340,7 +347,7 @@ function renderBrowse() {
   const sort = $("#browse-sort");
   sort.hidden = decades || latest;
   sort.setAttribute("aria-label", TagcastI18n.text(detail ? "browse.detail.sortLabel" : config.keys.sort));
-  const sorts = detail ? [["artist", "browse.sort.albumArtistAz"], ["artist_za", "browse.sort.albumArtistZa"], ["title", "browse.sort.albumTitleAz"],
+  const sorts = albumGroup ? [["artist", "browse.sort.albumArtistAz"], ["artist_za", "browse.sort.albumArtistZa"], ["title", "browse.sort.albumTitleAz"],
       ["title_za", "browse.sort.albumTitleZa"], ["year", "browse.sort.releaseYearOldest"], ["newest", "browse.sort.releaseYearNewest"]]
     : browseView.kind === "uploaded" ? [["za", "browse.sort.uploadDayNewest"], ["az", "browse.sort.uploadDayOldest"], ["count", "browse.sort.mostTracks"]]
     : ["years", "decades"].includes(browseView.kind) ? [["az", "browse.sort.yearOldest"], ["za", "browse.sort.yearNewest"], ["count", "browse.sort.mostTracks"]]
@@ -349,7 +356,7 @@ function renderBrowse() {
   if (sort.innerHTML !== options) sort.innerHTML = options;
   sort.value = browseView.sort;
   let rows = browseView.rows;
-  if (detail && browseView.loaded && !state.loading && !browseView.loading) {
+  if (albumGroup && browseView.loaded && !state.loading && !browseView.loading) {
     const albums = browseAlbums();
     if (surprise) {
       if (!browseView.randomIds.length) browseView.randomIds = shuffledAlbumIds(albumShelf().filter(a => itemIds(a).some(id => browseView.albumIds.has(id))));
@@ -371,14 +378,14 @@ function renderBrowse() {
   $("#browse-results").hidden = state.loading || browseView.loading || Boolean(browseView.error)
     || (browseView.kind === "years" && !detail);
   const list = $("#browse-list");
-  const layout = latest ? "album-list" : detail ? "album-grid" : uploads ? "upload-group-list" : "artists-grid";
-  const render = latest ? latestUploadList : detail ? items => items.map(browseAlbumCard).join("") : browseGroupCards;
+  const layout = latest ? "album-list" : albumGroup ? "album-grid" : uploads ? "upload-group-list" : "artists-grid";
+  const render = latest ? latestUploadList : albumGroup ? items => items.map(browseAlbumCard).join("") : browseGroupCards;
   if (continuous && browseView.loaded && !state.loading && !browseView.loading && !browseView.error) {
     controller.update({items: rows, key: `${browseView.kind}:${browseView.key}:${browseView.query}:${browseView.sort}`,
       scope: state.details, host: list, footer: $("#browse-pagination"),
       layout, render, showCompletedCount: false,
       empty: `<div class="empty">${TagcastI18n.html("browse.list.empty")}</div>`, changed: renderBrowse,
-      total: browseView.total, loadMore: !detail && !latest && live() ? loadMoreBrowseGroups : null,
+      total: browseView.total, loadMore: !albumGroup && !latest && live() ? loadMoreBrowseGroups : null,
       auto: !browseView.moreLoading && !browseView.moreError,
       message: browseView.moreLoading ? `<span role="status">${TagcastI18n.html("common.loading")}</span>`
         : browseView.moreError ? `<span role="alert">${escapeHtml(TagcastI18n.errorText(browseView.moreError))}</span>` : ""});
@@ -401,7 +408,7 @@ function renderBrowse() {
 // Browse tabs and the Artists role switch group existing pages under one sidebar item each.
 // They only navigate; every page keeps its own address, history entry and remembered view.
 // Decades live inside Years as sections; the decade pages themselves stay.
-const BROWSE_TABS = ["genres", "tags", "years", "album-guide", "latest-uploads", "upload-folders", "uploaded"];
+const BROWSE_TABS = ["genres", "tags", "years", "compilations", "album-guide", "latest-uploads", "upload-folders", "uploaded"];
 const ARTIST_ROLE_TABS = [["artists", "nav.sidebar.albumArtists"], ["track-artists", "nav.sidebar.trackArtists"], ["composers", "nav.sidebar.composers"]];
 let browseHome = "genres";
 function browseHomeKind() { return browseHome; }
@@ -442,9 +449,10 @@ function showBrowse(kind, key = null, saved = {}) {
   if (!ARTIST_ROLE_KINDS.includes(kind)) browseHome = kind === "decades" ? "years" : kind;
   clearTimeout(browseTimer);
   const uploads = ["upload-folders", "uploaded"].includes(kind);
-  if (!saved.sort && typeof rememberedBrowseSort === "function") saved = {...saved, sort: rememberedBrowseSort(browseGroupSortKey(kind, key !== null), key === null ? ["az", "za", "count"] : Object.keys(SORTS), "")};
+  const albumGroup = key !== null || kind === "compilations";
+  if (!saved.sort && typeof rememberedBrowseSort === "function") saved = {...saved, sort: rememberedBrowseSort(browseGroupSortKey(kind, key !== null), albumGroup ? Object.keys(SORTS) : ["az", "za", "count"], "")};
   Object.assign(browseView, {kind, key, label: saved.label || "", query: saved.query || "", page: saved.page || 0,
-    sort: kind === "latest-uploads" ? "uploaded_newest" : (uploads && key !== null ? ({album:"artist",az:"title",za:"title_za"}[saved.sort] || saved.sort) : saved.sort) || (key !== null ? "artist" : ["years","uploaded"].includes(kind) ? "za" : "az"), rows: [], albumIds: new Set(), details: null, loaded: false, randomIds: Array.isArray(saved.randomIds) ? saved.randomIds.filter(id => typeof id === "string") : []});
+    sort: kind === "latest-uploads" ? "uploaded_newest" : (uploads && key !== null ? ({album:"artist",az:"title",za:"title_za"}[saved.sort] || saved.sort) : saved.sort) || (kind === "compilations" ? "title" : key !== null ? "artist" : ["years","uploaded"].includes(kind) ? "za" : "az"), rows: [], albumIds: new Set(), details: null, loaded: false, randomIds: Array.isArray(saved.randomIds) ? saved.randomIds.filter(id => typeof id === "string") : []});
   browseContinuous().restore(saved.continuousCount);
   $("#browse-search").value = browseView.query;
   showScreen("browse"); loadBrowse(); window.scrollTo?.({top: 0});
@@ -455,7 +463,7 @@ function refreshBrowseList() {
   // only overview cards and exact group membership need an API request.
   const sameQuery = browseView.membershipQuery === browseView.query;
   if (browseView.loaded && browseView.details === state.details
-    && (browseView.kind === "latest-uploads" ? sameQuery : browseView.key !== null && (!uploadBrowseKind() || sameQuery))) renderBrowse();
+    && (browseView.kind === "latest-uploads" ? sameQuery : browseAlbumGroup() && (!uploadBrowseKind() || sameQuery))) renderBrowse();
   else loadBrowse();
 }
 

@@ -1018,16 +1018,27 @@ class Studio:
             raise ApiError("Choose between 1 and 500 albums.")
         return [library.album_view(number(i)) for i in ids]
 
-    def search_tracks(self, query, order=None):
+    def search_tracks(self, query, order=None, offset=None, limit=None):
         query = str(query or "").strip()
         if len(query) > 200:
             raise ApiError("Use a shorter search.")
+        paged = offset is not None or limit is not None
+        if paged:
+            try:
+                offset = int(offset) if offset is not None else 0
+                limit = int(limit) if limit is not None else 200
+            except (TypeError, ValueError):
+                raise ApiError("Choose a valid track search page.") from None
+            if offset < 0 or not 1 <= limit <= 200 or order == "latest":
+                raise ApiError("Choose a valid track search page of up to 200 tracks.")
         with self.lock:
             library = self.library
         if library is None:
             library, _ = self._current(self._require_client())
         if order == "latest":
             return library.latest_tracks()
+        if paged:
+            return library.search_tracks(query, limit, relevance=order == "relevance", offset=offset, paged=True)
         return library.search_tracks(query, relevance=order == "relevance")
 
     def favourites(self, query="", offset="0", limit="50"):
@@ -1070,7 +1081,8 @@ class Studio:
             raise ApiError("Choose a valid page.") from None
         if offset < 0:
             raise ApiError("Choose a valid page.")
-        with self._browse_library(loaded_only=True) as library:
+        with self._browse_library(require_loaded=ApiError("Load the library before analysing guest credits.",
+                                                          code="artist_cleanup.load_library")) as library:
             return guest_credit_page(library.guest_credit_rows, offset)
 
     def browse(self, kind, key=None, query="", offset="0", limit="50", sort="az"):
@@ -1520,15 +1532,14 @@ class Studio:
         return library, user_id
 
     @contextmanager
-    def _browse_library(self, tags=False, *, loaded_only=False):
+    def _browse_library(self, tags=False, *, require_loaded=None):
         """Read the loaded snapshot; fresh remote checks belong to reloads and writes."""
         client = self._require_client()
-        if loaded_only:
+        if require_loaded is not None:
             with self.lock:
                 library, account = self.library, self.library_user
             if library is None:
-                raise ApiError("Load the library before analysing guest credits.",
-                               code="artist_cleanup.load_library")
+                raise require_loaded
         else:
             library, account = self._library()
         with self.lock:
@@ -1549,6 +1560,13 @@ class Studio:
                 raise LibraryError("Tags were not returned by iBroadcast. Reload the library.")
         yield library
         check_owner()  # A late response must not expose a replaced account/snapshot.
+
+    def artist_appearances(self, ids):
+        ids = ids.split(",")
+        if len(ids) > 100 or any(not re.fullmatch(r"[1-9][0-9]{0,31}", i) for i in ids):
+            raise ApiError("Choose valid album artist IDs.")
+        with self._browse_library(require_loaded=ConflictError("The account or library changed. Reload the library.")) as library:
+            return {"album_ids": library.artist_appearance_album_ids(ids)}
 
     def lookup_album(self, source, album_id=None, artist=None, album=None):
         if album_id and not (artist and album):
@@ -1727,6 +1745,9 @@ class Studio:
         if not self.save_lock.acquire(blocking=False):
             raise ApiError("Another save is still running.")
         try:
+            if "upload_review" in body:
+                pairs = self.music_uploads.verify_copies(client, body, wanted)
+                return self._trash_checked(client, wanted, replacements=pairs)
             fresh, _ = self._current(client)
             if any(track_id not in fresh.active_track_ids(album_id) for track_id, (album_id, _) in wanted.items()):
                 raise ConflictError("These tracks changed in iBroadcast since you loaded them. "
@@ -1789,7 +1810,7 @@ class Studio:
         finally:
             self.save_lock.release()
 
-    def _trash_checked(self, client, wanted):
+    def _trash_checked(self, client, wanted, replacements=None):
         if client is not self.client:
             raise NotConnected("The connection changed. Review the selection again.")
         try:
@@ -1802,6 +1823,11 @@ class Studio:
                     "fields": ["trash"], "status": status}
 
         def check(after):
+            if replacements:
+                from .upload_comparison import receipt
+
+                return [result(t, "saved" if receipt(after, *replacements[t]) == "replaced"
+                               else "unverified") for t in wanted]
             return [result(t, "saved" if t not in after.tracks or after.tracks[t].get("trashed")
                            else "unverified") for t in wanted]
 

@@ -29,10 +29,12 @@ function inspectMenuTargets(menuId) {
 // Check an actual Settings control underneath a visible notification.
 function inspectToastTarget() {
   const control = document.querySelector('.theme-tiles-section .appearance-switch label:nth-child(2)');
+  const toast = document.getElementById("toast");
+  // Take an inline notification out of the flow before measuring the control beneath it.
+  toast.style.position = "fixed";
   control.scrollIntoView({block: "center", inline: "nearest", behavior: "instant"});
-  const rect = control.getBoundingClientRect(), toast = document.getElementById("toast");
+  const rect = control.getBoundingClientRect();
   const point = {x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2)};
-  // Position this synthetic notification over the measured control at every window size.
   toast.style.left = point.x + "px"; toast.style.top = point.y + "px";
   toast.style.bottom = "auto"; toast.style.transform = "translate(-50%, -50%)";
   const notification = toast.getBoundingClientRect(), hit = document.elementFromPoint(point.x, point.y);

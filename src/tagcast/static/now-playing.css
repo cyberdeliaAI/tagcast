@@ -8,7 +8,7 @@
 .now-playing-ratings{display:flex;align-items:center;gap:12px;margin:14px 0}
 .now-playing-ratings .player-favourite{width:40px;height:40px;color:var(--muted)}
 .now-playing-ratings button[aria-pressed="true"]{color:var(--accent)}
-.listening-page{min-width:0}
+.listening-page{min-width:0;--listening-action-height:34px}
 /* Outrank dark.css: the former side-panel shadow must not divide the page backdrop. */
 #listening-page .now-playing-panel{position:static;inset:auto;width:auto;max-width:none;background:none;border:0;box-shadow:none;z-index:auto}
 /* The page uses one title, a compact metadata group and a separate lyrics card. */
@@ -22,7 +22,7 @@
 .listening-page .now-playing-scroll{overflow:visible;padding:0;flex:none}
 .listening-page #now-playing-current{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:0 24px;align-content:start;align-items:start;margin-bottom:24px;overflow:visible}
 .listening-page .now-playing-cover{align-self:start;min-width:0}
-.listening-page .now-playing-info{min-width:0}
+.listening-page .now-playing-info{min-width:0;overflow-wrap:anywhere}
 .listening-page .now-playing-info>p{margin:0 0 10px}
 .listening-page .now-playing-artist{font-size:clamp(16px,1.7vw,22px);font-weight:700;line-height:1.25}
 .listening-page .now-playing-artist .text-action{font-size:clamp(16px,1.7vw,22px);font-weight:700;line-height:1.25;padding:0;min-height:0;text-align:left;white-space:normal;color:inherit}
@@ -33,7 +33,30 @@
 .listening-facts>span{border:1px solid var(--line);border-radius:20px;padding:4px 8px;line-height:1.3}
 .listening-page .now-playing-info .listening-composers{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 0}
 .now-playing-track-actions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
-.now-playing-track-actions>.button{font-size:12px;min-height:34px;padding:8px 12px;white-space:normal}
+.now-playing-track-actions>.button,
+.listening-page .queue-heading .button{font-size:12px;min-height:var(--listening-action-height);padding:8px 12px;white-space:normal}
+.listening-page .queue-heading .sleep-timer-control:not([hidden]){
+  display:inline-flex;flex:none;align-items:center;gap:5px;max-width:100%;
+  padding:0 8px;text-align:start;cursor:pointer
+}
+.sleep-timer-control[hidden]{display:none}
+.sleep-timer-control svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.sleep-timer-icon{color:var(--muted)}
+.sleep-timer-choice{display:flex;align-items:stretch;position:relative;min-width:0;align-self:stretch;margin-block:-1px}
+.sleep-timer-choice svg{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);pointer-events:none}
+#sleep-timer{
+  appearance:none;field-sizing:fixed;min-width:0;max-width:100%;
+  border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;
+  padding:4px 17px 4px 3px;text-align:end;text-overflow:ellipsis
+}
+#sleep-timer option{background:var(--white);color:var(--ink)}
+.sleep-timer-control:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+#sleep-timer:focus-visible{outline:none}
+.listening-page .sleep-timer-control:has(option:not([value=""]):checked){
+  background:color-mix(in srgb,var(--accent) 15%,transparent);
+  border-color:color-mix(in srgb,var(--accent) 55%,var(--line))
+}
+.sleep-timer-control:has(option:not([value=""]):checked) .sleep-timer-icon{color:var(--accent)}
 .listening-page #now-playing-current>.empty{grid-column:1/-1;padding:40px 0}
 .listening-page .listening-empty .listening-kicker{display:none}
 #listening-page .now-playing-panel.listening-empty{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
@@ -44,11 +67,14 @@
 .listening-empty-state p{color:var(--muted);max-width:40ch;margin:0 auto 24px;line-height:1.6}
 .listening-empty-state .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;white-space:normal}
 .queue-heading-main{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;min-width:0}
-.listening-page .queue-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 0 10px;margin:0}
+.listening-page .queue-heading{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;padding:12px 0 10px;margin:0;border-top:1px solid var(--line)}
+.listening-page .queue-heading-main{align-items:center;gap:8px 12px}
 .listening-page .queue-heading h3{font-size:20px;margin:0}
 .listening-page #now-playing-count{font-size:12px}
+#queue-heading-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.listening-page #queue-heading-actions{justify-content:flex-end;margin-inline-start:auto;max-width:100%}
 .listening-page .now-playing-footer{display:flex;gap:8px;flex-wrap:wrap;padding:0;border:0}
-.listening-page .now-playing-footer .button{width:auto;font-size:12px;min-height:34px;padding:8px 12px}
+.listening-page .now-playing-footer .button{width:auto}
 .queue-art{display:none}
 .listening-page .queue-art{display:block;flex:none;width:36px;height:36px}
 .listening-page .queue-art .cover{width:100%;height:100%;border-radius:5px;font-size:12px}
@@ -67,7 +93,8 @@
 .vu-arc{fill:none;stroke-width:2.3}.vu-red-zone{fill:none;stroke:#ae2f22;stroke-width:4}
 .vu-needle{transform-origin:150px 190px}.vu-needle path{stroke:#242321;stroke-width:1.6}.vu-needle .vu-needle-shadow{stroke:#000;opacity:.15;stroke-width:2.3}
 .vu-glass-edge{fill:none;stroke:#090b0d;stroke-width:3;filter:drop-shadow(0 1px 1px #ffe6a455)}
-.listening-spectrum{width:100%;height:90px;color:var(--accent)}
+.listening-spectrum{width:100%;height:62px;color:var(--accent)}
+body:not(.audio-playing) .listening-page .listening-meter:has(.listening-spectrum){display:none}
 .player-transport{display:flex;align-items:center;gap:8px;flex:1;min-width:0;max-width:740px}
 .player .player-transport audio{width:100%;min-width:120px;flex:1}
 .player .player-transport>.player-button{flex:none;min-width:36px}
@@ -92,10 +119,11 @@
 
 /* One continuous cover background, clipped only at the workspace edges. */
 main.listening-atmosphere{position:relative;background:var(--paper);isolation:isolate;color:var(--ink)}
-main.listening-atmosphere::before{content:"";position:absolute;inset:-80px;z-index:-1;pointer-events:none;background-image:var(--lyrics-cover-image);background-position:center;background-size:cover;filter:blur(70px);opacity:.30}
+main.listening-atmosphere::before{content:"";position:absolute;inset:-80px;z-index:-1;pointer-events:none;background-image:var(--lyrics-cover-image);background-position:center;background-size:cover;filter:blur(70px);opacity:.24}
 
 /* Fixed desktop hero; only the queue and lyrics are independently scrollable. */
 body.listening-page-open main{position:relative;isolation:isolate;overflow:clip;max-width:none;min-height:100dvh}
+html:has(body.listening-page-open.has-player){scroll-padding-block-end:calc(var(--listening-player-height,100px) + 10px)}
 #listening-lyrics-slot:empty{display:none}
 #listening-lyrics-slot{min-width:0;min-height:0;margin:0 0 22px}
 #listening-lyrics-slot .visual-lyrics{height:100%;min-height:0;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--ink) 4%,transparent);gap:12px}
@@ -114,28 +142,30 @@ body.listening-page-open main{position:relative;isolation:isolate;overflow:clip;
 #listening-lyrics-slot .visual-lyric-line{margin-bottom:18px;padding:0;border:0;border-radius:0;opacity:.45}
 #listening-lyrics-slot .visual-lyric-line[aria-current="true"]{background:none;opacity:1;font-weight:700}
 #listening-lyrics-slot .visual-lyrics footer{flex:none;padding-top:10px;border-top:1px solid var(--line);font-size:11px}
+#listening-lyrics-slot .visual-lyrics.lyrics-empty{height:auto;max-width:440px;padding:12px 16px;gap:4px;border-radius:10px}
+#listening-lyrics-slot .lyrics-empty .visual-lyrics-lines,
+#listening-lyrics-slot .lyrics-empty footer:not(:has(button:not([hidden]))){display:none}
+#listening-lyrics-slot .lyrics-empty #visual-lyrics-message{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .listening-page .queue-list{max-height:360px;overflow-y:auto;overscroll-behavior:contain;margin:0;min-height:0}
 @media(min-width:1101px) and (min-height:700px){
-  body.listening-page-open.has-player:not(.visual-player-open) main{height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(var(--listening-player-height,96px) + 14px)}
+  body.listening-page-open.has-player:not(.visual-player-open) main{display:flex;flex-direction:column;padding-bottom:calc(var(--listening-player-height,96px) + 14px)}
   body.listening-page-open .topbar{flex:none}
   .listening-page{display:flex;flex:1;min-height:0}
-  .listening-page .now-playing-panel{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,600px) minmax(320px,1fr);grid-template-rows:auto auto auto minmax(80px,1fr);column-gap:28px;align-content:start}
+  .listening-page .now-playing-panel{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);grid-template-rows:auto auto auto minmax(110px,1fr);column-gap:clamp(20px,2.1vw,36px);align-content:start}
   .listening-page .now-playing-header{grid-column:1;grid-row:1}
   .listening-page .now-playing-scroll{display:contents}
-  .listening-page #now-playing-current{grid-column:1;grid-row:2;grid-template-columns:minmax(150px,min(40%,240px)) minmax(0,1fr);gap:0 22px;min-height:0;margin:0;align-self:stretch;padding-bottom:0}
+  .listening-page #now-playing-current{grid-column:1;grid-row:2;grid-template-columns:minmax(142px,min(38%,230px)) minmax(0,1fr);gap:0 20px;min-height:0;margin:0 0 20px}
   .listening-page .now-playing-cover{min-height:0;width:100%;aspect-ratio:1;position:relative;contain:size}
   .listening-page .now-playing-cover .cover{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
-  .listening-page .now-playing-info{align-self:stretch;display:flex;flex-direction:column}
   .listening-page .now-playing-info>p{margin-bottom:8px}
   .listening-page .listening-facts{margin:0 0 8px}
   .listening-page .now-playing-info .listening-composers{margin:0 0 8px}
-  .listening-page .now-playing-track-actions{margin-top:auto;padding-top:8px}
-  .listening-page .listening-meter{max-width:240px;gap:8px;margin-top:4px}
+  .listening-page .listening-meter{max-width:240px;gap:8px}
   .listening-page .vu-housing{width:calc(50% - 4px)}
-  #listening-lyrics-slot{grid-column:2;grid-row:1/3;contain:size;min-height:0;margin:22px 0 0;overflow:hidden}
+  #listening-lyrics-slot{grid-column:2;grid-row:1/3;contain:size;min-height:0;margin:22px 0 20px;overflow:auto}
   #listening-lyrics-slot .visual-lyrics-lines{max-height:none}
-  .listening-page .queue-heading{grid-column:1/-1;grid-row:3;padding-top:20px}
-  .listening-page .queue-list{grid-column:1/-1;grid-row:4;max-height:none}
+  .listening-page .queue-heading{grid-column:1/-1;grid-row:3}
+  .listening-page .queue-list{grid-column:1/-1;grid-row:4;max-height:none;contain:size}
 }
 @media(max-width:1100px),(max-height:699px){
   .listening-page .now-playing-scroll{display:block}
@@ -151,6 +181,7 @@ body.listening-page-open main{position:relative;isolation:isolate;overflow:clip;
   .listening-page .queue-art{width:32px;height:32px}
   .listening-page .queue-label small{white-space:nowrap}
 }
+@media(max-width:760px),(pointer:coarse){.listening-page{--listening-action-height:44px}}
 @media(forced-colors:active){.listening-follow input{appearance:auto}.listening-follow input::after{display:none}#listening-lyrics-slot .visual-lyrics-lines{mask-image:none}}
 
 /* Translucent listening actions sit on the cover backdrop instead of opaque theme cards. */
@@ -239,5 +270,3 @@ body.listening-page-open #mode-badge.live:hover{background:#ffffff14}
   :root:not([data-theme="dark"]) body.listening-page-open :is(#mode-badge.live,.listening-kicker,#visual-lyrics-source a,.queue-current .queue-number,.queue-current .queue-label strong){color:var(--green)}
   :root:not([data-theme="dark"]) #listening-lyrics-slot #visual-lyrics-source a{color:var(--green)}
 }
-.sleep-timer-control{display:inline-flex;align-items:center;gap:.6rem;flex-wrap:wrap;font-size:.875rem}
-.sleep-timer-control[hidden]{display:none}

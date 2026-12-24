@@ -393,7 +393,7 @@ test('reduced motion uses stepped word underlines without a continuous animation
   assert.equal(p.run('playbackLyricsView.frame'),0);
 });
 
-function page({hash = "", storage = {}, server = true, browserNavigator = {}, metadataClass, setupAudio, deferReady = false, signInBridge, openWindow, browserResizeObserver} = {}) {
+function page({hash = "", storage = {}, server = true, browserNavigator = {}, metadataClass, setupAudio, deferReady = false, signInBridge, uploadBridge, openWindow, browserResizeObserver} = {}) {
   const nodes = new Map(), requests = [], downloads = [], blobs = new Map();
   const documentEvents = new Map();
   const timers = new Map(), windowEvents = new Map();
@@ -467,6 +467,7 @@ function page({hash = "", storage = {}, server = true, browserNavigator = {}, me
     addEventListener(type, handler) { const handlers = windowEvents.get(type) || []; handlers.push(handler); windowEvents.set(type, handlers); },
     removeEventListener(type, handler) { windowEvents.set(type, (windowEvents.get(type) || []).filter(fn => fn !== handler)); }};
   if (signInBridge) window.tagcastSignIn = signInBridge;
+  if (uploadBridge) window.tagcastUploads = uploadBridge;
   if (openWindow) window.open = openWindow;
   if (setupAudio) setupAudio(document.querySelector("#audio"));
   const context = vm.createContext({document, window, location, history, navigator: browserNavigator, MediaMetadata: metadataClass, console, confirm: () => true,
@@ -12580,6 +12581,133 @@ test('Upload navigation preserves playback and only reads the reviewed file list
   assert.equal(p.run('state.screen'),'uploads');
 });
 
+test('Desktop drops only update the unlocked paths and never start a check or upload',async()=>{
+  let drop;
+  const p=page({uploadBridge:{choose(){},onDrop(fn){drop=fn;}}});await settle();prepareMusicUploadsPage(p);
+  p.run('state.screen="uploads";renderMusicUploads()');
+  assert.match(p.nodes.get('#uploads-page').innerHTML,/music-upload-drop/);
+  drop({paths:['/one','/two']});drop({paths:['/two','/three']});
+  const paths=p.nodes.get('#music-upload-paths');
+  assert.equal(paths.value,'/one\n/two\n/three');
+  assert.equal(p.nodes.get('#music-upload-check').disabled,false);
+  drop({paths:Array.from({length:100},(_,i)=>'/extra/'+i)});
+  assert.match(p.nodes.get('#music-upload-error').textContent,/100/);
+  p.run(`musicUploadsView.data=${JSON.stringify(musicUploadsFixture())};renderMusicUploads()`);
+  drop({paths:['/locked']});
+  assert.equal(paths.value,'/one\n/two\n/three');
+  assert.equal(p.requests.filter(r=>r.url.startsWith('/api/uploads')).length,0);
+});
+
+test('Optional album check reuses the upload paths, escapes metadata and leaves preparation explicit', async()=>{
+  const p=page();await settle();prepareMusicUploadsPage(p);
+  const row={title:'<script> & track',file:'box/01.flac',artist:'Artist',track:1,format:'FLAC',size:200,
+    pictures:[],issues:['noCover'],missing:['disc'],hint:2};
+  const album={album:'A & B',folder:'box',albumartist:'Various Artists',size:200,issues:[],pictures:[],
+    discs:[{number:2,tracks:[row],issues:[],gaps:'2, 4'}]};
+  p.setFetch(url=>({ok:true,json:async()=>url.endsWith('/check')?{albums:[album],images:{},files:1}:musicUploadsFixture()}));
+  p.run('state.screen="uploads";renderMusicUploads();$("#music-upload-paths").value="/box\\n/disc";updateMusicUploadSelection()');
+  const playerBefore=p.run('JSON.stringify({queue:player.queue,src:audio.src,history:state.history})');
+  const pageNode=p.nodes.get('#uploads-page');
+  assert.match(pageNode.innerHTML,/type="button"[^>]+id="music-upload-check"/);
+  await pageNode.emit('click',{target:{closest:()=>({id:'music-upload-check'})}});
+  const report=p.nodes.get('#upload-check-report');
+  assert.equal(report.hidden,false);
+  assert.match(report.innerHTML,/&lt;script&gt; &amp; track/);
+  assert.match(report.innerHTML,/Disc 2/);
+  assert.match(report.innerHTML,/Missing tags — Disc number/);
+  assert.match(report.innerHTML,/absent from this selection — 2, 4/);
+  assert.equal(p.run('musicUploadsView.data'),null);
+  await p.run('TagcastI18n.use("nl")');await settle();
+  assert.match(report.innerHTML,/Albumcontrole/);
+  assert.match(report.innerHTML,/Ontbrekende tags/);
+  const calls=()=>p.requests.filter(r=>r.url.startsWith('/api/uploads/'));
+  assert.deepEqual(calls().map(r=>r.url),['/api/uploads/check']);
+  const body=JSON.parse(calls()[0].options.body);
+  assert.deepEqual(body.paths,['/box','/disc']);assert.equal(body.session,'uploads-session');
+  assert.equal(p.run('JSON.stringify({queue:player.queue,src:audio.src,history:state.history})'),playerBefore);
+  assert.equal(p.nodes.get('#music-upload-selection').disabled,false);
+  await pageNode.emit('submit',{target:{id:'music-upload-form'}});await settle();
+  assert.equal(report.hidden,true);
+  assert.deepEqual(calls().map(r=>r.url),['/api/uploads/check','/api/uploads/prepare']);
+  assert.deepEqual(JSON.parse(calls()[1].options.body),{paths:body.paths,session:body.session});
+  assert.equal(p.run('musicUploadsView.data.review'),'review-once');
+});
+
+test('An album check can be skipped, stopped or invalidated without publishing late results',async()=>{
+  for (const action of ['skip','stop','session','edit']) {
+    const p=page();await settle();prepareMusicUploadsPage(p);
+    p.run('state.screen="uploads";renderMusicUploads();$("#music-upload-paths").value="/box"');
+    let reply;
+    p.setFetch(url=>url.endsWith('/check') ? new Promise(resolve=>{reply=resolve;})
+      : {ok:true,json:async()=>musicUploadsFixture()});
+    const section=p.nodes.get('#uploads-page'), report=p.nodes.get('#upload-check-report');
+    const calls=()=>p.requests.filter(r=>r.url.startsWith('/api/uploads/'));
+    if(action==='skip') {
+      await section.emit('submit',{target:{id:'music-upload-form'}});await settle();
+      assert.deepEqual(calls().map(r=>r.url),['/api/uploads/prepare']);
+      continue;
+    }
+    const pending=p.run('uploadCheck.run()');
+    assert.equal(p.nodes.get('#music-upload-selection').disabled,true);
+    await p.run('uploadCheck.run()');
+    if(action==='stop') await section.emit('click',{target:{closest:()=>({id:'upload-check-stop'})}});
+    if(action==='session') p.run('state.mode="demo";state.connection.playback_session="next";syncMusicUploadsPage()');
+    if(action==='edit') await p.emitDocument('input',{target:{id:'music-upload-paths',closest:()=>null}});
+    reply({ok:true,json:async()=>({albums:[],images:{},files:0})});await pending;
+    assert.equal(report.hidden,true);
+    assert.equal(p.run('musicUploadsView.busy'),false);
+    assert.deepEqual(calls().map(r=>r.url),['/api/uploads/check','/api/uploads/cancel-check']);
+    const first=JSON.parse(calls()[0].options.body);
+    assert.deepEqual(JSON.parse(calls()[1].options.body),{session:first.session,check:first.check});
+  }
+});
+
+test('Upload comparisons start with Keep, select only suggested FLACs and use the new review token',async()=>{
+  const p=page();await settle();prepareMusicUploadsPage(p);
+  const local={artist:'Rosa',title:'A < B',album:'Box',disc:2,track:1,format:'FLAC',duration:201};
+  const candidate={...local,artist:'Rosa & <guest>',format:'MP3',album_id:'72',id:'900'};
+  const match={index:0,choice:'keep',local,candidates:[candidate],count:1,advice:'upgrade',reason:''};
+  const d=musicUploadsFixture();
+  d.comparisons=2;d.replacements=0;
+  d.summary.counts={kept:2};d.summary.bytes_to_send=0;
+  d.items[0].status=d.items[1].status='kept';
+  d.items[0].comparison=match;
+  d.items[1].comparison={...match,index:1,advice:'manual',reason:'duration'};
+  p.run(`state.screen="uploads";musicUploadsView.data=${JSON.stringify(d)};renderMusicUploads()`);
+  const files=p.nodes.get('#music-upload-files');
+  assert.match(files.innerHTML,/Rosa &amp; &lt;guest&gt;/);
+  assert.match(files.innerHTML,/lossless source/);assert.match(files.innerHTML,/two seconds/);
+  assert.match(files.innerHTML,/Keep existing/);assert.match(files.innerHTML,/Upload FLAC anyway/);
+  assert.equal(p.nodes.get('#music-upload-start').disabled,true);
+  p.setFetch(url=>({ok:true,json:async()=>d}));
+  d.items[0].status='new';match.choice='replace';d.review='review-two';d.replacements=1;
+  d.summary.counts={kept:1,new:1};d.summary.bytes_to_send=200;
+  await p.nodes.get('#uploads-page').emit('click',{target:{closest:()=>({id:'upload-match-upgrade',dataset:{}})}});
+  const calls=()=>p.requests.filter(r=>r.url.startsWith('/api/uploads/'));
+  assert.equal(calls().length,1);
+  assert.deepEqual(JSON.parse(calls()[0].options.body),{review:'review-once',page:0,indices:[0],choice:'replace',session:'uploads-session'});
+  assert.equal(p.nodes.get('#music-upload-start').disabled,false);
+  assert.match(files.innerHTML,/value="replace" selected/);
+  await p.run('TagcastI18n.use("nl")');await settle();
+  assert.match(files.innerHTML,/verliesvrij/);
+  await p.nodes.get('#uploads-page').emit('change',{target:{value:'keep',dataset:{uploadChoice:'0'}}});
+  assert.equal(calls().length,2);
+  assert.deepEqual(JSON.parse(calls()[1].options.body),{review:'review-two',page:0,indices:[0],choice:'keep',session:'uploads-session'});
+  assert.ok(calls().every(call=>call.url==='/api/uploads/choose'));
+  assert.ok(!p.requests.some(r=>r.url==='/api/trash'));
+});
+
+test('Only verified coexisting copies offer the separate old-copy review',async()=>{
+  const p=page();await settle();prepareMusicUploadsPage(p);
+  const match={index:2,choice:'replace',local:{format:'FLAC'},candidates:[{format:'MP3'}],count:1,advice:'upgrade',reason:''};
+  for(const outcome of ['unconfirmed','waiting','replaced','both']) {
+    const html=p.run(`uploadComparison.detail(${JSON.stringify({...match,outcome})})`);
+    assert.equal(html.includes('data-review-copies='),outcome==='both');
+    assert.doesNotMatch(html,/data-upload-choice/);
+  }
+  assert.ok(!p.requests.some(r=>r.url==='/api/trash'));
+});
+
 test('Upload review escapes filenames, keeps inputs and locks the reviewed selection',async()=>{
   const p=page();await settle();prepareMusicUploadsPage(p);
   p.run(`state.screen="uploads";musicUploadsView.data=${JSON.stringify(musicUploadsFixture())};musicUploadsView.focus=true;renderMusicUploads()`);
@@ -14725,6 +14853,43 @@ async function localDiscoverPage({local = true} = {}) {
   return {p,selection,album,data};
 }
 
+test("Compilations uses primary album credits and groups discs without a server browse request", async () => {
+  const p = livePage(); await settle();
+  p.run(`const album = [...state.details.values()][0];
+    state.albums = [
+      {...album, id:"70", artist:"Various Artists", name:"Sampler", disc:1},
+      {...album, id:"71", artist:"Various Artists", name:"Sampler", disc:2},
+      {...album, id:"72", name:"Guest sampler", album_artists:[{id:"42",name:album.artist},{id:"0",name:"Various Artists"}]},
+    ].map(a=>({...a, genres:[], track_count:1}));
+    showBrowse("compilations")`);
+  assert.equal(p.run("currentRoute()"), "compilations");
+  assert.deepEqual(p.json("browseAlbums().map(a=>itemIds(a))"), [["70","71"]]);
+  assert.equal(p.requests.some(r=>r.url.startsWith("/api/browse")),false);
+  assert.match(p.nodes.get("#browse-list").innerHTML,/data-album="70"/);
+  assert.doesNotMatch(p.nodes.get("#browse-list").innerHTML,/data-album="71"|data-album="72"/);
+});
+
+test("Appears on keeps display albums out of the owned discography and rejects a replaced library", async () => {
+  const p = livePage(); await settle();
+  const artist = p.json('state.albums[0].artist'), own = p.json('state.albums[0].id');
+  const guest = p.json('state.albums.find(a=>a.artist!==state.albums[0].artist).id');
+  let resolveRead;
+  const issued = new Promise((resolve) => {resolveRead = resolve;});
+  p.setFetch(url => {
+    if (url.startsWith("/api/artist/appearances")) return issued;
+    return {ok:true,json:async()=>({})};
+  });
+  p.run(`state.connection.connected=true; state.connection.playback_session="test"; setArtist(${JSON.stringify(artist)})`);
+  assert.equal(p.nodes.get("#artist-own-albums").hidden,false);
+  resolveRead({ok:true,json:async()=>({album_ids:[own,guest]})}); await settle();
+  assert.match(p.nodes.get("#artist-appearances-list").innerHTML, new RegExp(`data-album="${guest}"`));
+  assert.doesNotMatch(p.nodes.get("#artist-appearances-list").innerHTML, /data-select=/);
+  assert.ok(!p.json("artistPageAlbums().map(a=>a.id)").includes(guest));
+  p.run('state.view="list"; render()'); assert.match(p.nodes.get("#artist-appearances-list").innerHTML, /<table/);
+  p.run('state.details = new Map(state.details); state.connection.playback_session=""; render()');
+  assert.equal(p.nodes.get("#artist-appearances").hidden,true);
+});
+
 test("artist radio mixes the current artist with playable suggestions using the loaded library", async () => {
   const {p, album, data} = await localDiscoverPage();
   p.setFetch(url => { assert.equal(url, "/api/discover"); return {ok:true,json:async()=>data}; });
@@ -15241,6 +15406,8 @@ test('with combining off, normal albums and their track numbers stay editable al
   const p = livePage(); await settle();
   p.run(`globalThis.CSS={escape:String}; state.connection.combine_sets=false; state.connection.combined_view=true;
     state.details.get("1").combined_view=true;
+    state.details.get("1").year=1980;
+    state.details.get("2").year=1990;
     state.albums.find(a=>a.id==="1").combined_view=true;
     $("#track-inline").scrollIntoView=()=>{};`);
   await p.run('openEditor(["1"],{onlineSuggestions:false})');
@@ -15259,7 +15426,13 @@ test('with combining off, normal albums and their track numbers stay editable al
     state.albums.find(a=>a.id==="2").artist=sharedArtist; setArtist(sharedArtist);`);
   await p.run('openEditor(["1","2"],{onlineSuggestions:false})');
   assert.match(p.nodes.get('#editor-content').innerHTML, /edits apply to the other selected albums/);
-  p.run('$("#track-years").checked=false; buildReview()');
+  p.run('$("#track-years").checked=false');
+  // The mobile Review button must ignore a difference on the locked album alone.
+  yearInput.value = '1990';
+  assert.equal(p.run('editorHasReviewChanges()'), false);
+  yearInput.value = '2020';
+  assert.equal(p.run('editorHasReviewChanges()'), true);
+  p.run('buildReview()');
   const reviewed = p.json('pending.changes');
   assert.deepEqual(reviewed.map(c=>[c.kind,String(c.id)]), [['album','2']]);
   assert.deepEqual(reviewed[0].libraryView, {combine_sets:false,album_combined_view:false});
@@ -15748,7 +15921,7 @@ test("search everything: one page with tabs, a top result, songs from the server
   const asked = [];
   p.setFetch(async url => {
     asked.push(url);
-    return {ok: true, json: async () => url.startsWith("/api/tracks") ? {total: 2, tracks: [
+    return {ok: true, json: async () => url.startsWith("/api/tracks") ? {total: 2, snapshot: "first", tracks: [
       {id: "101", album_id: "1", title: "Welcome to the Machine", artist: "Pink Floyd", composers: ["Roger Waters"], album: "Wish You Were Here", length: 451},
       {id: "102", album_id: "1", title: "Have a Cigar", artist: "Roy Harper", composers: [], album: "Wish You Were Here", length: 308}]} : {state: "checking"}};
   });
@@ -15756,9 +15929,9 @@ test("search everything: one page with tabs, a top result, songs from the server
   p.run('state.albums = state.albums.map(a => a.artist === "Pink Floyd" ? {...a, artist_image: "/artist-150"} : a)');
   p.run('showGlobalSearch("pink floyd")'); await settle();
   assert.equal(p.location.hash, "#/search/pink%20floyd");
-  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd&order=relevance"]);
+  assert.deepEqual(asked.filter(u => u.startsWith("/api/tracks")), ["/api/tracks?q=pink%20floyd&order=relevance&offset=0&limit=200"]);
   assert.equal(p.nodes.get("#search-page").hidden, false);
-  const html = p.nodes.get("#search-page").innerHTML;
+  const html = p.nodes.get("#search-results").innerHTML;
   assert.match(html, /search-avatar large" aria-hidden="true"><img src="\/artist-150"[^>]+data-image-error="remove">PF</);
   assert.doesNotMatch(html, /class="search-artists"/);
   assert.match(html, /data-search-tab="artists"[^>]*>Artists <span class="filter-chip-count">1</);
@@ -15768,10 +15941,34 @@ test("search everything: one page with tabs, a top result, songs from the server
   assert.match(html, /Have a Cigar[\s\S]*via album artist/, "A song found only through its album artist says so");
   assert.doesNotMatch(html.split("Have a Cigar")[0], /via album artist/);
   await p.click({"[data-search-tab]": {dataset: {searchTab: "artists"}}});
-  assert.match(p.nodes.get("#search-page").innerHTML, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
+  assert.match(p.nodes.get("#search-results").innerHTML, /search-avatar" aria-hidden="true"><img src="\/artist-150"[^>]+>PF</);
   await p.click({"[data-search-tab]": {dataset: {searchTab: "songs"}}});
-  assert.doesNotMatch(p.nodes.get("#search-page").innerHTML, /Top result/);
-  assert.match(p.nodes.get("#search-page").innerHTML, /aria-current="page">Songs/);
+  assert.doesNotMatch(p.nodes.get("#search-results").innerHTML, /Top result/);
+  assert.match(p.nodes.get("#search-results").innerHTML, /aria-current="page">Songs/);
+});
+
+test("search pages discard a delayed query and restart on a changed server snapshot", async () => {
+  const p = livePage(); await settle();
+  const reply = (id, snapshot) => ({ok: true, json: async () => ({snapshot, total: 250,
+    tracks: [{id, album_id: "1", title: id, artist: "Artist", album: "Album"}]})});
+  let release, snapshot = "first";
+  const offsets = [];
+  p.setFetch(url => {
+    const params = new URL(url, "http://localhost").searchParams;
+    if (params.get("q") === "old") return new Promise(resolve => { release = () => resolve(reply("stale", "old")); });
+    offsets.push(params.get("offset"));
+    // Only the first window (200 rows) and the replaced snapshot's first row are needed.
+    if (snapshot === "first") return {ok: true, json: async () => ({snapshot, total: 250,
+      tracks: Array.from({length: 200}, (_, i) => ({id: String(i), album_id: "1", title: String(i), album: "Album"}))})};
+    return {ok: true, json: async () => ({...await reply("fresh", snapshot).json(), total: 1})};
+  });
+  p.run('showGlobalSearch("old"); showGlobalSearch("new", "songs")'); await settle();
+  release(); await settle();
+  assert.equal(p.run("globalSearch.tracks.length"), 200);
+  snapshot = "second";
+  await p.click({"[data-search-more]": {dataset: {searchMore: "songs"}}}); await settle();
+  assert.deepEqual(offsets, ["0", "200", "0"]);
+  assert.deepEqual(p.json("globalSearch.tracks.map(t => t.id)"), ["fresh"]);
 });
 
 test("search overview shows the artist section for multiple matches and keeps album-only top results", () => {
@@ -15779,10 +15976,10 @@ test("search overview shows the artist section for multiple matches and keeps al
   p.run(`state.albums = ["Echo Group", "Echo Trio"].map((artist, index) => ({
     ...state.albums[0], id: String(index + 1), artist, name: "Northern Skies " + index
   })); showGlobalSearch("echo")`);
-  const overview = p.nodes.get("#search-page").innerHTML;
+  const overview = p.nodes.get("#search-results").innerHTML;
   assert.match(overview, /class="search-artists"[^]*data-browse-artist="Echo Group"[^]*data-browse-artist="Echo Trio"/);
   p.run('showGlobalSearch("Northern Skies")');
-  const albumOnly = p.nodes.get("#search-page").innerHTML;
+  const albumOnly = p.nodes.get("#search-results").innerHTML;
   assert.match(albumOnly, /class="search-top-album"/);
   assert.doesNotMatch(albumOnly, /class="search-artists"/);
 });

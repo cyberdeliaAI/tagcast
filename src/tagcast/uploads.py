@@ -703,8 +703,9 @@ class UploadJob:
     iBroadcast is never reported as not uploaded.
     """
 
-    def __init__(self, service, items, *, valid=None):
+    def __init__(self, service, items, *, valid=None, before_send=None):
         self.service = service
+        self.before_send = before_send
         self.items = list(items)
         self.valid = valid or (lambda: True)
         self.state, self.message, self.current = "ready", "", ""
@@ -790,6 +791,14 @@ class UploadJob:
     def _run(self):
         try:
             self._preflight()
+            if self.before_send:
+                try:
+                    current = self.before_send()
+                except Exception:
+                    current = False
+                if not current:
+                    raise _EndJob("failed", "The library changed or could not be verified. "
+                                  "No files were sent. Reload the library and prepare again.")
             try:
                 for item in self.items:
                     if item.status != QUEUED:

@@ -17,7 +17,7 @@ const TagcastI18n = (() => {
   const catalogs = new Map([["en", english.messages]]);
   const listeners = new Set(), reported = new Set(), trusted = new WeakSet();
   const plurals = new Map(), numbers = new Map();
-  let active = "en", choice = stored(), request = 0;
+  let active = "en", choice = stored() || "auto", request = 0;
 
   function stored() {
     try { return localStorage.getItem(STORAGE_KEY) || ""; } catch { return ""; }
@@ -34,7 +34,7 @@ const TagcastI18n = (() => {
 
   // A manual choice wins. Automatic and empty choices use the first browser or system
   // language with a complete translation; anything else falls back to English.
-  function resolve(value, preferred = globalThis.navigator?.languages) {
+  function resolve(value, preferred = globalThis.navigator?.languages?.length ? globalThis.navigator.languages : [globalThis.navigator?.language || "en"]) {
     if (value && value !== "auto") return offered.has(value) ? value : "en";
     for (const wanted of Array.isArray(preferred) ? preferred : []) {
       const exact = String(wanted).toLowerCase(), base = exact.split("-")[0];

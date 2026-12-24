@@ -459,33 +459,41 @@ function extraCopies(discs) {
   return ids;
 }
 
-function chosenTracks() {
-  const chosen = albumView.trash || new Set();
+function chosenTracks(replacement = null) {
+  const chosen = replacement ? new Set(replacement.old) : albumView.trash || new Set();
   return albumDiscs().flatMap(d => d.tracks.filter(t => chosen.has(String(t.id))).map(t => ({disc: d, track: t})));
 }
 
-function showTrashReview() {
-  const discs = albumDiscs(), rows = chosenTracks();
-  if (!rows.length) return;
+function showTrashReview(replacement = null) {
+  const discs = albumDiscs(), rows = chosenTracks(replacement);
+  if (!rows.length || (replacement && rows.length !== replacement.old.length)) return;
   const whole = rows.length === discs.reduce((n, d) => n + d.tracks.length, 0), several = discs.length > 1;
   const album = discs[0].name, count = rows.length;
   $("#trash-content").innerHTML = `<div class="dialog-heading"><div><div class="eyebrow">${TagcastI18n.html("trash.review.eyebrow")}</div><h2>${whole ? TagcastI18n.html("trash.review.wholeAlbum", {album}) : TagcastI18n.html("trash.review.partOf", {count, album})}</h2></div><button class="close" data-close="trash-review" aria-label="${TagcastI18n.html("common.close")}">×</button></div>
     <div class="warn-box">${TagcastI18n.html("trash.review.warning")}${whole ? ` ${TagcastI18n.html("trash.review.albumGone")}` : ""}</div>
+    ${replacement ? `<p class="muted">${TagcastI18n.html("uploads.match.confirmOld")}</p>` : ""}
     <section class="diff-group"><h3>${TagcastI18n.html("common.count.tracks", {count})}</h3>${rows.map(({disc, track: t}) => `<p class="trash-row">${several ? `${TagcastI18n.html("common.disc", {disc: disc.disc || "?"})} · ` : ""}${t.track || "–"}. ${escapeHtml(t.title)} <span class="muted">· ${escapeHtml(t.artist)} · ${trackDuration(t.length)}${t.format ? ` · ${escapeHtml(t.format)}` : ""} · ${trashYearLabel(t)} · ${trashUploadLabel(trashUploadedAt(t))}</span></p>`).join("")}</section>
     <div class="dialog-footer"><span class="muted" id="trash-status"></span><button class="button" data-close="trash-review">${TagcastI18n.html("trash.review.keep")}</button><button class="button danger primary" id="trash-confirm">${trashIcon}${TagcastI18n.html("trash.review.move", {count})}</button></div>`;
+  // Keep the upload approval on this dialog's button. Cancelling leaves no
+  // selected tracks in the ordinary album trash workflow.
+  $("#trash-confirm").uploadReview = replacement;
   $("#trash-review").showModal();
 }
 
 async function moveToTrash() {
-  const rows = chosenTracks();
+  const replacement = $("#trash-confirm").uploadReview;
+  const rows = chosenTracks(replacement);
   if (!rows.length || saving) return;
+  if (replacement && (replacement.session !== state.connection.playback_session
+      || rows.length !== replacement.old.length || !musicUploadsReady())) return;
   const tracks = rows.map(({disc, track}) => ({id: String(track.id), album_id: String(disc.id), title: track.title}));
   const album = rows[0].disc, button = $("#trash-confirm");
   saving = true;  // one write at a time, like metadata saves
   button.disabled = true; button.textContent = TagcastI18n.text("trash.review.moving");
   setActionStatus("#trash-status", TagcastI18n.text("trash.review.checking"), true);
   try {
-    const result = await api("/api/trash", {tracks});
+    const approval = replacement ? {upload_review: replacement.token, session: replacement.session} : {};
+    const result = await api("/api/trash", {tracks, ...approval});
     const albumOf = new Map(tracks.map(t => [t.id, t.album_id]));
     const entry = {scope: "album", trash: true, selection: [{id: album.id, name: album.name, artist: album.artist}],
       created: new Date().toISOString(), status: "sent", source: "ibroadcast", error: "",
@@ -513,6 +521,8 @@ function startAlbumTrash() {
 
 document.addEventListener("click", event => {
   if (event.target.closest("[data-trash-start]")) { startAlbumTrash(); return; }
+  const go = event.target.closest("#trash-confirm");
+  if (go && !go.onclick && (albumView.trash || go.uploadReview)) return moveToTrash();
   if (!albumView.trash) return;
   if (event.target.closest("[data-trash-cancel]")) { albumView.trash = null; renderAlbumView(); return; }
   if (event.target.closest("[data-trash-all]")) {
@@ -529,8 +539,6 @@ document.addEventListener("click", event => {
     $("[data-trash-other-years]")?.focus(); return;
   }
   if (event.target.closest("[data-trash-review]")) { showTrashReview(); return; }
-  const go = event.target.closest("#trash-confirm");
-  if (go && !go.onclick) moveToTrash();
 });
 document.addEventListener("change", event => {
   if (!albumView.trash || !event.target.matches?.("[data-trash-track]")) return;

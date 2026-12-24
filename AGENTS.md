@@ -529,8 +529,9 @@ their shared browsing/player state; a fast local response can otherwise race the
   `artwork_id`), with one History entry per disc.
 - Preserve compact album summaries, lazy track details and caching keyed by
   account, `lastmodified` and `combine_sets`. Track search runs on the server's
-  library copy (`Library.search_tracks`, at most 1,000 results); the browser never
-  loads every track.
+  library copy. The Tracks page and its playback actions use up to 1,000 results.
+  Global search expands results in pages of 200 on request, in stable order within
+  one library snapshot. Artist roles cover the full index independently of those pages.
 - Album artists and Albums have fixed sort buttons below search in the existing sticky
   toolbar and a separate Filters menu. Retain the hidden filter/order values for history,
   saved sorts and discovery links. Repeated clicks reverse direction; show the active

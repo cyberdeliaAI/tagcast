@@ -55,6 +55,15 @@ jobs:
       - name: Frontend regressions
         if: needs.scope.outputs.full == 'true'
         run: node --test tests/*.test.cjs
+      - name: Browser regressions for Health, search and first-start language
+        if: needs.scope.outputs.full == 'true' && runner.os == 'Linux' && matrix.python == '3.11'
+        env:
+          NODE_PATH: ${{ runner.temp }}/tagcast-browser/node_modules
+          TAGCAST_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tagcast-browser" --no-save --ignore-scripts playwright@1.65.0
+          "$RUNNER_TEMP/tagcast-browser/node_modules/.bin/playwright" install --with-deps chromium
+          node tools/check_library_views.cjs
       - name: Install pinned desktop test dependencies
         if: needs.scope.outputs.full == 'true' && (hashFiles('electron/package.json') != '')
         run: npm ci --ignore-scripts --prefix electron
