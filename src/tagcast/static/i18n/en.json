@@ -1999,7 +1999,6 @@
   "nav.sidebarSettings.restore": "Restore default sidebar",
   "nav.sidebarSettings.restored": "Default sidebar restored.",
   "optionalFeatures.details": "More in {{category}} →",
-  "optionalFeatures.detailsLabel": "More about {{feature}} in {{category}}",
   "optionalFeatures.group.account": "Uses your iBroadcast account",
   "optionalFeatures.group.local": "Stays on this computer",
   "optionalFeatures.group.online": "Uses other online services",

@@ -2085,7 +2085,6 @@
   "nav.sidebarSettings.restore": "Restaurar barra lateral predeterminada",
   "nav.sidebarSettings.restored": "Barra lateral predeterminada restaurada.",
   "optionalFeatures.details": "Más en {{category}} →",
-  "optionalFeatures.detailsLabel": "Más sobre {{feature}} en {{category}}",
   "optionalFeatures.group.account": "Usa tu cuenta de iBroadcast",
   "optionalFeatures.group.local": "Se queda en este ordenador",
   "optionalFeatures.group.online": "Usa otros servicios en línea",

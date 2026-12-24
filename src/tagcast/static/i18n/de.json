@@ -1999,7 +1999,6 @@
   "nav.sidebarSettings.restore": "Standard-Seitenleiste wiederherstellen",
   "nav.sidebarSettings.restored": "Standard-Seitenleiste wiederhergestellt.",
   "optionalFeatures.details": "Mehr unter {{category}} →",
-  "optionalFeatures.detailsLabel": "Mehr zu {{feature}} unter {{category}}",
   "optionalFeatures.group.account": "Nutzt dein iBroadcast-Konto",
   "optionalFeatures.group.local": "Bleibt auf diesem Computer",
   "optionalFeatures.group.online": "Nutzt andere Onlinedienste",

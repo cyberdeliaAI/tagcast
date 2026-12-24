@@ -2085,7 +2085,6 @@
   "nav.sidebarSettings.restore": "Restaurer la barre latérale par défaut",
   "nav.sidebarSettings.restored": "Barre latérale par défaut restaurée.",
   "optionalFeatures.details": "Plus dans {{category}} →",
-  "optionalFeatures.detailsLabel": "En savoir plus sur {{feature}} dans {{category}}",
   "optionalFeatures.group.account": "Utilise votre compte iBroadcast",
   "optionalFeatures.group.local": "Reste sur cet ordinateur",
   "optionalFeatures.group.online": "Utilise d’autres services en ligne",

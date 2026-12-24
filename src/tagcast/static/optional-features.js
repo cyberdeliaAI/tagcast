@@ -30,10 +30,10 @@ const optionalOn = (feature, control) => feature.off === undefined ? control.che
 function optionalFeatureRow(feature, id) {
   const control = optionalControl(feature);
   if (!control) return ""; // the settings of the server are not loaded
-  const category = TagcastI18n.text(SETTINGS_CATEGORIES[feature.category][0]), title = TagcastI18n.text(feature.title);
-  return `<li><label class="checkline" for="optional-feature-${id}"><input type="checkbox" id="optional-feature-${id}" data-optional-feature="${id}" aria-describedby="optional-feature-note-${id}" ${optionalOn(feature, control) ? "checked" : ""} ${control.disabled ? "disabled" : ""}> <strong>${escapeHtml(title)}</strong></label>
+  const category = TagcastI18n.text(SETTINGS_CATEGORIES[feature.category][0]);
+  return `<li><label class="checkline" for="optional-feature-${id}"><input type="checkbox" id="optional-feature-${id}" data-optional-feature="${id}" aria-describedby="optional-feature-note-${id}" ${optionalOn(feature, control) ? "checked" : ""} ${control.disabled ? "disabled" : ""}> <strong id="optional-feature-title-${id}">${TagcastI18n.html(feature.title)}</strong></label>
     <p class="muted" id="optional-feature-note-${id}">${TagcastI18n.html(feature.note)}${control.disabled ? ` ${TagcastI18n.html("optionalFeatures.unavailable")}` : ""}</p>
-    <a href="#/settings/${feature.category}" data-settings-category-link="${feature.category}" aria-label="${TagcastI18n.html("optionalFeatures.detailsLabel", {feature: title, category})}">${TagcastI18n.html("optionalFeatures.details", {category})}</a></li>`;
+    <a href="#/settings/${feature.category}" data-settings-category-link="${feature.category}" id="optional-feature-more-${id}" aria-labelledby="optional-feature-more-${id} optional-feature-title-${id}">${TagcastI18n.html("optionalFeatures.details", {category})}</a></li>`;
 }
 
 function optionalFeaturesPanel() {

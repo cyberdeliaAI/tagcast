@@ -1913,7 +1913,6 @@
   "nav.sidebarSettings.restore": "サイドバーを初期状態に戻す",
   "nav.sidebarSettings.restored": "サイドバーを初期状態に戻しました。",
   "optionalFeatures.details": "{{category}}で詳しく見る →",
-  "optionalFeatures.detailsLabel": "{{feature}}について{{category}}で詳しく見る",
   "optionalFeatures.group.account": "iBroadcastアカウントを使う機能",
   "optionalFeatures.group.local": "このコンピューター内だけの機能",
   "optionalFeatures.group.online": "ほかのオンラインサービスを使う機能",
