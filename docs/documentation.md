@@ -51,8 +51,10 @@ Choose validation by the complete change, rather than waiting for a release:
 
 The lightweight route applies only when the **entire** pull request or push
 contains allowlisted documentation: `README.md`, `PRIVACY.md`, `LICENSE`,
-Markdown and images under `docs/`, theme examples under `docs/themes/`, and Markdown
-release notes under `.github/release-notes/`. This check validates local image
+Markdown and images under `docs/`, theme examples under `docs/themes/`, Markdown
+release notes under `.github/release-notes/`, the media kit under `media/`, and
+`assets/tagcast-social-preview.*`. The other files in `assets/` are app icons that the
+build uses, so they always need full CI. This check validates local image
 references, nonempty regular files and theme JSON without contacting providers.
 It does not build the application or run the measured Gapless audio suite.
 

@@ -9,6 +9,9 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC_SUFFIXES = {".md", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+# The social preview is only for GitHub; the other files in assets/ are the app's icons.
+DOC_FILES = {"README.md", "PRIVACY.md", "LICENSE", "media/LICENSE",
+             "assets/tagcast-social-preview.svg", "assets/tagcast-social-preview.png"}
 IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)")
 
 
@@ -17,12 +20,15 @@ def documentation_path(name):
     path = PurePosixPath(name)
     if path.is_absolute() or any(part in {".", ".."} for part in path.parts):
         return False
-    if name in {"README.md", "PRIVACY.md", "LICENSE"}:
+    if name in DOC_FILES:
         return True
     if path.parts[:2] == (".github", "release-notes"):
         return path.suffix == ".md"
     if path.parts[:2] == ("docs", "themes"):
         return path.suffix in DOC_SUFFIXES | {".json"}
+    if path.parts[:1] == ("media",):
+        # The public media kit: no part of the app or its packages.
+        return path.suffix in DOC_SUFFIXES | {".txt", ".zip"}
     return path.parts[:1] == ("docs",) and path.suffix in DOC_SUFFIXES
 
 
@@ -68,6 +74,7 @@ def check_documentation(paths, root=ROOT):
     # Also catch deleting/renaming an image still used by an unchanged guide.
     guides = [root / "README.md", root / "PRIVACY.md"]
     guides.extend((root / "docs").rglob("*.md"))
+    guides.extend((root / "media").rglob("*.md"))
     guides.extend((root / ".github/release-notes").glob("*.md"))
     for guide in guides:
         if not guide.is_file():

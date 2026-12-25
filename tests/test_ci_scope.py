@@ -34,11 +34,16 @@ class CIScopeTests(unittest.TestCase):
     def test_only_known_documentation_paths_are_lightweight(self):
         for name in ("README.md", "PRIVACY.md", "LICENSE", "docs/help.md",
                      "docs/screenshots/one.png", "docs/themes/amber.json",
-                     ".github/release-notes/1.2.0.md"):
+                     ".github/release-notes/1.2.0.md", "media/README.md", "media/LICENSE",
+                     "media/tagcast-media-kit.zip", "media/logos/tagcast-icon.svg",
+                     "media/screenshots/1001-albums-background-LICENSE.txt",
+                     "assets/tagcast-social-preview.svg", "assets/tagcast-social-preview.png"):
             with self.subTest(name=name):
                 self.assertTrue(documentation_path(name))
         for name in ("AGENTS.md", "src/tagcast/static/help.js", "src/tagcast/static/help.svg",
-                     "assets/icon.png", "electron/main.cjs", "pyproject.toml", "uv.lock",
+                     "assets/icon.png", "assets/tagcast-icon.svg", "assets/tagcast-icon-512.png",
+                     "media/build.py", "media/data.json", "docs/kit.zip", "src/media/kit.zip",
+                     "tools/build_media.py", "electron/main.cjs", "pyproject.toml", "uv.lock",
                      "tests/test_ci_scope.py", "tools/ci_scope.py", ".github/workflows/tests.yml",
                      "docs/example.py", "docs/example.patch", "docs/data.json",
                      "docs/../src/app.md", "/docs/readme.md", "new-file.txt"):
@@ -93,6 +98,19 @@ class CIScopeTests(unittest.TestCase):
         for paths in (["README.md"], ["docs/missing.png"]):
             with self.subTest(paths=paths), self.assertRaisesRegex(ValueError, "Missing local image"):
                 check_documentation(paths, root)
+
+    def test_media_kit_only_is_lightweight_but_its_images_are_checked(self):
+        root = self.fixture()
+        (root / "media/social").mkdir(parents=True)
+        (root / "media/README.md").write_text("![Preview](social/preview.png)")
+        (root / "media/social/preview.png").write_bytes(b"image fixture")
+        (root / "media/kit.zip").write_bytes(b"archive fixture")
+        paths = ["media/README.md", "media/kit.zip", "media/social/preview.png"]
+        with patch("ci_scope.changed_paths", return_value=paths):
+            self.assertFalse(choose_scope("pull_request", {}, root))
+            (root / "media/social/preview.png").unlink()
+            with self.assertRaisesRegex(ValueError, "Missing local image"):
+                choose_scope("pull_request", {}, root)
 
     def test_empty_files_and_symlinks_fail(self):
         root = self.fixture()
