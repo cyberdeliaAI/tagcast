@@ -1,7 +1,6 @@
 # Tags for selected albums
 
-Unreleased development feature, after Tagcast 0.80.0. The shared interface serves
-both the Electron app and Python/browser version.
+The shared interface serves both the Electron app and Python/browser version.
 
 In **Albums** or an album artist’s page, tick complete albums in either the covers
 or list view, then choose **Tag…** in the selection bar. Selections on other pages

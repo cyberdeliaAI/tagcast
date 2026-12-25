@@ -1,6 +1,6 @@
 # Tagcast privacy policy
 
-Last updated: 15 November 2026.
+Last updated: 25 December 2026.
 
 The desktop updater introduced in Tagcast 1.9.0 is described in
 [Desktop update installation](docs/desktop-updates.md). Supported desktop
@@ -25,14 +25,16 @@ network interface. The application does not send analytics or automatic crash
 reports to the project maintainer.
 
 Settings, OAuth tokens, source API keys, library caches, native lyrics caches,
-account-scoped favourites, paused imports and operation reports are stored on
-your computer, normally in `~/.tagcast/` or the folder selected by `TAGCAST_HOME`.
+account-scoped favourites, your Fix later list and notes, saved cleanup rules,
+paused imports and operation reports are stored on your computer, normally in
+`~/.tagcast/` or the folder selected by `TAGCAST_HOME`.
 Browser/Electron profile storage holds interface preferences, local playback
 state and Change history. Some caches have expiry or size limits; saved settings
 and other persistent records can remain until you remove them. These files are
 not automatically uploaded to the maintainer.
 
 Metadata/history exports and audio downloads are created locally at your request.
+**Compare two exports** reads the files you choose in the Tagcast window only.
 Your existing local music files are not retagged. Files or reports you choose to
 post in an issue or send to another person are shared by that separate action.
 

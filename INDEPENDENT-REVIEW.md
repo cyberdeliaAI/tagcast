@@ -177,8 +177,8 @@ real browser at desktop and phone width.
 | `tools/check_browser_csp.cjs` in Chromium | could not pass | passed |
 
 - The failing Electron test, `update-transfer.test.cjs`, needs a file that is missing from the
-  local `electron-updater` installation. I did not download packages, so the updater transfer is
-  untested here.
+  local `electron-updater` installation. The same test passes on GitHub, where the package is
+  installed.
 - The regression tests of the first round were also run against the old code, where they fail as
   intended.
 - Focus, dialogs, Back, downloads, artwork and reload were repeated in real Chromium with a
@@ -186,24 +186,25 @@ real browser at desktop and phone width.
   screens, in light and dark and at phone width. The new screens have no reported problems.
 - All work used mock servers and temporary settings. No iBroadcast account or music provider was
   contacted, and `~/.tagcast` was not touched.
+- After this review, the three open Dependabot updates for GitHub Actions were checked and merged.
 
 ## Still open
 
-- Three Dependabot pull requests for GitHub Actions are open. They are separate updates and were not
-  touched.
 - 66 page scripts still share one global scope (see [architecture](#architecture)).
-- The Wiki describes released versions, so the new features are not in it yet. Add them with the
-  release that contains them.
+- The Wiki still names 1.9.9 as the current release and describes parts of the interface from before
+  the 2.0.0 redesign. The text for 2.2.0 is prepared and goes online with the release. Some guides
+  outside it still need to be compared with the redesigned interface.
 
 ## Not verified
 
 - Behaviour against the real iBroadcast service. Several write formats are undocumented, and the
   mock only shows what the project believes about them.
-- Windows and Linux. The Windows folder picker and drive-root fixes are tested through simulated
-  input only.
+- Windows and Linux by hand. The Windows folder picker and drive-root fixes are tested through
+  simulated input only.
 - The new cleanup category and Check again on a real library. They use the write and read requests
   that already existed, but only the mock service has answered them.
 - Safari and Firefox, screen readers, and sound through physical devices.
 - An actual signed update from one released version to the next.
-- Packaged desktop downloads. No builds were made.
+- The packaged desktop apps with a real library. They are built and start in automated checks on
+  macOS, Windows and Linux.
 - Timings come from synthetic libraries on one Mac and will differ elsewhere.

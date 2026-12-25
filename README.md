@@ -23,16 +23,16 @@ files on your computer.
 ### Desktop app — no Python required
 
 Download the package for your computer from
-[Tagcast 2.1.0](https://github.com/cyberdeliaAI/tagcast/releases/tag/v2.1.0)
-([release notes](.github/release-notes/2.1.0.md)):
+[Tagcast 2.2.0](https://github.com/cyberdeliaAI/tagcast/releases/tag/v2.2.0)
+([release notes](.github/release-notes/2.2.0.md)):
 
 | System | Download | Start |
 |---|---|---|
-| macOS, Apple Silicon | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-macos-arm64.zip) | Move `Tagcast.app` to Applications and open it. |
-| macOS, Intel | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-macos-x64.zip) | Move `Tagcast.app` to Applications and open it. |
-| Windows, x64 | [Installer](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-windows-x64-setup.exe) · [portable ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-windows-x64.zip) | Run the installer, or extract the whole ZIP and open `Tagcast.exe`. |
-| Linux, x64 | [TAR.GZ](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-linux-x64.tar.gz) | Extract with permissions intact; run `./Tagcast` in the `Tagcast` folder. |
-| Debian / Ubuntu, x64 | [DEB](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.1.0/tagcast-2.1.0-linux-amd64.deb) | Install with `sudo apt install ./tagcast-2.1.0-linux-amd64.deb`; open Tagcast from the app menu. |
+| macOS, Apple Silicon | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-macos-arm64.zip) | Move `Tagcast.app` to Applications and open it. |
+| macOS, Intel | [ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-macos-x64.zip) | Move `Tagcast.app` to Applications and open it. |
+| Windows, x64 | [Installer](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-windows-x64-setup.exe) · [portable ZIP](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-windows-x64.zip) | Run the installer, or extract the whole ZIP and open `Tagcast.exe`. |
+| Linux, x64 | [TAR.GZ](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-linux-x64.tar.gz) | Extract with permissions intact; run `./Tagcast` in the `Tagcast` folder. |
+| Debian / Ubuntu, x64 | [DEB](https://github.com/cyberdeliaAI/tagcast/releases/download/v2.2.0/tagcast-2.2.0-linux-amd64.deb) | Install with `sudo apt install ./tagcast-2.2.0-linux-amd64.deb`; open Tagcast from the app menu. |
 
 macOS needs **13 Ventura or newer**. Linux needs a graphical desktop and glibc 2.35
 or newer. Keep the complete package together. Each archive has a SHA-256 companion
@@ -105,13 +105,14 @@ MP3 128 kbps.
 - **Organise.** Native tags, favourites, star ratings, playlists and folders, with
   CSV and public playlist import. Star ratings and track hearts save directly;
   see [ratings and favourites](https://github.com/cyberdeliaAI/tagcast/wiki/Ratings-and-favourites).
-- **Clean up.** Find missing metadata, review duplicate suggestions, merge or split
-  albums, or move chosen tracks to iBroadcast's trash. Nothing is permanently deleted.
+- **Clean up.** Find missing metadata and work through it album by album, mark tracks
+  to fix later, review duplicate suggestions, merge or split albums, or move chosen
+  tracks to iBroadcast's trash. Nothing is permanently deleted.
 - **Download and upload (optional).** [Album downloads](https://github.com/cyberdeliaAI/tagcast/wiki/Downloads)
   create separate, reviewed local copies. [Music uploads](https://github.com/cyberdeliaAI/tagcast/wiki/Music-uploads)
   send selected local files to your own library after review and are off by default.
 - **Make it yours.** Six interface languages, built-in and custom colour themes.
-- **Export.** Library metadata as JSON or CSV files.
+- **Export.** Library metadata as JSON or CSV files, and compare two JSON exports.
 
 ## See Tagcast in action
 

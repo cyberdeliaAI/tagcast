@@ -2,7 +2,7 @@
 
 Available since Tagcast 0.30.0, including standalone downloads.
 
-Open **Overview → Metadata health → Clean up metadata…**. The Albums page also
+Open **Health → Clean up metadata…**. The Albums page also
 shows **Split combined genres…** when the **Combined genres** filter is selected.
 
 1. Choose **Genres**, **Album artists**, **Track artists** or **Composers** and click **Prepare preview**.
@@ -44,10 +44,12 @@ loaded library, for example after new uploads. **Prepare preview** opens the nor
 review, approve and start it yourself. Rules are stored in `cleanup-rules.json` in the Tagcast settings
 folder. Removing a rule does not change your library.
 
-## Album and track years (unreleased)
+<a id="album-and-track-years-unreleased"></a>
 
-The next release adds **Album and track years** to the Category menu. This is a
-separate comparison of the already loaded library, not a semicolon-cleanup batch.
+## Album and track years
+
+**Album and track years** in the Category menu is a separate comparison of the
+already loaded library, not a semicolon-cleanup batch.
 Choose **Analyse years**, search/filter the results, then choose one complete
 album/set and choose **Album year → track years…**, **Track year → album year…**,
 or **Track year → album + all tracks…**.
@@ -176,7 +178,7 @@ in the background; explicit resume first checks the fresh library for that name.
 
 ## Possible missing guest credits
 
-In **Overview → Metadata health → Artist cleanup…**, choose **Analyse guest credits**.
+In **Health → Artist cleanup…**, choose **Analyse guest credits**.
 Tagcast checks track titles in the loaded library for explicit guest credits
 such as `(feat. Artist)`. It lists possible omissions by album when the guest
 matches a unique existing artist and no matching track credit is found. The
