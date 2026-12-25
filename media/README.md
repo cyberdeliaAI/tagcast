@@ -27,7 +27,7 @@ Available for macOS, Windows and Linux. [Project](https://github.com/cyberdeliaA
 | Logo with dark lettering, for light backgrounds | [Vector](logos/tagcast-lockup-dark.svg) | [1600 × 448](logos/tagcast-lockup-dark.png) |
 | Logo with light lettering, for dark backgrounds | [Vector](logos/tagcast-lockup-light.svg) | [1600 × 448](logos/tagcast-lockup-light.png) |
 | Monochrome icon | [Vector](logos/tagcast-icon-monochrome.svg) | [1024](logos/tagcast-icon-monochrome.png) |
-| GitHub / social preview | [Editable source](social/tagcast-social-preview.svg) | [1280 × 640](social/tagcast-social-preview.png) |
+| GitHub / social preview | [Vector](social/tagcast-social-preview.svg) | [1280 × 640](social/tagcast-social-preview.png) |
 | Album details (Tagcast 1.7.0) | — | [App screenshot](screenshots/album-details.png) |
 | Album editor (Tagcast 1.7.0) | — | [App screenshot](screenshots/editor-album-tab.png) |
 | Album browsing (Tagcast 1.7.0) | — | [App screenshot](screenshots/albums.png) |
@@ -54,6 +54,10 @@ attribution remain available. Fresh captures for these workflows are listed in t
 
 PNG logos have transparent corners/backgrounds. SVG wordmarks use Arial with a
 Helvetica/sans-serif fallback; use the PNG when exact lettering is required.
+
+The social preview follows [tagcast.app](https://tagcast.app/): its cassette and headphones
+drawings, colours and headline. The lettering, set in Newsreader, Geist and Geist Mono, is
+outlined, so it looks the same without those fonts.
 
 ## Colours and use
 
