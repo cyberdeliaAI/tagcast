@@ -95,7 +95,9 @@ in [AGENTS.md](../../AGENTS.md).
   spotlight above existing dialogs, preserving drafts, playback, queue and history.
   Dialog Help and Close share the right-aligned dialog-heading-actions group; the
   circular Close icon uses centered CSS strokes, independent of font metrics.
-  Hidden/missing controls get explanatory fallback text; never enable a feature,
+  Hidden/missing controls get explanatory fallback text; an action inside a closed menu
+  points at the menu's button and its text names the route; a setting in another category
+  names that category; never enable a feature,
   navigate, fetch data or invoke writes just to demonstrate it. Preserve keyboard
   dismissal, focus/scroll return and close Help on navigation or library replacement.
 

@@ -18,6 +18,9 @@ in [AGENTS.md](../../AGENTS.md).
   Preserve keyboard arrows/Home/End, Enter/Space, Escape/Tab dismissal, outside click,
   focus return and touch scrolling. Close on navigation/library replacement; ignore
   stale menu choices without changing playback, selections or metadata.
+- Select shows the album checkboxes; Done or Escape ends selecting, clears the selection
+  and leaves the focus on Select. Escape also works while a ticked checkbox has the focus;
+  a text field, an open menu and an open dialog keep their own Escape.
 - `browse.js` provides Track artists, Composers, Genres and Release year. Index
   active displayed album membership on the server, lazily per library copy.
   Track artist/composer selections use IDs; genres use stored main/additional

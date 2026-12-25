@@ -1471,6 +1471,25 @@ test('Help above an editor preserves the draft and returns focus on Escape', asy
   assert.equal(p.requests.length, requests);
 });
 
+test('Help names the Settings category of a control that is not open now', async () => {
+  const p = page(); await settle();
+  p.run(`{
+    const section = {hidden: true, dataset: {settingsCategory: "discovery"}};
+    const control = {closest: selector => selector.includes("data-settings-category") ? (section.hidden ? section : null)
+      : selector === "[hidden]" ? (section.hidden ? section : null) : null, getClientRects: () => section.hidden ? [] : [{}],
+      getBoundingClientRect: () => ({left: 20, top: 20, right: 90, bottom: 40}), scrollIntoView() {}};
+    const all = document.querySelectorAll.bind(document);
+    document.querySelectorAll = selector => selector === "#settings [name=album_guide]" ? [control] : all(selector);
+    $("#settings").contains = node => node === control;
+    globalThis.testSection = section;
+  }`);
+  p.run('openHelp("settings"); helpTour.index = HELP_TOPICS.settings.steps.findIndex(step => step[0] === "help.settings.discovery.title"); renderHelp()');
+  assert.match(p.nodes.get('#help-hint').textContent, /in the Discovery category/);
+  assert.doesNotMatch(p.nodes.get('#help-hint').textContent, /local Tagcast server/);
+  p.run('testSection.hidden = false; positionHelp()');
+  assert.equal(p.nodes.get('#help-hint').textContent, '');
+});
+
 test('Help closes on navigation and library replacement without enabling optional features', async () => {
   const p = page(); await settle();
   p.run('openHelp("guide"); showScreen("albums")');
@@ -15742,9 +15761,16 @@ test('album lists: sections with a jump index, selection mode and one Long lists
   await p.change({matches: s => s === '[data-select]', dataset: {select: ids[2]}, checked: true});
   assert.equal(p.run('filteredAlbums().slice(0, 3).every(isSelected)'), true);
   assert.match(p.nodes.get('#select-matching').textContent, /Select all \d+ matching/);
-  await p.keydown('Escape');
+  // The search field keeps its own Escape; a ticked checkbox still has the focus and must not.
+  const input = type => ({closest: selector => selector.split(', ').some(part => part === 'input'
+    || part === 'input:not([type=checkbox])' && type !== 'checkbox') ? {} : null});
+  await p.emitDocument('keydown', {key: 'Escape', target: input('text'), preventDefault() {}});
+  assert.equal(p.run('albumSelection.mode'), true);
+  assert.equal(p.run('state.selected.size > 0'), true);
+  await p.emitDocument('keydown', {key: 'Escape', target: input('checkbox'), preventDefault() {}});
   assert.equal(p.run('state.selected.size'), 0);
   assert.equal(p.run('albumSelection.mode'), false);
+  assert.equal(p.run('document.activeElement === $("#select-mode")'), true, 'The checkbox is gone, so Select gets the focus');
 
   // Long lists lives in Settings and drives the existing per-page controls.
   assert.match(p.run('listDisplaySettingsPanel()'), /id="list-display"/);
