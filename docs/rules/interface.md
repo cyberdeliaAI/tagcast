@@ -102,6 +102,9 @@ in [AGENTS.md](../../AGENTS.md).
 ## Appearance
 
 - Keep document scrolling for the main content. Use thin, translucent native scrollbars throughout the workspace, including the sidebar, queue, lyrics and dialogs; increase visibility on hover/focus and retain native forced-colour fallbacks. Desktop sidebar shortcuts retain scroll-aware edge fades; preserve keyboard focus and mobile overflow.
+- A ResizeObserver callback never changes the size of the page directly. Apply the result in the next
+  animation frame: on Linux and Windows a new page scrollbar takes up width and resizes what is being
+  measured.
 - `palettes.css` defines Ocean, Warm, iBroadcast inspired, Apple Music Classic and Amber through named colour
   roles. Forest uses the original fallback colours. Keep palette selection
   (`tagcast-palette`) independent of Light/Dark/Auto (`tagcast-theme`), local to
