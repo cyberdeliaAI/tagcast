@@ -128,10 +128,12 @@ function selectAlbumRange(id, checked) {
   }
   return true;
 }
+// A text field keeps its own Escape; the checkbox that was just ticked has the focus and does not.
+// Leaving removes that checkbox, so the focus moves to the Select button.
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.defaultPrevented || !albumSelection.mode || state.screen !== "albums"
-    || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select")) return;
-  event.preventDefault?.(); setAlbumSelectionMode(false);
+    || document.querySelector("dialog[open]") || event.target.closest?.("input:not([type=checkbox]), textarea, select")) return;
+  event.preventDefault?.(); setAlbumSelectionMode(false); $("#select-mode").focus({preventScroll: true});
 });
 
 // One setting for every long list: pages of a size, or continuous scrolling where a list offers it.

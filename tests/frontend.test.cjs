@@ -15761,9 +15761,16 @@ test('album lists: sections with a jump index, selection mode and one Long lists
   await p.change({matches: s => s === '[data-select]', dataset: {select: ids[2]}, checked: true});
   assert.equal(p.run('filteredAlbums().slice(0, 3).every(isSelected)'), true);
   assert.match(p.nodes.get('#select-matching').textContent, /Select all \d+ matching/);
-  await p.keydown('Escape');
+  // The search field keeps its own Escape; a ticked checkbox still has the focus and must not.
+  const input = type => ({closest: selector => selector.split(', ').some(part => part === 'input'
+    || part === 'input:not([type=checkbox])' && type !== 'checkbox') ? {} : null});
+  await p.emitDocument('keydown', {key: 'Escape', target: input('text'), preventDefault() {}});
+  assert.equal(p.run('albumSelection.mode'), true);
+  assert.equal(p.run('state.selected.size > 0'), true);
+  await p.emitDocument('keydown', {key: 'Escape', target: input('checkbox'), preventDefault() {}});
   assert.equal(p.run('state.selected.size'), 0);
   assert.equal(p.run('albumSelection.mode'), false);
+  assert.equal(p.run('document.activeElement === $("#select-mode")'), true, 'The checkbox is gone, so Select gets the focus');
 
   // Long lists lives in Settings and drives the existing per-page controls.
   assert.match(p.run('listDisplaySettingsPanel()'), /id="list-display"/);
