@@ -444,3 +444,46 @@ test("German, French, Spanish and Japanese are chosen for their own systems and 
     assert.equal(i18n.text("missing.key.for.test"), "missing.key.for.test", "an unknown key never throws");
   }
 });
+
+test("Help names the current buttons, menus and settings in every language", () => {
+  const navigation = read(path.join(staticDir, "navigation.js"));
+  const always = [...navigation.matchAll(/\["[a-z-]+", "([\w.]+)", true, false, "\w+"\]/g)].map(m => m[1]);
+  assert.equal(always.length, 5, "the shortcuts that cannot be hidden");
+  const longLists = ["page.settings.title", "settings.category.interface", "settings.lists.heading"];
+  const sidebar = ["page.settings.title", "settings.category.interface", "nav.sidebarSettings.heading"];
+  const named = {
+    "help.artists.find.body": ["artists.filter.all", "library.sort.random"],
+    "help.artists.pages.body": [...longLists, "continuous.mode"],
+    "help.browseGroup.find.body": longLists,
+    "help.albums.select.body": ["library.selectMode.start", "library.selectMode.done", "page.selection.tags", "page.selection.trash"],
+    "help.albums.discover.body": ["artistPage.tabs.similar", "page.settings.title", "settings.category.discovery"],
+    "help.album.play.body": ["player.queueMenu.button", "player.queueMenu.append", "player.queueMenu.next"],
+    "help.browseUploads.history.body": sidebar,
+    "help.browseTags.manage.body": sidebar,
+    "help.settings.sidebar.body": [...always, "nav.sidebarSettings.restore"],
+    "help.settings.discovery.body": ["nav.sidebar.browse"],
+    "help.playlists.create.body": ["playlistTools.catalogue.new", "playlistTools.catalogue.create"],
+    "help.playlists.folders.body": ["playlistTools.catalogue.new", "playlistTools.catalogue.createFolder"],
+    "help.playlist.edit.body": ["playlists.detail.edit"],
+    "help.playlist.addQueue.body": ["playlists.detail.addQueue"],
+    "help.playlist.delete.body": ["playlists.detail.delete"],
+    "help.playlistImport.url.hint": ["playlistTools.catalogue.new", "playlistTools.catalogue.url"],
+    "help.downloads.choose.body": ["library.selectMode.start", "page.selection.download"],
+  };
+  for (const [tag, messages] of Object.entries(catalogs)) for (const [help, labels] of Object.entries(named)) {
+    for (const label of labels) {
+      assert.ok(messages[label], `${tag}: ${label}`);
+      const name = messages[label].replace(/…$/, "");
+      assert.ok(messages[help].toLocaleLowerCase(tag).includes(name.toLocaleLowerCase(tag)), `${tag}: ${help} should name "${name}"`);
+    }
+  }
+});
+
+test("Help never points at an action inside a closed menu or at the hidden page-size choice", () => {
+  const help = read(path.join(staticDir, "help.js"));
+  const inMenus = ["collections.js", "playlist-tools.js"].flatMap(file =>
+    [...read(path.join(staticDir, file)).matchAll(/role="menuitem"[^>]*? (data-[a-z-]+)/g)].map(m => m[1]));
+  for (const name of ["data-playlist-create", "data-folder-create", "data-playlist-edit", "data-playlist-delete"]) assert.ok(inMenus.includes(name), name);
+  for (const name of new Set(inMenus)) assert.ok(!help.includes(`[${name}]`), name);
+  assert.doesNotMatch(help, /per-page/);
+});

@@ -1471,6 +1471,25 @@ test('Help above an editor preserves the draft and returns focus on Escape', asy
   assert.equal(p.requests.length, requests);
 });
 
+test('Help names the Settings category of a control that is not open now', async () => {
+  const p = page(); await settle();
+  p.run(`{
+    const section = {hidden: true, dataset: {settingsCategory: "discovery"}};
+    const control = {closest: selector => selector.includes("data-settings-category") ? (section.hidden ? section : null)
+      : selector === "[hidden]" ? (section.hidden ? section : null) : null, getClientRects: () => section.hidden ? [] : [{}],
+      getBoundingClientRect: () => ({left: 20, top: 20, right: 90, bottom: 40}), scrollIntoView() {}};
+    const all = document.querySelectorAll.bind(document);
+    document.querySelectorAll = selector => selector === "#settings [name=album_guide]" ? [control] : all(selector);
+    $("#settings").contains = node => node === control;
+    globalThis.testSection = section;
+  }`);
+  p.run('openHelp("settings"); helpTour.index = HELP_TOPICS.settings.steps.findIndex(step => step[0] === "help.settings.discovery.title"); renderHelp()');
+  assert.match(p.nodes.get('#help-hint').textContent, /in the Discovery category/);
+  assert.doesNotMatch(p.nodes.get('#help-hint').textContent, /local Tagcast server/);
+  p.run('testSection.hidden = false; positionHelp()');
+  assert.equal(p.nodes.get('#help-hint').textContent, '');
+});
+
 test('Help closes on navigation and library replacement without enabling optional features', async () => {
   const p = page(); await settle();
   p.run('openHelp("guide"); showScreen("albums")');

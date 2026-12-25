@@ -4,6 +4,7 @@
 // loading data or invoking the controls. Native modality also protects open drafts.
 // Topic, step and hint texts are interface text keys. helpContentFor() resolves them in the
 // active language each time help opens or the language changes; ids, scopes and selectors stay logic.
+// Help closes open menus, so a step about an action inside a menu points at the menu's button.
 const HELP_TOPICS = {
   "track-comparison": {title: "trackComparison.heading", scope: "#track-comparison", steps: [
     ["trackComparison.search", "trackComparison.privacy", ["#track-comparison-form"]],
@@ -69,7 +70,7 @@ const HELP_TOPICS = {
     ["help.artists.browse.title", "help.artists.browse.body", ["#artists-page .page-intro"]],
     ["help.artists.find.title", "help.artists.find.body", ["#artists-page .toolbar"]],
     ["help.artists.open.title", "help.artists.open.body", ["#artists-grid .artist-card", "#artists-grid"]],
-    ["help.artists.pages.title", "help.artists.pages.body", ["#artists-pagination", "#artists-per-page"]],
+    ["help.artists.pages.title", "help.artists.pages.body", ["#artists-pagination"]],
   ]},
   albums: {title: "help.albums.title", scope: "#albums-page", steps: [
     ["help.albums.collection.title", "help.albums.collection.body", ["#albums-page .page-intro"]],
@@ -78,7 +79,7 @@ const HELP_TOPICS = {
     ["help.albums.discover.title", "help.albums.discover.body", ["#artist-tab-similar"], "help.albums.discover.hint"],
     ["help.albums.search.title", "help.albums.search.body", ["#albums-page .toolbar"]],
     ["help.albums.open.title", "help.albums.open.body", ["#albums-page .album-card"]],
-    ["help.albums.select.title", "help.albums.select.body", ["#albums-page .album-select", "#albums-page .selection-bar"]],
+    ["help.albums.select.title", "help.albums.select.body", ["#select-mode", "#albums-page .album-select", "#albums-page .selection-bar"]],
   ]},
   album: {title: "help.album.title", scope: "#album-page", steps: [
     ["help.album.intro.title", "help.album.intro.body", ["#album-page .album-detail-header"]],
@@ -152,17 +153,17 @@ const HELP_TOPICS = {
   ]},
   playlists: {title: "help.playlists.title", scope: "#collections-page", steps: [
     ["help.playlists.list.title", "help.playlists.list.body", ["#collections-page .page-intro", "#collections-page"]],
-    ["help.playlists.folders.title", "help.playlists.folders.body", ["[data-folder-create]", "#collections-page"]],
-    ["help.playlists.create.title", "help.playlists.create.body", ["[data-playlist-create]", "#collection-search"]],
+    ["help.playlists.folders.title", "help.playlists.folders.body", ["[data-menu-toggle]", "#collections-page"]],
+    ["help.playlists.create.title", "help.playlists.create.body", ["[data-menu-toggle]", "#collection-search"]],
     ["help.playlists.paused.title", "help.playlists.paused.body", ["[data-csv-paused]"]],
   ]},
   playlist: {title: "help.playlist.title", scope: "#collections-page", steps: [
     ["help.playlist.contents.title", "help.playlist.contents.body", ["#collections-page .track-results", "#collections-page"]],
     ["help.playlist.shuffle.title", "help.playlist.shuffle.body", ["[data-playlist-shuffle]", "[data-playlist-play]"]],
     ["help.playlist.cover.title", "help.playlist.cover.body", ["[data-playlist-cover]"]],
-    ["help.playlist.edit.title", "help.playlist.edit.body", ["[data-playlist-edit]"]],
-    ["help.playlist.addQueue.title", "help.playlist.addQueue.body", ["[data-playlist-add-queue]"], "help.playlist.addQueue.hint"],
-    ["help.playlist.delete.title", "help.playlist.delete.body", ["[data-playlist-delete]"], "help.playlist.delete.hint"],
+    ["help.playlist.edit.title", "help.playlist.edit.body", ["[data-menu-toggle]"]],
+    ["help.playlist.addQueue.title", "help.playlist.addQueue.body", ["[data-menu-toggle]"], "help.playlist.addQueue.hint"],
+    ["help.playlist.delete.title", "help.playlist.delete.body", ["[data-menu-toggle]"], "help.playlist.delete.hint"],
   ]},
   "playlist-folder": {title: "help.playlistFolder.title", scope: "#collections-page", steps: [
     ["help.playlistFolder.references.title", "help.playlistFolder.references.body", ["#collections-page .playlist-cards", "#collections-page .playlist-list"]],
@@ -342,6 +343,17 @@ function renderHelp(move = true) {
   if (move) $("#help-title").focus({preventScroll: true});
 }
 
+// Settings shows one category at a time: name the category that holds a control instead of
+// suggesting that something is missing.
+function helpOtherCategory(selectors) {
+  for (const selector of selectors) for (const node of document.querySelectorAll(selector)) {
+    const section = node.closest("#settings [data-settings-category][hidden]");
+    const category = section && SETTINGS_CATEGORIES[section.dataset.settingsCategory];
+    if (category) return TagcastI18n.text("help.settings.category.hint", {category: TagcastI18n.text(category[0])});
+  }
+  return "";
+}
+
 function helpCardPosition(rect, card, width, height) {
   const gap = 18, edge = 12, centered = {left: (width - card.width) / 2, top: (height - card.height) / 2};
   const candidates = rect ? [
@@ -369,7 +381,7 @@ function positionHelp() {
   Object.assign(spot.style, {left: `${visible ? rect.left : width / 2}px`, top: `${visible ? rect.top : height / 2}px`,
     width: `${visible ? rect.right - rect.left : 0}px`, height: `${visible ? rect.bottom - rect.top : 0}px`});
   spot.classList.toggle("has-target", !!visible);
-  $("#help-hint").textContent = step && !visible ? step[3] || TagcastI18n.text("help.tour.noTarget") : "";
+  $("#help-hint").textContent = step && !visible ? !target && helpOtherCategory(step[2]) || step[3] || TagcastI18n.text("help.tour.noTarget") : "";
   $("#help-hint").hidden = !$("#help-hint").textContent;
   const card = $("#help-card"), position = helpCardPosition(visible ? rect : null, card.getBoundingClientRect(), width, height);
   Object.assign(card.style, {left: `${position.left}px`, top: `${position.top}px`});
