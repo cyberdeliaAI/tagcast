@@ -192,8 +192,8 @@ real browser at desktop and phone width.
 
 - 66 page scripts still share one global scope (see [architecture](#architecture)).
 - The Wiki still names 1.9.9 as the current release and describes parts of the interface from before
-  the 2.0.0 redesign. The text for 2.2.0 is prepared and goes online with the release. Some guides
-  outside it still need to be compared with the redesigned interface.
+  the 2.0.0 redesign. The text for 2.2.0 and the updated guides are prepared and go online with the
+  release. Most of its screenshots still show the earlier layout; their captions name the version.
 
 ## Not verified
 
