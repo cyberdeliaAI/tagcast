@@ -1,4 +1,4 @@
-<p align="center"><img src="media/social/tagcast-social-preview.png" width="800" height="400" alt="Tagcast — your iBroadcast library. Your way."></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tagcast-readme-dark.svg"><img src="docs/images/tagcast-readme-light.svg" width="840" alt="Tagcast — Your music, in order. Play, browse and tidy up your iBroadcast library on macOS, Windows and Linux."></picture></p>
 
 <p align="center"><b>Metadata editor &amp; player for iBroadcast.</b></p>
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="src/tagcast/static/ibroadcast-dark-compact-powered.svg"><img src="src/tagcast/static/ibroadcast-light-compact-powered.svg" width="220" alt="Powered by iBroadcast"></picture><br><small>Independent app by Cyberdelia</small></p>
