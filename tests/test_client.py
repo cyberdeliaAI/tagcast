@@ -305,7 +305,7 @@ class ClientTests(ServerTests):
 
     def test_device_login_persists_private_tokens(self):
         studio = self.connect()
-        self.assertEqual(studio.status()["account"], "wilfred")
+        self.assertEqual(studio.status()["account"], "cyberdelia")
         tokens = Path(self.home, "tokens.json")
         self.assertPrivate(tokens)
         self.assertTrue(client.Studio(self.home).status()["connected"])

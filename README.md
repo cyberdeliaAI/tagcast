@@ -179,8 +179,8 @@ release and for the direction of the project.
 The macOS downloads are Developer ID signed and notarized by Apple. Windows
 downloads are **not Authenticode signed**.
 
-- **Committers and reviewers:** [kaosnews](https://github.com/kaosnews).
-- **Approvers:** [kaosnews](https://github.com/kaosnews).
+- **Committers and reviewers:** [cyberdeliaAI](https://github.com/cyberdeliaAI).
+- **Approvers:** [cyberdeliaAI](https://github.com/cyberdeliaAI).
 - People with source-code or signing approval access are required to use MFA on
   GitHub. This policy does not certify individual account settings.
 - Release signing is limited to verified builds from this repository. Release

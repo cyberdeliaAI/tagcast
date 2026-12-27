@@ -2,7 +2,9 @@
 
 62 contributor-supplied original PNGs, each 2560 × 1600 pixels, copied byte for byte.
 Originals in Pictures/Screenshots are untouched. No resizing, cropping or redaction
-has been applied; the contributor's Overview redaction is preserved.
+has been applied; the contributor's Overview redaction is preserved. Three captures were
+edited later for privacy: blurred account details were removed from the two light Settings
+images, and one playlist name was changed in `playlists.png`.
 
 These captures show a local development/test build with a 0.70.2 footer, before
 release. The displayed playlist, import, editor and lyrics additions are included

@@ -205,10 +205,10 @@ class H(BaseHTTPRequestHandler):
             if mode == "status":
                 return self.send(200, {"result": True, "status": {"lastmodified": lastmodified(), "plays": 42,
                                                                   "available": 5, "achievement_status": {"1": {}}},
-                                       "lastfm": {"linked": True, "user": "wilfred", "sessionkey": "secret"},
+                                       "lastfm": {"linked": True, "user": "cyberdelia", "sessionkey": "secret"},
                                        "dropbox": {"linked": False}, "googledrive": {"linked": False},
-                                       "user": {"username": "wilfred", "id": "7", "token": "x",
-                                                "email_address": "wilfred@example.com", "verified": True,
+                                       "user": {"username": "cyberdelia", "id": "7", "token": "x",
+                                                "email_address": "cyberdelia@example.com", "verified": True,
                                                 "verified_on": "2021-11-28 19:00:00", "premium": STATE["premium"],
                                                 "session": {"session_uuid": "tagcast-session", "sessions": [{"session_uuid": "remote-session", "device_name": "Living room", "joinable": True}]},
                                                 "preferences": {"combine_sets": "1" if STATE["combine_sets"] else "0"}}})

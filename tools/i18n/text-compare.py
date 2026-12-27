@@ -13,7 +13,7 @@ import sys
 
 # Library data in tests/mock_ibroadcast.py and names that are never translated.
 DATA = {"Kate Bush", "Pink Floyd", "pink floyd", "Hounds of Love", "The Dreaming", "Wish You Were Here", "Running Up That Hill",
-        "Sat in Your Lap", "Old deleted", "Art Pop;New Wave", "Art Pop", "New Wave", "Rock", "wilfred", "Tagcast", "iBroadcast",
+        "Sat in Your Lap", "Old deleted", "Art Pop;New Wave", "Art Pop", "New Wave", "Rock", "cyberdelia", "Tagcast", "iBroadcast",
         "AirPlay…", "MusicBrainz", "Deezer", "Discogs", "Last.fm", "TheAudioDB", "Wikipedia", "LRCLIB", "Spotify", "Apple Music",
         "1001 Albums", "Tagcast for iBroadcast", "GitHub", "Reddit", "Various Artists", "CSV", "JSON", "M3U", "FLAC", "MP3", "OK"}
 DYNAMIC = re.compile(r"^[\d\s:.,/%×·–\-+()#↑↓←→↗✓✕×•…]*$|^\d{1,2} [A-Z][a-z]{2} \d{4}|^v?\d+\.\d+")
