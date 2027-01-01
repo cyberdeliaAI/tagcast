@@ -141,8 +141,11 @@ guide. Good places to start:
 - [Troubleshooting](https://github.com/cyberdeliaAI/tagcast/wiki/Troubleshooting)
 - [Illustrated PDF manual](https://github.com/cyberdeliaAI/tagcast/wiki/PDF-manual) for offline reading (English, 56 pages, describes 1.9.0)
 
-Ask questions and share ideas on [r/Tagcast](https://www.reddit.com/r/Tagcast/).
-Report bugs through [GitHub Issues](https://github.com/cyberdeliaAI/tagcast/issues).
+[Discussions](https://github.com/cyberdeliaAI/tagcast/discussions) · [Report a bug](https://github.com/cyberdeliaAI/tagcast/issues) · [Sponsor](https://github.com/sponsors/cyberdeliaAI)
+
+[Introduce yourself](https://github.com/cyberdeliaAI/tagcast/discussions/128) or ask how others organise their albums.
+You can also join [r/Tagcast](https://www.reddit.com/r/Tagcast/).
+For bug reports, include your Tagcast version, operating system and steps to reproduce the problem.
 Do not include tokens, source keys or private library exports.
 
 ## Privacy, security and development
